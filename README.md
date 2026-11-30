@@ -41,15 +41,20 @@ AVPlay codecs or remote behavior on a physical TV.
 
 ## Samsung TV packaging
 
-`config.xml` is the Tizen Web Application manifest. Run `npm run package:wgt`
-to create `releases/Sonaris-KV-unsigned.wgt`. The file is a WGT archive but
-does not contain Tizen author/distributor signatures, so it is not ready to
-install on a TV. Sign it with your own Samsung Tizen Studio certificate profile
-before installation; do not publish or share private signing keys.
+`config.xml` is the Tizen Web Application manifest. A WGT must be signed with
+Tizen author and distributor certificates before a TV will accept it. Install
+Samsung Tizen Studio and its TV extension, create a certificate profile in
+Certificate Manager, and add the target TV to the Samsung distributor
+certificate when prompted. Keep the profile and private keys local.
 
-The archive contains only the app manifest, HTML, CSS, and JavaScript. After
-signing, install it with Samsung Tizen Studio / TV extension and test on the
-intended TV model.
+Add Tizen Studio's CLI to `PATH`, set `TIZEN_SECURITY_PROFILE` to the exact
+profile name from Certificate Manager, then run `npm run package:wgt`. This
+creates `releases/Sonaris-KV.wgt` using Tizen's packager and that signing
+profile. The previously published `Sonaris-KV-unsigned.wgt` was only a ZIP
+archive and will be rejected by the TV; do not install it.
+
+Install the newly generated WGT using Tizen Studio / TV extension and test it
+on the intended TV model. Never commit or share signing keys or profiles.
 
 ## Target test environment
 
