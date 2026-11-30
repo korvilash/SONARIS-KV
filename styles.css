@@ -139,6 +139,8 @@ button:hover { filter: brightness(1.12); }
 .transcode-button { min-height: 42px; padding: .5rem 1rem; }
 .playback-message { position: absolute; right: 5vw; bottom: calc(100% + .25rem); margin: 0; color: var(--muted); }
 .track-play { width: 48px; min-width: 48px; padding: .5rem; color: #07140b; background: var(--green); }
+.track-favorite { width: 48px; min-width: 48px; padding: .5rem; color: white; background: #333; font-size: 1.25rem; }
+.track-favorite.is-active { color: var(--green); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 
 [hidden] { display: none !important; }

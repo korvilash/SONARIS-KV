@@ -110,9 +110,17 @@
   };
   SubsonicApi.prototype.getGenres = function () { return this.request('getGenres').then(function (r) { return (r.genres || {}).genre || []; }); };
   SubsonicApi.prototype.getPlaylists = function () { return this.request('getPlaylists').then(function (r) { return (r.playlists || {}).playlist || []; }); };
+  SubsonicApi.prototype.getStarred = function () {
+    return this.request('getStarred').then(function (r) {
+      return r.starred || { song: [], album: [], artist: [] };
+    });
+  };
   SubsonicApi.prototype.getAlbum = function (id) { return this.request('getAlbum', { id: id }).then(function (r) { return r.album || { song: [] }; }); };
   SubsonicApi.prototype.getArtist = function (id) { return this.request('getArtist', { id: id }).then(function (r) { return r.artist || { album: [] }; }); };
   SubsonicApi.prototype.getPlaylist = function (id) { return this.request('getPlaylist', { id: id }).then(function (r) { return r.playlist || { entry: [] }; }); };
+  SubsonicApi.prototype.setStarred = function (id, starred) {
+    return this.request(starred ? 'star' : 'unstar', { id: id });
+  };
   SubsonicApi.prototype.search = function (query) {
     return this.request('search3', { query: query, songCount: 40, albumCount: 24, artistCount: 24 })
       .then(function (r) { return r.searchResult3 || {}; });

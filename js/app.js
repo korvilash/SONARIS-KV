@@ -57,6 +57,63 @@
     items.appendChild(button);
   }
 
+  function trackRow(track, fallbackArtist) {
+    var row = document.createElement('div');
+    row.className = 'track-row';
+    var card = document.createElement('div');
+    card.className = 'library-card';
+    var name = document.createElement('span');
+    name.className = 'card-title';
+    name.textContent = (track.track ? track.track + '. ' : '') + (track.title || 'Canción sin título');
+    var artist = document.createElement('span');
+    artist.className = 'card-subtitle';
+    artist.textContent = track.artist || fallbackArtist || '';
+    card.appendChild(name);
+    card.appendChild(artist);
+    row.appendChild(card);
+
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'track-play';
+    play.textContent = '▶';
+    play.setAttribute('aria-label', 'Reproducir ' + (track.title || 'canción'));
+    play.addEventListener('click', function () { SonarisKVPlayer.play(track, api); });
+    row.appendChild(play);
+
+    var favorite = document.createElement('button');
+    var isStarred = Boolean(track.starred);
+    function updateFavoriteButton() {
+      favorite.className = 'track-favorite' + (isStarred ? ' is-active' : '');
+      favorite.textContent = isStarred ? '★' : '☆';
+      favorite.setAttribute('aria-label', (isStarred ? 'Quitar de' : 'Añadir a') + ' favoritos: ' +
+        (track.title || 'canción'));
+      favorite.setAttribute('aria-pressed', String(isStarred));
+    }
+    favorite.type = 'button';
+    updateFavoriteButton();
+    favorite.addEventListener('click', function () {
+      favorite.disabled = true;
+      api.setStarred(track.id, !isStarred).then(function () {
+        isStarred = !isStarred;
+        track.starred = isStarred ? new Date().toISOString() : null;
+        updateFavoriteButton();
+        setMessage(isStarred ? 'Añadida a favoritos' : 'Quitada de favoritos');
+        if (!isStarred && activeSection === 'favorites') row.remove();
+      }).catch(showError).then(function () {
+        favorite.disabled = false;
+      });
+    });
+    row.appendChild(favorite);
+
+    if (track.duration) {
+      var duration = document.createElement('span');
+      duration.className = 'track-duration';
+      duration.textContent = Math.floor(track.duration / 60) + ':' + ('0' + (track.duration % 60)).slice(-2);
+      row.appendChild(duration);
+    }
+    items.appendChild(row);
+  }
+
   function showTracks(album) {
     clearItems();
     title.textContent = album.name || 'Canciones';
@@ -67,35 +124,7 @@
       return;
     }
     setMessage(tracks.length + ' canciones');
-    tracks.forEach(function (track, index) {
-      var row = document.createElement('div');
-      row.className = 'track-row';
-      var card = document.createElement('div');
-      card.className = 'library-card';
-      var name = document.createElement('span');
-      name.className = 'card-title';
-      name.textContent = (track.track ? track.track + '. ' : '') + (track.title || 'Canción sin título');
-      var artist = document.createElement('span');
-      artist.className = 'card-subtitle';
-      artist.textContent = track.artist || album.artist || '';
-      card.appendChild(name);
-      card.appendChild(artist);
-      row.appendChild(card);
-      var play = document.createElement('button');
-      play.type = 'button';
-      play.className = 'track-play';
-      play.textContent = '▶';
-      play.setAttribute('aria-label', 'Reproducir ' + (track.title || 'canción'));
-      play.addEventListener('click', function () { SonarisKVPlayer.play(track, api); });
-      row.appendChild(play);
-      if (track.duration) {
-        var duration = document.createElement('span');
-        duration.className = 'track-duration';
-        duration.textContent = Math.floor(track.duration / 60) + ':' + ('0' + (track.duration % 60)).slice(-2);
-        row.appendChild(duration);
-      }
-      items.appendChild(row);
-    });
+    tracks.forEach(function (track) { trackRow(track, album.artist); });
   }
 
   function openAlbum(album) {
@@ -157,17 +186,26 @@
         setMessage(genres.length ? genres.length + ' géneros' : 'No se encontraron géneros.');
       });
     } else {
-      title.textContent = 'Listas de reproducción';
-      loader = api.getPlaylists().then(function (playlists) {
-        playlists.forEach(function (playlist) {
-          textButton(playlist.name, (playlist.songCount || 0) + ' canciones', function () {
-            returnToSection = 'playlists';
-            setMessage('Cargando canciones…');
-            api.getPlaylist(playlist.id).then(showTracks).catch(showError);
-          });
+      if (section === 'favorites') {
+        title.textContent = 'Canciones favoritas';
+        loader = api.getStarred().then(function (starred) {
+          var songs = starred.song || [];
+          songs.forEach(function (song) { trackRow(song); });
+          setMessage(songs.length ? songs.length + ' canciones favoritas' : 'Aún no tienes canciones favoritas.');
         });
-        setMessage(playlists.length ? playlists.length + ' listas' : 'No se encontraron listas.');
-      });
+      } else {
+        title.textContent = 'Listas de reproducción';
+        loader = api.getPlaylists().then(function (playlists) {
+          playlists.forEach(function (playlist) {
+            textButton(playlist.name, (playlist.songCount || 0) + ' canciones', function () {
+              returnToSection = 'playlists';
+              setMessage('Cargando canciones…');
+              api.getPlaylist(playlist.id).then(showTracks).catch(showError);
+            });
+          });
+          setMessage(playlists.length ? playlists.length + ' listas' : 'No se encontraron listas.');
+        });
+      }
     }
     loader.catch(showError);
   }
@@ -180,29 +218,7 @@
     var albums = result.album || [];
     var artists = result.artist || [];
     albums.forEach(albumCard);
-    songs.forEach(function (song) {
-      var row = document.createElement('div');
-      row.className = 'track-row';
-      var card = document.createElement('div');
-      card.className = 'library-card';
-      var songTitle = document.createElement('span');
-      songTitle.className = 'card-title';
-      songTitle.textContent = song.title || 'Canción sin título';
-      var songArtist = document.createElement('span');
-      songArtist.className = 'card-subtitle';
-      songArtist.textContent = song.artist || '';
-      card.appendChild(songTitle);
-      card.appendChild(songArtist);
-      row.appendChild(card);
-      var play = document.createElement('button');
-      play.type = 'button';
-      play.className = 'track-play';
-      play.textContent = '▶';
-      play.setAttribute('aria-label', 'Reproducir ' + (song.title || 'canción'));
-      play.addEventListener('click', function () { SonarisKVPlayer.play(song, api); });
-      row.appendChild(play);
-      items.appendChild(row);
-    });
+    songs.forEach(function (song) { trackRow(song); });
     artists.forEach(function (artist) { textButton(artist.name, 'Artista', function () {}); });
     var count = songs.length + albums.length + artists.length;
     setMessage(count ? count + ' resultados' : 'No se encontraron resultados.');

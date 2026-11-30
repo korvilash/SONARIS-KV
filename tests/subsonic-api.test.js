@@ -42,6 +42,25 @@ test('scrobble reports Navidrome API errors instead of treating them as success'
   await assert.rejects(api.scrobble('track-7'), /Invalid credentials/);
 });
 
+test('favorites use Subsonic star and unstar endpoints', async () => {
+  const { api, calls } = fakeApi({ 'subsonic-response': { status: 'ok' } });
+  await api.setStarred('track-7', true);
+  await api.setStarred('track-7', false);
+  assert.equal(new URL(calls[0]).pathname, '/base/rest/star.view');
+  assert.equal(new URL(calls[1]).pathname, '/base/rest/unstar.view');
+  assert.equal(new URL(calls[0]).searchParams.get('id'), 'track-7');
+  assert.equal(new URL(calls[1]).searchParams.get('id'), 'track-7');
+});
+
+test('getStarred returns the server favorite collections', async () => {
+  const starred = { song: [{ id: 'track-7' }], album: [], artist: [] };
+  const { api, calls } = fakeApi({
+    'subsonic-response': { status: 'ok', starred }
+  });
+  assert.equal(await api.getStarred(), starred);
+  assert.equal(new URL(calls[0]).pathname, '/base/rest/getStarred.view');
+});
+
 test('stream URL supports an explicit server-side compatibility transcode', () => {
   const { api } = fakeApi({ 'subsonic-response': { status: 'ok' } });
   const url = new URL(api.streamUrl('track-8', { format: 'mp3', maxBitRate: 320 }));

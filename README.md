@@ -10,6 +10,8 @@ the first playback path:
 
 - Connects with Subsonic token authentication (`md5(password + salt)`).
 - Loads artists, recent albums, genres, and playlists.
+- Loads Navidrome's favorite songs and can add/remove songs using the
+  Subsonic `star` and `unstar` endpoints.
 - Opens albums and searches the library.
 - Uses large focus targets and directional remote-key navigation.
 - Plays the original stream through Samsung AVPlay when the Tizen API is
@@ -39,9 +41,15 @@ AVPlay codecs or remote behavior on a physical TV.
 
 ## Samsung TV packaging
 
-`config.xml` is the Tizen Web Application manifest. Build and install it with
-Samsung's Tizen Studio / TV extension after setting the application ID and
-testing on the intended TV model.
+`config.xml` is the Tizen Web Application manifest. Run `npm run package:wgt`
+to create `releases/Sonaris-KV-unsigned.wgt`. The file is a WGT archive but
+does not contain Tizen author/distributor signatures, so it is not ready to
+install on a TV. Sign it with your own Samsung Tizen Studio certificate profile
+before installation; do not publish or share private signing keys.
+
+The archive contains only the app manifest, HTML, CSS, and JavaScript. After
+signing, install it with Samsung Tizen Studio / TV extension and test on the
+intended TV model.
 
 ## Target test environment
 

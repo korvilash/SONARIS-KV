@@ -4,6 +4,7 @@
   "private": true,
   "description": "Navidrome music client for Samsung Tizen TVs",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "package:wgt": "sh scripts/package-wgt.sh"
   }
 }
