@@ -3168,8 +3168,23 @@ html.tizen-tv .ritmo-dashboard { box-shadow: none; }
   background: #f4a261;
 }
 .app:not(.is-connect-screen) .carousel-arrow:disabled { opacity: .35; }
-.home-row,
-.tabs { scrollbar-width: none; }
+.home-row { scrollbar-width: none; }
+.tabs {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 162, 97, .75) rgba(255, 255, 255, .08);
+}
+.tabs::-webkit-scrollbar:horizontal {
+  display: block;
+  height: 4px;
+}
+.tabs::-webkit-scrollbar-thumb:horizontal {
+  border-radius: 999px;
+  background: #f4a261;
+}
+.tabs::-webkit-scrollbar-track:horizontal {
+  border-radius: 999px;
+  background: #282828;
+}
 @media (max-width: 720px) {
   .carousel-controls { gap: .2rem; }
   .carousel-arrow { width: 34px; min-width: 34px; min-height: 34px; }

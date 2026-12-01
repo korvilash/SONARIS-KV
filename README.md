@@ -55,9 +55,9 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   Subsonic endpoints are available. `getTopSongs` is only queried with a
   non-empty artist, as required by Navidrome and Last.fm.
 - Uses large focus targets and directional remote-key navigation.
-- Keeps browser scrollbars slim and hides horizontal scrollbar tracks; rows of
-  albums, artists, and playlists show left/right navigation buttons only when
-  their contents extend beyond the visible area.
+- Keeps browser scrollbars slim and hides horizontal tracks except for a
+  miniature section-navigation scrollbar; rows of albums, artists, and
+  playlists show left/right buttons only when contents extend beyond view.
 - Detects Samsung Tizen at runtime, keeps focus outlines visible with the TV
   remote, provides spacing and artwork-ratio fallbacks for older TV web engines,
   and reduces decorative blur/animation work on the television.
@@ -122,7 +122,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.2-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.3-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
