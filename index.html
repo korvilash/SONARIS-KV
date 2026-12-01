@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=28">
+  <link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
   <main id="app-shell" class="app is-connect-screen">
@@ -115,9 +115,9 @@
 
     <aside id="player-bar" class="player-bar" aria-label="Reproductor" hidden>
       <div class="player-track">
-        <img id="player-cover" class="player-cover" alt="" hidden>
+        <img id="player-cover" class="player-cover" alt="" role="button" tabindex="0">
         <div class="now-playing">
-          <span id="player-title">Nada en reproducción</span>
+          <span id="player-title" role="button" tabindex="0">Nada en reproducción</span>
           <button id="player-artist" class="player-context-link" type="button" hidden></button>
           <button id="player-album" class="player-context-link" type="button" hidden></button>
         </div>
@@ -244,8 +244,8 @@
   <script src="js/login-storage.js"></script>
   <script src="js/subsonic-api.js?v=3"></script>
   <script src="js/lyrics.js"></script>
-  <script src="js/player.js?v=6"></script>
+  <script src="js/player.js?v=7"></script>
   <script src="js/ritmo.js?v=1"></script>
-  <script src="js/app.js?v=21"></script>
+  <script src="js/app.js?v=22"></script>
 </body>
 </html>

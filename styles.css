@@ -1072,10 +1072,17 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .overlay-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .overlay-heading h2 { margin: 0; font-size: 1.45rem; }
 .queue-items { display: grid; gap: .45rem; margin-top: 1rem; }
-.queue-row { display: flex; min-height: 64px; align-items: center; gap: .5rem; padding: .4rem .55rem; border: 1px solid transparent; border-radius: 12px; background: #1a241e; }
+.queue-row { display: flex; min-height: 64px; align-items: center; gap: .65rem; padding: .4rem .55rem; border: 1px solid transparent; border-radius: 12px; background: #1a241e; }
 .queue-row.is-current { border-color: rgba(244, 162, 97, .24); box-shadow: inset 3px 0 var(--accent); }
-.queue-track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-track-cover { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 6px; background: #202a23; object-fit: cover; }
+.queue-track-info { display: grid; flex: 1 1 auto; min-width: 0; gap: .2rem; }
+.queue-track-name, .queue-track-artist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-track-name { font-weight: 700; }
+.queue-track-artist { color: var(--muted); font-size: .84rem; }
 .queue-row button { min-width: 44px; min-height: 44px; padding: .3rem; color: white; background: #2a382f; }
+.player-cover[role="button"], #player-title[role="button"] { cursor: pointer; }
+.player-cover[role="button"]:focus-visible,
+#player-title[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .full-player-card { width: min(1280px, 100%); text-align: left; }
 .full-player-layout { display: grid; grid-template-columns: minmax(250px, .9fr) minmax(0, 1.1fr); gap: clamp(2rem, 5vw, 5rem); align-items: center; padding: .5rem 1rem 1rem; }

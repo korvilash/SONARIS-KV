@@ -1941,11 +1941,25 @@
     tracks.forEach(function (track, index) {
       var row = document.createElement('div');
       row.className = 'queue-row' + (index === currentIndex ? ' is-current' : '');
+      var cover = document.createElement('img');
+      cover.className = 'queue-track-cover';
+      cover.alt = '';
+      cover.setAttribute('aria-hidden', 'true');
+      setCover(cover, track.coverArt || track.albumId, 72);
+      row.appendChild(cover);
+      var information = document.createElement('div');
+      information.className = 'queue-track-info';
       var name = document.createElement('span');
       name.className = 'queue-track-name';
-      name.textContent = (index === currentIndex ? '▶ ' : '') + (track.title || 'Canción sin título') +
-        (track.artist ? ' · ' + track.artist : '');
-      row.appendChild(name);
+      name.textContent = (index === currentIndex ? '▶ ' : '') + (track.title || 'Canción sin título');
+      information.appendChild(name);
+      if (track.artist) {
+        var artist = document.createElement('span');
+        artist.className = 'queue-track-artist';
+        artist.textContent = track.artist;
+        information.appendChild(artist);
+      }
+      row.appendChild(information);
       [['↑', index - 1], ['↓', index + 1]].forEach(function (control) {
         var move = document.createElement('button');
         move.type = 'button';
@@ -2096,6 +2110,16 @@
     });
   }
 
+  function openNowPlaying() {
+    var nowPlayingTab = document.querySelector('.tab[data-section="now-playing"]');
+    if (!nowPlayingTab) return;
+    document.querySelectorAll('.tab').forEach(function (tab) {
+      tab.classList.toggle('is-active', tab === nowPlayingTab);
+    });
+    nowPlayingTab.focus();
+    loadSection('now-playing');
+  }
+
   function renderSearch(result) {
     libraryHeading.hidden = false;
     clearItems();
@@ -2244,6 +2268,17 @@
       tab.classList.add('is-active');
       loadSection(tab.dataset.section);
     });
+  });
+
+  function openNowPlayingFromControl(event) {
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.type === 'keydown') event.preventDefault();
+    openNowPlaying();
+  }
+  ['player-cover', 'player-title'].forEach(function (id) {
+    var control = document.getElementById(id);
+    control.addEventListener('click', openNowPlayingFromControl);
+    control.addEventListener('keydown', openNowPlayingFromControl);
   });
 
   document.getElementById('search-form').addEventListener('submit', function (event) {

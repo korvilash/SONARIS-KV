@@ -117,6 +117,7 @@ function createPlayer(lyricsService) {
 test('AVPlay reports now playing immediately and submits once the threshold is reached', () => {
   const fixture = createPlayer();
   fixture.play();
+  assert.equal(fixture.element('playback-message').textContent, '');
   assert.equal(fixture.scrobbles.length, 1);
   assert.equal(fixture.scrobbles[0].submission, false);
   fixture.listener().oncurrentplaytime(149000);

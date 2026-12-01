@@ -379,7 +379,7 @@
         reportNowPlaying();
         setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
         transcodeButton.hidden = true;
-        setMessage(compatibilityStream ? 'Reproduciendo flujo MP3 compatible' : 'Reproduciendo flujo original');
+        setMessage('');
       }, function (error) {
         handleNativeFailure(error, generation, attempt);
       });
@@ -415,12 +415,15 @@
       reportNowPlaying();
       setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
       transcodeButton.hidden = true;
-      setMessage(compatibilityStream ? 'Reproduciendo flujo MP3 compatible' : 'Reproduciendo flujo original');
+      setMessage('');
     }).catch(showPlaybackError);
   }
 
   function updateTrackDisplay(track) {
-    title.textContent = track.title || 'Canción sin título';
+    var trackTitle = track.title || 'Canción sin título';
+    title.textContent = trackTitle;
+    title.setAttribute('aria-label', 'Abrir Canción actual: ' + trackTitle);
+    cover.setAttribute('aria-label', 'Abrir Canción actual: ' + trackTitle);
     artist.textContent = track.artist || '';
     artist.hidden = !track.artist;
     artist.disabled = !track.artistId;
