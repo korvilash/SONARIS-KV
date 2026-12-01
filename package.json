@@ -16,6 +16,7 @@
     "electron-builder": "^26.0.12"
   },
   "build": {
+    "compression": "store",
     "appId": "com.sonaris.kv",
     "productName": "Sonaris-KV",
     "asar": true,
