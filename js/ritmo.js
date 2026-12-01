@@ -7,9 +7,11 @@
   var STATE_LIMIT = 4096;
   var PLAY_QUEUE_LIMIT = 30;
   var SUGGESTION_LIMIT = 64;
+  var INVITE_LIMIT = 100;
   var HOST_TICK_MS = 2500;
   var GUEST_TICK_MS = 2500;
   var HEARTBEAT_MS = 10000;
+  var INVITE_POLL_MS = 15000;
   var PARTICIPANT_TTL_MS = 30000;
   var HOST_TTL_MS = 5 * 60 * 1000;
 
@@ -19,6 +21,10 @@
 
   function outboxPlaylistName(roomId, username) {
     return SESSION_PREFIX + roomId + '_from_' + username + '__';
+  }
+
+  function isSessionPlaylistName(name) {
+    return typeof name === 'string' && /^__sonaris_ritmo_v1_[a-f0-9]{8}__$/.test(name);
   }
 
   function parseOutboxName(name, roomId) {
@@ -44,6 +50,7 @@
     }
     if (state.currentTrack !== null && typeof state.currentTrack !== 'object') return null;
     if (!Array.isArray(state.playQueue)) state.playQueue = [];
+    if (!Array.isArray(state.invited)) state.invited = [];
     return state;
   }
 
@@ -67,6 +74,7 @@
       positionAt: now,
       queue: [],
       playQueue: [],
+      invited: [],
       participants: [],
       kicked: []
     };
@@ -162,6 +170,10 @@
     var state = null;
     var timer = null;
     var heartbeatTimer = null;
+    var inviteTimer = null;
+    var pendingInvites = [];
+    var invitesBusy = false;
+    var invitesPromise = Promise.resolve();
     var busy = false;
     var tickPromise = Promise.resolve();
     var disposed = false;
@@ -172,7 +184,12 @@
 
     function sessionSnapshot() {
       if (!session || !state) {
-        return { active: false, role: 'none', error: lastError };
+        return {
+          active: false,
+          role: 'none',
+          invites: pendingInvites.slice(),
+          error: lastError
+        };
       }
       var queueIds = Object.create(null);
       (state.playQueue || []).forEach(function (item) { queueIds[item.trackId] = true; });
@@ -190,6 +207,7 @@
         participants: state.participants.slice(),
         currentTrack: state.currentTrack,
         isPlaying: state.isPlaying,
+        invited: (state.invited || []).slice(),
         playQueue: (state.playQueue || []).slice(),
         suggestions: suggestions,
         pending: Object.keys(pending).map(function (key) { return pending[key]; }),
@@ -205,6 +223,8 @@
         snapshot.participants.map(function (item) { return item.user; }).join(','),
         snapshot.currentTrack ? snapshot.currentTrack.trackId : '',
         snapshot.isPlaying,
+        (snapshot.invited || []).join(','),
+        (snapshot.invites || []).map(function (item) { return item.sessionId; }).join(','),
         snapshot.playQueue.map(function (item) { return item.trackId; }).join(','),
         snapshot.suggestions.map(suggestionKey).join(','),
         snapshot.pending.map(function (item) { return item.id; }).join(','),
@@ -315,6 +335,86 @@
       notify(true);
     }
 
+    function refreshInvites() {
+      if (disposed || session) return Promise.resolve(sessionSnapshot());
+      if (invitesBusy) return invitesPromise;
+      invitesBusy = true;
+      invitesPromise = api.getPlaylists().then(function (playlists) {
+        var candidates = (playlists || []).filter(function (playlist) {
+          return playlist && isSessionPlaylistName(playlist.name);
+        });
+        return Promise.all(candidates.map(function (candidate) {
+          return api.getPlaylist(candidate.id).then(function (playlist) {
+            var inviteState = parseState(playlist.comment);
+            if (!inviteState || inviteState.ended || inviteState.host === username ||
+                inviteState.invited.indexOf(username) === -1 ||
+                Date.now() - inviteState.positionAt > HOST_TTL_MS) return null;
+            return {
+              sessionId: inviteState.roomId,
+              name: inviteState.name,
+              host: inviteState.host
+            };
+          });
+        }));
+      }).then(function (invites) {
+        if (disposed || session) {
+          invitesBusy = false;
+          return sessionSnapshot();
+        }
+        pendingInvites = invites.filter(Boolean);
+        pendingInvites.sort(function (left, right) {
+          return left.name.toLowerCase().localeCompare(right.name.toLowerCase());
+        });
+        invitesBusy = false;
+        lastError = '';
+        notify(false);
+        return sessionSnapshot();
+      }, function (error) {
+        invitesBusy = false;
+        throw error;
+      });
+      return invitesPromise;
+    }
+
+    function inviteUser(targetUsername) {
+      if (!session || session.role !== 'host') {
+        return Promise.reject(new Error('Solo el anfitrión puede invitar amigos a Ritmo.'));
+      }
+      targetUsername = String(targetUsername || '');
+      if (!targetUsername || targetUsername === username) {
+        return Promise.reject(new Error('El perfil seleccionado no es válido.'));
+      }
+      if (state.invited.indexOf(targetUsername) !== -1) {
+        return Promise.reject(new Error('Ese amigo ya tiene una invitación pendiente.'));
+      }
+      if (state.invited.length >= INVITE_LIMIT) {
+        return Promise.reject(new Error('La sala alcanzó el límite de invitaciones.'));
+      }
+      if (busy) {
+        return tickPromise.then(function () { return inviteUser(targetUsername); });
+      }
+      busy = true;
+      var activeSession = session;
+      var nextState = JSON.parse(JSON.stringify(state));
+      nextState.invited = nextState.invited || [];
+      nextState.invited.push(targetUsername);
+      var operation = writeState(nextState, activeSession).then(function () {
+        if (session !== activeSession) return sessionSnapshot();
+        state = nextState;
+        lastError = '';
+        notify(true);
+        return sessionSnapshot();
+      });
+      tickPromise = operation.then(function (result) {
+        busy = false;
+        return result;
+      }, function (error) {
+        busy = false;
+        throw error;
+      });
+      return tickPromise;
+    }
+
     function startTimers() {
       clearTimers();
       timer = setTimer(runTick, session.role === 'host' ? HOST_TICK_MS : GUEST_TICK_MS);
@@ -362,7 +462,7 @@
       });
     }
 
-    function joinSession(inviteOrSid) {
+    function joinSession(inviteOrSid, requireDirectInvite) {
       if (disposed) return Promise.reject(new Error('La conexión de Ritmo se ha cerrado.'));
       if (session) return Promise.reject(new Error('Ya estás en una sala de Ritmo.'));
       var invitation;
@@ -386,6 +486,9 @@
         nextState = parseState(playlist.comment);
         if (!nextState || nextState.roomId !== roomId) throw new Error('La sala no contiene un estado Ritmo válido.');
         if (nextState.ended) throw new Error('El anfitrión ya ha cerrado esta sala.');
+        if (requireDirectInvite && nextState.invited.indexOf(username) === -1) {
+          throw new Error('Esta invitación de Ritmo no está dirigida a tu perfil.');
+        }
         if (Date.now() - nextState.positionAt > HOST_TTL_MS) {
           throw new Error('El anfitrión lleva demasiado tiempo desconectado.');
         }
@@ -430,6 +533,10 @@
         if (!outboxId || !cleanupOutbox) throw error;
         return cleanupFailure([outboxId], error);
       });
+    }
+
+    function joinInvitedSession(roomId) {
+      return joinSession(String(roomId || ''), true);
     }
 
     function findAttribution(trackId, sourceState) {
@@ -674,12 +781,22 @@
 
     function close() {
       disposed = true;
+      if (inviteTimer !== null) clearTimer(inviteTimer);
+      inviteTimer = null;
       return leave('');
     }
+
+    inviteTimer = setTimer(function () {
+      refreshInvites().catch(fail);
+    }, INVITE_POLL_MS);
+    refreshInvites().catch(fail);
 
     return {
       createSession: createSession,
       joinSession: joinSession,
+      joinInvitedSession: joinInvitedSession,
+      inviteUser: inviteUser,
+      refreshInvites: refreshInvites,
       suggestTrack: suggestTrack,
       acceptSuggestion: acceptSuggestion,
       leave: leave,

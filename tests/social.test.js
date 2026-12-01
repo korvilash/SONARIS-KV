@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Social = require('../js/social.js');
+
+function createServerApi(username, server) {
+  return {
+    username,
+    serverUrl: 'https://music.example.test',
+    createPlaylist(name, _songIds, comment) {
+      const playlist = {
+        id: 'playlist-' + (++server.nextId),
+        name,
+        owner: username,
+        comment: comment || '',
+        public: false
+      };
+      server.playlists.push(playlist);
+      return Promise.resolve({ playlist });
+    },
+    getPlaylists() {
+      return Promise.resolve(server.playlists.filter((playlist) =>
+        playlist.owner === username || playlist.public));
+    },
+    getPlaylist(id) {
+      const playlist = server.playlists.find((candidate) => candidate.id === id);
+      if (!playlist) return Promise.reject(new Error('Playlist missing'));
+      return Promise.resolve({ ...playlist });
+    },
+    updatePlaylist(id, changes) {
+      const playlist = server.playlists.find((candidate) => candidate.id === id);
+      if (!playlist) return Promise.reject(new Error('Playlist missing'));
+      if (changes.comment !== undefined) playlist.comment = changes.comment;
+      if (changes.isPublic !== undefined) playlist.public = changes.isPublic;
+      return Promise.resolve();
+    },
+    deletePlaylist(id) {
+      const index = server.playlists.findIndex((playlist) => playlist.id === id);
+      if (index >= 0) server.playlists.splice(index, 1);
+      return Promise.resolve();
+    }
+  };
+}
+
+function createSocial(username, server, player) {
+  return Social.create({
+    api: createServerApi(username, server),
+    player: player || {
+      getCurrentTrack() { return null; },
+      getPlaybackState() { return { isPlaying: false }; }
+    },
+    setInterval() { return {}; },
+    clearInterval() {}
+  });
+}
+
+test('social profiles are public server playlists with unique nicknames', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const alice = createSocial('alice', server);
+  const bob = createSocial('bob', server);
+
+  assert.equal((await alice.initialize()).hasProfile, false);
+  await alice.createProfile('Luna');
+  await bob.initialize();
+  await assert.rejects(bob.createProfile('luna'), /ya está en uso/);
+  await bob.createProfile('Sol');
+
+  assert.equal(server.playlists.length, 2);
+  assert.ok(server.playlists.every((playlist) => playlist.public));
+  assert.equal(Social.parseProfile(server.playlists[0].comment).nickname, 'Luna');
+});
+
+test('friends can find profiles by nickname, request, accept, and remove friendship', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const alice = createSocial('alice', server);
+  const bob = createSocial('bob', server);
+  await alice.initialize();
+  await alice.createProfile('Luna');
+  await bob.initialize();
+  await bob.createProfile('Sol');
+  await Promise.all([alice.refresh(), bob.refresh()]);
+
+  await alice.requestFriend('bob');
+  await bob.refresh();
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').incomingRequest, true);
+
+  await bob.acceptRequest('alice');
+  await alice.refresh();
+  assert.equal(alice.getSnapshot().users.find((user) => user.username === 'bob').isFriend, true);
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, true);
+
+  await alice.removeFriend('bob');
+  await bob.refresh();
+  assert.equal(alice.getSnapshot().users.find((user) => user.username === 'bob').isFriend, false);
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, false);
+
+  await alice.requestFriend('bob');
+  await bob.refresh();
+  assert.equal(alice.getSnapshot().users.find((user) => user.username === 'bob').isFriend, true);
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, true);
+});
+
+test('listening status is shared only after the user opts in', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const player = {
+    getCurrentTrack() { return { title: 'Canción', artist: 'Artista', album: 'Disco' }; },
+    getPlaybackState() { return { isPlaying: true }; }
+  };
+  const alice = createSocial('alice', server, player);
+  const bob = createSocial('bob', server);
+  await alice.initialize();
+  await alice.createProfile('Luna');
+  await bob.initialize();
+  await bob.createProfile('Sol');
+  await Promise.all([alice.refresh(), bob.refresh()]);
+  await alice.requestFriend('bob');
+  await bob.refresh();
+  await bob.acceptRequest('alice');
+  await alice.refresh();
+  await bob.refresh();
+
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, null);
+  await alice.setShareListening(true);
+  await alice.publishPresence();
+  await bob.refresh();
+  assert.deepEqual(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, {
+    title: 'Canción',
+    artist: 'Artista',
+    album: 'Disco',
+    playing: true
+  });
+
+  await alice.setShareListening(false);
+  await bob.refresh();
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, null);
+});
+
+test('social metadata playlists are hidden from the normal library', () => {
+  assert.equal(Social.isInternalPlaylist(Social.profilePlaylistName('alice')), true);
+  assert.equal(Social.isInternalPlaylist('__sonaris_ritmo_v1_a3f01c7d__'), true);
+  assert.equal(Social.isInternalPlaylist('My playlist'), false);
+});
+
+test('a failed public-profile setup removes its private placeholder playlist', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const api = createServerApi('alice', server);
+  api.updatePlaylist = () => Promise.reject(new Error('No se pudo hacer pública'));
+  const social = Social.create({
+    api,
+    setInterval() { return {}; },
+    clearInterval() {}
+  });
+  await social.initialize();
+
+  await assert.rejects(social.createProfile('Luna'), /No se pudo hacer pública/);
+  assert.equal(server.playlists.length, 0);
+});

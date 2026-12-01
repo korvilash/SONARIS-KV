@@ -45,6 +45,13 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   public playlists containing room state and presence; other Navidrome users
   can see them while the room is active, and Sonaris hides these technical
   playlists from its library.
+- Requires a one-time Sonaris-KV nickname after the first Navidrome login and
+  adds a Social section to find profiles on that same server, send/accept friend
+  requests, and see friends' listening status when they explicitly enable
+  sharing. Social profiles and requests use public Navidrome playlists, so
+  their metadata is visible to users of that server; listening is off by
+  default. Ritmo hosts can invite added friends directly, and recipients can
+  accept invitations in Ritmo without entering a room code.
 - Navigates to album and artist pages from track metadata and player context
   controls when Navidrome supplies the corresponding IDs.
 - Loads lyrics automatically in priority order from Navidrome, LRCLIB, then
@@ -125,7 +132,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.4-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.5-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
@@ -135,11 +142,20 @@ Tizen TV app. Windows may show a SmartScreen warning because the executable is
 not code-signed. The prebuilt executable is available from the
 [GitHub Releases page](https://github.com/korvilash/SONARIS-KV/releases/latest).
 
-To use Ritmo, open its section and create a room or enter its eight-character
-code / Sonaris-KV invitation. All participants must be connected to the same
-Navidrome URL with separate user accounts. The room's temporary public
-playlists are visible to other users on that Navidrome instance until the host
-closes the room.
+After connecting to Navidrome for the first time, choose a nick to create the
+account's one Sonaris-KV profile. Open Social to find another profile on the
+same Navidrome server and send a friend request. Nicknames must be unique among
+the profiles visible on that server. Sharing the current song is optional and
+off by default. Profile metadata and listening status, when enabled, are stored
+in public Navidrome playlist comments and may be visible to other users of that
+server.
+
+To use Ritmo, open its section and create a room. You can still enter an
+eight-character code / Sonaris-KV invitation, or invite an existing friend
+directly from the host room; the invited friend accepts from their Ritmo
+section. All participants must be connected to the same Navidrome server with
+separate user accounts. Ritmo's temporary public playlists are visible to
+other users on that Navidrome instance until the host closes the room.
 
 ## Samsung TV packaging
 

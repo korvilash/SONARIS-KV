@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
   <main id="app-shell" class="app is-connect-screen">
@@ -71,6 +71,24 @@
         <button class="primary-button" type="submit">Conectar</button>
         <p id="connect-error" class="error-message" aria-live="polite"></p>
       </form>
+      <section id="social-profile-setup" class="social-profile-setup" aria-labelledby="social-profile-title" hidden>
+        <p class="ritmo-eyebrow">PERFIL SONARIS-KV</p>
+        <h2 id="social-profile-title">Elige tu nick</h2>
+        <p class="ritmo-copy">Este nick será tu perfil único para encontrar amigos en este servidor.</p>
+        <p class="social-warning">El perfil usa una playlist pública técnica de Navidrome. Tu canción no se compartirá hasta que lo actives en Social.</p>
+        <form id="social-profile-form">
+          <label class="ritmo-label" for="social-profile-nickname">Nick</label>
+          <input id="social-profile-nickname" class="ritmo-input" type="text"
+                 minlength="2" maxlength="24" autocomplete="nickname" required>
+          <p id="social-profile-error" class="error-message" aria-live="polite"></p>
+          <button id="social-profile-submit" class="primary-button" type="submit">
+            Crear mi perfil
+          </button>
+          <button id="social-profile-back" class="social-action" type="button">
+            Volver al inicio de sesión
+          </button>
+        </form>
+      </section>
     </section>
 
     <section id="library-view" class="library-view" hidden>
@@ -84,6 +102,7 @@
         <button class="tab" data-section="favorites">Favoritos</button>
         <button class="tab" data-section="discover">Descubrir</button>
         <button class="tab" data-section="ritmo">Ritmo</button>
+        <button class="tab" data-section="social">Social</button>
         <button class="tab" data-section="wrapped">Wrapped</button>
         <button class="tab" data-section="now-playing">Canción actual</button>
         <form id="search-form" class="search-form" role="search">
@@ -245,7 +264,8 @@
   <script src="js/subsonic-api.js?v=3"></script>
   <script src="js/lyrics.js"></script>
   <script src="js/player.js?v=7"></script>
-  <script src="js/ritmo.js?v=1"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/ritmo.js?v=2"></script>
+  <script src="js/social.js?v=1"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 </html>

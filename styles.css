@@ -2517,8 +2517,10 @@ html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
 .tab[data-section="now-playing"]::before { content: "♫"; }
 .tab[data-section="wrapped"]::before { content: "✦"; }
 .tab[data-section="ritmo"]::before { content: "◉"; }
+.tab[data-section="social"]::before { content: "♧"; }
 .app:not(.is-connect-screen) .library-items.is-now-playing { display: block; }
 .app:not(.is-connect-screen) .library-items.is-ritmo { display: block; }
+.app:not(.is-connect-screen) .library-items.is-social { display: block; }
 .library-items > .wrapped-hero { grid-column: 1 / -1; }
 .wrapped-hero {
   position: relative;
@@ -3037,6 +3039,79 @@ html.tizen-tv .ritmo-dashboard { box-shadow: none; }
 @media (max-width: 720px) {
   .ritmo-suggestion { align-items: stretch; flex-direction: column; }
   .ritmo-suggestion .ritmo-action { margin: 0; }
+}
+
+.social-profile-setup {
+  z-index: 1;
+  grid-column: 2;
+  width: min(100%, 470px);
+  justify-self: center;
+  padding: clamp(1.5rem, 3vw, 2.4rem);
+  border: 1px solid rgba(244, 162, 97, .2);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(33, 25, 19, .98), rgba(17, 15, 13, .98));
+}
+.connect-view:not(.has-connect-gallery) .social-profile-setup { grid-column: 1; }
+.social-profile-setup h2 { margin: 0 0 .7rem; font-size: clamp(1.5rem, 3vw, 2.2rem); }
+.social-profile-setup .primary-button { width: 100%; min-height: 52px; }
+.social-profile-setup .social-action { width: 100%; margin-top: .7rem; }
+.social-profile-setup .error-message { min-height: 1.2em; }
+.social-dashboard {
+  width: min(100%, 1020px);
+  margin: 0 auto;
+  padding: clamp(1.2rem, 3vw, 2.4rem);
+  border: 1px solid rgba(244, 162, 97, .2);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(33, 25, 19, .98), rgba(17, 15, 13, .98));
+}
+.social-dashboard h2 { margin: 0 0 .7rem; font-size: clamp(1.5rem, 3vw, 2.4rem); }
+.social-copy { color: #b9b1aa; line-height: 1.55; }
+.social-warning {
+  margin: 1rem 0 1.4rem;
+  padding: .9rem 1rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  color: #f0cba9;
+  background: rgba(244, 162, 97, .08);
+  line-height: 1.5;
+}
+.social-subheading { margin: 1.5rem 0 .7rem; }
+.social-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: .5rem 0;
+  padding: .8rem;
+  border: 1px solid rgba(245, 225, 207, .1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .035);
+}
+.social-user-details { display: grid; min-width: 0; gap: .25rem; }
+.social-user-name { color: #fff; font-size: 1.05rem; }
+.social-user-state { color: #b9b1aa; font-size: .88rem; }
+.social-user-track { overflow: hidden; color: var(--accent-strong); text-overflow: ellipsis; white-space: nowrap; }
+.social-action {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: .55rem .85rem;
+  border: 1px solid rgba(245, 225, 207, .14);
+  border-radius: 9px;
+  color: #fff;
+  background: #29231e;
+}
+.social-action:hover, .social-action:focus-visible { background: #3b3027; }
+.social-action:disabled { opacity: .55; }
+.social-search { display: flex; gap: .6rem; }
+.social-search input { flex: 1 1 auto; min-width: 0; min-height: 48px; }
+.social-search button { align-self: stretch; }
+.social-dashboard [data-social-focus]:focus-visible,
+.social-profile-setup input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+html.tizen-tv .social-dashboard,
+html.tizen-tv .social-profile-setup { box-shadow: none; }
+@media (max-width: 720px) {
+  .social-user { align-items: stretch; flex-direction: column; }
+  .social-user .social-action { width: 100%; }
 }
 
 .player-controls button,

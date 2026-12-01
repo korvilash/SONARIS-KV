@@ -163,6 +163,30 @@ test('host and guest share public playlists and synchronize approved suggestions
   assert.equal(server.playlists.length, 0);
 });
 
+test('Ritmo sends direct friend invitations without exposing a room code', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala de amigos');
+  await host.inviteUser('guest');
+
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  const invitations = await guest.refreshInvites();
+  assert.deepEqual(invitations.invites, [{
+    sessionId: session.sessionId,
+    name: 'Sala de amigos',
+    host: 'host'
+  }]);
+
+  const unauthorized = Ritmo.create(serviceOptions(createServerApi('other', server), createPlayer()));
+  await assert.rejects(unauthorized.joinInvitedSession(session.sessionId), /no está dirigida/);
+  await guest.joinInvitedSession(session.sessionId);
+  assert.equal(guest.getSnapshot().active, true);
+
+  await guest.close();
+  await host.close();
+  await unauthorized.close();
+});
+
 test('Ritmo refuses the host account and a second device using an active guest account', async () => {
   const server = { playlists: [], nextId: 0 };
   const host = Ritmo.create(serviceOptions(createServerApi('same-user', server), createPlayer()));
