@@ -102,8 +102,8 @@ test('friends can find profiles by nickname, request, accept, and remove friends
 test('listening status is shared automatically while the user is online', async () => {
   const server = { playlists: [], nextId: 0 };
   const player = {
-    getCurrentTrack() { return { title: 'Canción', artist: 'Artista', album: 'Disco' }; },
-    getPlaybackState() { return { isPlaying: true }; }
+    getCurrentTrack() { return { title: 'Canción', artist: 'Artista', album: 'Disco', coverArt: 'cover-1', duration: 180 }; },
+    getPlaybackState() { return { isPlaying: true, positionSeconds: 42, durationSeconds: 180 }; }
   };
   const alice = createSocial('alice', server, player);
   const bob = createSocial('bob', server);
@@ -124,7 +124,10 @@ test('listening status is shared automatically while the user is online', async 
     title: 'Canción',
     artist: 'Artista',
     album: 'Disco',
-    playing: true
+    playing: true,
+    coverArt: 'cover-1',
+    positionSeconds: 42,
+    durationSeconds: 180
   });
 });
 

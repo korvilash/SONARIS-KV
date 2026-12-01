@@ -163,6 +163,45 @@ test('host and guest share public playlists and synchronize approved suggestions
   assert.equal(server.playlists.length, 0);
 });
 
+test('host receives a direct guest suggestion even if the guest heartbeat is stale', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala directa');
+
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  await guest.joinInvitedSession(session.sessionId).catch(() => null);
+
+  // Direct manual invitation state is validated through the public session state.
+  await host.inviteUser('guest');
+  await guest.joinInvitedSession(session.sessionId);
+  await guest.suggestTrack('track-direct');
+
+  const outbox = server.playlists.find((playlist) =>
+    playlist.name === Ritmo.outboxPlaylistName(session.sessionId, 'guest'));
+  outbox.comment = JSON.stringify({ ts: Date.now() - 60000 });
+
+  await host.poll();
+  const suggestion = host.getSnapshot().suggestions[0];
+  assert.equal(suggestion.trackId, 'track-direct');
+  assert.equal(suggestion.addedBy, 'guest');
+});
+
+test('closing the host room removes all Ritmo playlists including active guest outboxes', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala que se cerrará');
+  await host.inviteUser('guest');
+
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  await guest.joinInvitedSession(session.sessionId);
+
+  assert.equal(server.playlists.filter((playlist) =>
+    playlist.name.indexOf('__sonaris_ritmo_v1_') === 0).length >= 3, true);
+  await host.close();
+  assert.deepEqual(server.playlists.filter((playlist) =>
+    playlist.name.indexOf('__sonaris_ritmo_v1_') === 0), []);
+});
+
 test('Ritmo sends direct friend invitations without exposing a room code', async () => {
   const server = { playlists: [], nextId: 0 };
   const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));

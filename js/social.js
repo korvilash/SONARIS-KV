@@ -5,8 +5,8 @@
   var PROTOCOL = 'sonaris-social';
   var VERSION = 1;
   var PROFILE_LIMIT = 4096;
-  var PRESENCE_INTERVAL_MS = 15000;
-  var ONLINE_WINDOW_MS = 45000;
+  var PRESENCE_INTERVAL_MS = 10000;
+  var ONLINE_WINDOW_MS = 35000;
   var MAX_RELATIONS = 100;
 
   function profilePlaylistName(username) {
@@ -42,6 +42,11 @@
         typeof profile.listening.artist !== 'string' ||
         typeof profile.listening.album !== 'string' ||
         typeof profile.listening.playing !== 'boolean')) return null;
+    if (profile.listening !== null) {
+      if (profile.listening.coverArt !== undefined && typeof profile.listening.coverArt !== 'string') return null;
+      if (profile.listening.positionSeconds !== undefined && typeof profile.listening.positionSeconds !== 'number') return null;
+      if (profile.listening.durationSeconds !== undefined && typeof profile.listening.durationSeconds !== 'number') return null;
+    }
     return profile;
   }
 
@@ -208,7 +213,10 @@
           title: String(track.title || 'Canción sin título').slice(0, 200),
           artist: String(track.artist || '').slice(0, 200),
           album: String(track.album || '').slice(0, 200),
-          playing: Boolean(playback && playback.isPlaying)
+          playing: Boolean(playback && playback.isPlaying),
+          coverArt: String(track.coverArt || track.albumId || '').slice(0, 200),
+          positionSeconds: Math.max(0, Number(playback && playback.positionSeconds) || 0),
+          durationSeconds: Math.max(0, Number(playback && playback.durationSeconds) || Number(track.duration) || 0)
         } : null;
       });
     }

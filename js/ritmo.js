@@ -576,18 +576,18 @@
               joinedAt: previous ? previous.joinedAt : meta.ts,
               lastHeartbeat: meta.ts
             });
-            (entry.playlist.entry || []).forEach(function (track) {
-              if (!track.id) return;
-              var suggestion = { trackId: String(track.id), addedBy: guest, addedAt: now };
-              var key = suggestionKey(suggestion);
-              if (!nextState.queue.some(function (item) { return suggestionKey(item) === key; })) {
-                nextState.queue.push(suggestion);
-                newSuggestions.push(suggestion);
-              }
-            });
-            var indices = (entry.playlist.entry || []).map(function (_track, index) { return index; });
-            if (indices.length) clears.push(api.updatePlaylist(entry.list.id, { songIndexesToRemove: indices }));
           }
+          (entry.playlist.entry || []).forEach(function (track) {
+            if (!track.id) return;
+            var suggestion = { trackId: String(track.id), addedBy: guest, addedAt: now };
+            var key = suggestionKey(suggestion);
+            if (!nextState.queue.some(function (item) { return suggestionKey(item) === key; })) {
+              nextState.queue.push(suggestion);
+              newSuggestions.push(suggestion);
+            }
+          });
+          var indices = (entry.playlist.entry || []).map(function (_track, index) { return index; });
+          if (indices.length) clears.push(api.updatePlaylist(entry.list.id, { songIndexesToRemove: indices }));
         });
         participants.sort(function (a, b) { return a.joinedAt - b.joinedAt; });
         nextState.participants = participants.slice(0, nextState.maxUsers);
@@ -754,8 +754,29 @@
         });
       }
       return work.then(function () {
-        return api.deletePlaylist(oldSession.outboxId).then(null, function (error) {
+        var outboxIds = [oldSession.outboxId];
+        if (oldSession.role !== 'host') {
+          return api.deletePlaylist(oldSession.outboxId).then(null, function (error) {
+            cleanupErrors.push(error);
+          });
+        }
+        return api.getPlaylists().then(function (playlists) {
+          (playlists || []).forEach(function (playlist) {
+            if (parseOutboxName(playlist.name || '', oldSession.roomId) !== null &&
+                outboxIds.indexOf(playlist.id) === -1) {
+              outboxIds.push(playlist.id);
+            }
+          });
+          return Promise.all(outboxIds.map(function (id) {
+            return api.deletePlaylist(id).then(null, function (error) {
+              cleanupErrors.push(error);
+            });
+          }));
+        }, function (error) {
           cleanupErrors.push(error);
+          return api.deletePlaylist(oldSession.outboxId).then(null, function (deleteError) {
+            cleanupErrors.push(deleteError);
+          });
         });
       }).then(function () {
         if (oldSession.role === 'host') {

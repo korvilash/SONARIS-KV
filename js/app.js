@@ -661,8 +661,12 @@
 
     var addToPlaylist = document.createElement('button');
     addToPlaylist.type = 'button';
-    addToPlaylist.className = 'track-queue';
-    addToPlaylist.textContent = '＋L';
+    addToPlaylist.className = 'track-queue track-add-playlist';
+    var addToPlaylistIcon = document.createElement('img');
+    addToPlaylistIcon.src = 'assets/icons/add-to-playlist.png';
+    addToPlaylistIcon.alt = '';
+    addToPlaylistIcon.setAttribute('aria-hidden', 'true');
+    addToPlaylist.appendChild(addToPlaylistIcon);
     addToPlaylist.setAttribute('aria-label', 'Añadir a una playlist: ' + (track.title || 'canción'));
     addToPlaylist.addEventListener('click', function () { openPlaylistPicker(track); });
     row.appendChild(addToPlaylist);
@@ -685,7 +689,7 @@
         track.starred = isStarred ? new Date().toISOString() : null;
         updateFavoriteButton();
         setMessage(isStarred ? 'Añadida a favoritos' : 'Quitada de favoritos');
-        if (!isStarred && activeSection === 'favorites') row.remove();
+        if (!isStarred && activeSection === 'playlists') row.remove();
       }).catch(showError).then(function () {
         favorite.disabled = false;
       });
@@ -1477,7 +1481,7 @@
         appendHomeEmpty(artists, 'No hay artistas disponibles.');
       }
 
-      var favoriteSongRow = homeSection('Canciones favoritas', 'favorites', 'favorite-songs');
+      var favoriteSongRow = homeSection('Canciones favoritas', 'playlists', 'favorite-songs');
       favoriteSongRow.classList.add('home-favorite-song-row');
       favoriteSongs.slice(0, 6).forEach(function (track, index) {
         favoriteSongCard(track, favoriteSongs, index, favoriteSongRow);
@@ -1486,7 +1490,7 @@
         appendHomeEmpty(favoriteSongRow, 'Aún no tienes canciones favoritas.');
       }
 
-      var favoriteAlbumRow = homeSection('Álbumes favoritos', 'favorites', 'favorite-albums');
+      var favoriteAlbumRow = homeSection('Álbumes favoritos', 'playlists', 'favorite-albums');
       favoriteAlbumRow.classList.add('home-favorite-album-row');
       favoriteAlbums.slice(0, 6).forEach(function (item) { favoriteAlbumCard(item, favoriteAlbumRow); });
       if (!results[4].error && !favoriteAlbums.length) {
@@ -1802,6 +1806,44 @@
       return control;
     }
 
+    function appendListeningStatus(target, listening) {
+      if (!listening) return;
+      var status = document.createElement('div');
+      status.className = 'social-listening';
+      if (listening.coverArt) {
+        var cover = document.createElement('img');
+        cover.className = 'social-listening-cover';
+        setCover(cover, listening.coverArt, 96);
+        status.appendChild(cover);
+      }
+      var copy = document.createElement('div');
+      copy.className = 'social-listening-copy';
+      copy.appendChild(text('span', 'social-user-track',
+        (listening.playing ? '▶ ' : 'Ⅱ ') + listening.title +
+        (listening.artist ? ' · ' + listening.artist : '')));
+      var duration = Math.max(0, Number(listening.durationSeconds) || 0);
+      var position = Math.max(0, Number(listening.positionSeconds) || 0);
+      if (duration > 0) {
+        var progress = document.createElement('div');
+        progress.className = 'social-listening-progress';
+        progress.setAttribute('role', 'progressbar');
+        progress.setAttribute('aria-valuemin', '0');
+        progress.setAttribute('aria-valuemax', String(Math.round(duration)));
+        progress.setAttribute('aria-valuenow', String(Math.round(position)));
+        var fill = document.createElement('span');
+        fill.style.width = Math.min(100, duration ? position / duration * 100 : 0) + '%';
+        progress.appendChild(fill);
+        copy.appendChild(progress);
+        var clock = function (value) {
+          var seconds = Math.floor(value);
+          return Math.floor(seconds / 60) + ':' + ('0' + (seconds % 60)).slice(-2);
+        };
+        copy.appendChild(text('span', 'social-listening-time', clock(position) + ' / ' + clock(duration)));
+      }
+      status.appendChild(copy);
+      target.appendChild(status);
+    }
+
     function runAction(control, operation, successMessage) {
       control.disabled = true;
       operation().then(function () {
@@ -1859,9 +1901,7 @@
       details.appendChild(text('strong', 'social-user-name', user.nickname));
       details.appendChild(text('span', 'social-user-state', user.online ? 'En línea' : 'Desconectado'));
       if (user.listening) {
-        details.appendChild(text('span', 'social-user-track',
-          (user.listening.playing ? '▶ ' : 'Ⅱ ') + user.listening.title +
-            (user.listening.artist ? ' · ' + user.listening.artist : '')));
+        appendListeningStatus(details, user.listening);
       } else if (user.online) {
         details.appendChild(text('span', 'social-user-track', 'No comparte una canción ahora'));
       }
@@ -2284,7 +2324,7 @@
     clearDetail();
     clearItems();
     items.classList.toggle('is-home', section === 'home');
-    items.classList.toggle('is-list', section === 'favorites');
+    items.classList.toggle('is-list', section === 'favorites' || section === 'playlists');
     items.classList.toggle('is-now-playing', section === 'now-playing');
     items.classList.toggle('is-ritmo', section === 'ritmo');
     items.classList.toggle('is-social', section === 'social');
@@ -2320,14 +2360,6 @@
         }); });
         setMessage(genres.length ? genres.length + ' géneros' : 'No se encontraron géneros.');
       });
-    } else if (section === 'favorites') {
-      title.textContent = 'Canciones favoritas';
-      loader = api.getStarred().then(function (starred) {
-        if (generation !== navigationGeneration) return;
-        var songs = starred.song || [];
-        songs.forEach(function (song, index) { trackRow(song, '', songs, index); });
-        setMessage(songs.length ? songs.length + ' canciones favoritas' : 'Aún no tienes canciones favoritas.');
-      });
     } else if (section === 'now-playing') {
       title.textContent = 'Canción actual';
       renderNowPlaying(SonarisKVPlayer.getCurrentTrack());
@@ -2350,10 +2382,59 @@
       setMessage('');
       loader = social ? social.refresh() : Promise.reject(new Error('El perfil social no está disponible.'));
     } else if (section === 'playlists') {
-      title.textContent = 'Listas de reproducción';
-      loader = getVisiblePlaylists().then(function (playlists) {
+      title.textContent = 'Listas';
+      items.classList.add('is-list');
+      loader = Promise.all([
+        getVisiblePlaylists(),
+        api.getStarred()
+      ]).then(function (results) {
         if (generation !== navigationGeneration) return;
-        playlists.forEach(function (playlist) { playlistCard(playlist, items); });
+        var playlists = results[0] || [];
+        var starred = results[1] || { song: [], album: [] };
+
+        var playlistSection = document.createElement('section');
+        playlistSection.className = 'lists-subsection lists-playlists';
+        playlistSection.id = 'lists-playlists-subsection';
+        var playlistHeading = document.createElement('h2');
+        playlistHeading.className = 'lists-subsection-title';
+        playlistHeading.textContent = 'Mis playlists';
+        playlistSection.appendChild(playlistHeading);
+        var playlistGrid = document.createElement('div');
+        playlistGrid.className = 'library-items-list-grid';
+        playlistSection.appendChild(playlistGrid);
+        playlists.forEach(function (playlist) { playlistCard(playlist, playlistGrid); });
+        if (!playlists.length) appendHomeEmpty(playlistGrid, 'No hay playlists creadas.');
+        items.appendChild(playlistSection);
+
+        var songSection = document.createElement('section');
+        songSection.className = 'lists-subsection lists-favorite-songs';
+        songSection.id = 'lists-favorite-songs-subsection';
+        var songHeading = document.createElement('h2');
+        songHeading.className = 'lists-subsection-title';
+        songHeading.textContent = 'Canciones favoritas';
+        songSection.appendChild(songHeading);
+        var songs = starred.song || [];
+        var songGrid = document.createElement('div');
+        songGrid.className = 'lists-favorite-songs-grid';
+        songSection.appendChild(songGrid);
+        songs.forEach(function (song, index) { trackRow(song, '', songs, index, null, songGrid); });
+        if (!songs.length) appendHomeEmpty(songGrid, 'Aún no tienes canciones favoritas.');
+        items.appendChild(songSection);
+
+        var albumSection = document.createElement('section');
+        albumSection.className = 'lists-subsection lists-favorite-albums';
+        albumSection.id = 'lists-favorite-albums-subsection';
+        var albumHeading = document.createElement('h2');
+        albumHeading.className = 'lists-subsection-title';
+        albumHeading.textContent = 'Álbumes favoritos';
+        albumSection.appendChild(albumHeading);
+        var albumGrid = document.createElement('div');
+        albumGrid.className = 'library-items-card-grid';
+        albumSection.appendChild(albumGrid);
+        (starred.album || []).forEach(function (album) { albumCard(album, albumGrid); });
+        if (!(starred.album || []).length) appendHomeEmpty(albumGrid, 'Aún no tienes álbumes favoritos.');
+        items.appendChild(albumSection);
+
         var returnButton = null;
         Array.prototype.some.call(items.querySelectorAll('.playlist-open'), function (button) {
           if (button.getAttribute('data-playlist-id') === String(returnPlaylistId)) {
@@ -2364,7 +2445,7 @@
         });
         if (returnButton) returnButton.focus();
         returnPlaylistId = null;
-        setMessage(playlists.length ? playlists.length + ' listas' : 'No se encontraron listas.');
+        setMessage('Tus listas, canciones y álbumes favoritos');
       });
     } else {
       title.textContent = 'Descubrir';
@@ -2489,6 +2570,16 @@
         onChange: handleSocialChange
       });
       socialSearchQuery = '';
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && social) {
+          social.publishPresence().catch(function (error) {
+            showError(error);
+          });
+          social.refresh().catch(function (error) {
+            showError(error);
+          });
+        }
+      });
       return social.initialize().then(function () {
         if (shouldRememberSession) {
           storageError = SonarisLoginStorage.save({

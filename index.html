@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
   <main id="app-shell" class="app is-connect-screen">
@@ -92,6 +92,15 @@
     </section>
 
     <section id="library-view" class="library-view" hidden>
+      <form id="search-form" class="search-form" role="search">
+        <label class="sr-only" for="search-query">Buscar en la biblioteca</label>
+        <input id="search-query" type="search" placeholder="Buscar canciones, álbumes o artistas">
+        <button type="submit">Buscar</button>
+      </form>
+      <button id="disconnect-button" class="nav-disconnect" type="button">
+        <img src="assets/icons/disconnect.png" alt="" aria-hidden="true">
+        <span>Desconectar</span>
+      </button>
       <nav class="tabs" aria-label="Biblioteca">
         <p class="nav-label">TU MÚSICA</p>
         <button class="tab is-active" data-section="home">Inicio</button>
@@ -99,18 +108,11 @@
         <button class="tab" data-section="artists">Artistas</button>
         <button class="tab" data-section="genres">Géneros</button>
         <button class="tab" data-section="playlists">Listas</button>
-        <button class="tab" data-section="favorites">Favoritos</button>
         <button class="tab" data-section="discover">Descubrir</button>
         <button class="tab" data-section="ritmo">Ritmo</button>
         <button class="tab" data-section="social">Social</button>
         <button class="tab" data-section="wrapped">Wrapped</button>
         <button class="tab" data-section="now-playing">Canción actual</button>
-        <form id="search-form" class="search-form" role="search">
-          <label class="sr-only" for="search-query">Buscar en la biblioteca</label>
-          <input id="search-query" type="search" placeholder="Buscar canciones, álbumes o artistas">
-          <button type="submit">Buscar</button>
-        </form>
-        <button id="disconnect-button" class="nav-disconnect" type="button">Desconectar</button>
       </nav>
       <div class="library-content">
         <div class="library-heading">
@@ -266,6 +268,6 @@
   <script src="js/player.js?v=7"></script>
   <script src="js/ritmo.js?v=2"></script>
   <script src="js/social.js?v=1"></script>
-  <script src="js/app.js?v=24"></script>
+  <script src="js/app.js?v=36"></script>
 </body>
 </html>

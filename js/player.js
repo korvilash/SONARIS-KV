@@ -950,7 +950,11 @@
       } else if (backend === 'html-audio') {
         isPlaying = !audio.paused && !audio.ended;
       }
-      return { isPlaying: isPlaying, positionSeconds: positionSeconds };
+      return {
+        isPlaying: isPlaying,
+        positionSeconds: positionSeconds,
+        durationSeconds: getDuration()
+      };
     },
     setPlaybackLocked: setPlaybackLocked,
     setSynchronizedPlayback: setSynchronizedPlayback,
