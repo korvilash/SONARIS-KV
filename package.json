@@ -3,8 +3,49 @@
   "version": "0.1.0",
   "private": true,
   "description": "Navidrome music client for Samsung Tizen TVs",
+  "main": "desktop/main.cjs",
   "scripts": {
     "test": "node --test",
-    "package:wgt": "sh scripts/package-wgt.sh"
+    "gallery:sync": "node scripts/sync-login-gallery.js",
+    "package:wgt": "sh scripts/package-wgt.sh",
+    "start:desktop": "electron .",
+    "package:windows": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.sonaris.kv",
+    "productName": "Sonaris-KV",
+    "asar": true,
+    "files": [
+      "desktop/main.cjs",
+      "index.html",
+      "styles.css",
+      "js/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "releases"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Sonaris-KV-${version}-Windows.exe"
+    }
+  },
+  "allowScripts": {
+    "electron@39.8.10": true,
+    "electron-winstaller@5.4.0": true
   }
 }

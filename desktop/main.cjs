@@ -1,0 +1,102 @@
+'use strict';
+
+const http = require('node:http');
+const path = require('node:path');
+const fs = require('node:fs');
+const { app, BrowserWindow, dialog } = require('electron');
+
+const contentTypes = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp'
+};
+
+const root = app.getAppPath();
+let server;
+
+function serveFile(request, response) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    return;
+  }
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  } catch {
+    response.writeHead(400).end();
+    return;
+  }
+
+  const filePath = path.resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
+  if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
+    response.writeHead(404).end();
+    return;
+  }
+
+  fs.stat(filePath, (statError, stats) => {
+    if (statError || !stats.isFile()) {
+      response.writeHead(404).end();
+      return;
+    }
+
+    response.writeHead(200, {
+      'Content-Length': stats.size,
+      'Content-Type': contentTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff'
+    });
+
+    if (request.method === 'HEAD') {
+      response.end();
+    } else {
+      fs.createReadStream(filePath).pipe(response);
+    }
+  });
+}
+
+async function startApp() {
+  server = http.createServer(serveFile);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(38765, '127.0.0.1', resolve);
+  });
+
+  const address = server.address();
+  const appUrl = `http://127.0.0.1:${address.port}/`;
+  const window = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: '#111111',
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  window.webContents.on('will-navigate', (event, url) => {
+    if (new URL(url).origin !== new URL(appUrl).origin) event.preventDefault();
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await window.loadURL(appUrl);
+}
+
+app.whenReady().then(startApp).catch((error) => {
+  console.error('No se pudo iniciar Sonaris-KV:', error);
+  dialog.showErrorBox('No se pudo iniciar Sonaris-KV', error.message);
+  app.quit();
+});
+
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => {
+  if (server) server.close();
+});

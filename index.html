@@ -5,30 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
-  <main class="app">
+  <main id="app-shell" class="app is-connect-screen">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Sonaris-KV, inicio">SONARIS-KV</a>
-      <p id="connection-status" class="connection-status" role="status">Sin conexión</p>
+      <div class="brand" aria-label="Sonaris-KV">SONARIS-KV</div>
+      <p id="connection-status" class="connection-status" data-state="offline" role="status">Sin conexión</p>
     </header>
 
-    <section id="connect-view" class="connect-view" aria-labelledby="welcome-title">
-      <div class="welcome-copy">
-        <p class="eyebrow">TU MÚSICA, EN PANTALLA GRANDE</p>
-        <h1 id="welcome-title">Conecta con tu biblioteca</h1>
-        <p>Introduce los datos de tu servidor Navidrome para empezar.</p>
+    <section id="connect-view" class="connect-view" aria-label="Conexión con Navidrome">
+      <div id="connect-gallery" class="connect-gallery" aria-hidden="true" hidden>
+        <div class="connect-gallery-group">
+          <img class="connect-gallery-backdrop" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <div class="connect-gallery-progress" aria-hidden="true"><span></span></div>
+        </div>
+        <div class="connect-gallery-group">
+          <img class="connect-gallery-backdrop" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <div class="connect-gallery-progress" aria-hidden="true"><span></span></div>
+        </div>
+        <div class="connect-gallery-equalizer" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span>
+        </div>
+        <div class="connect-gallery-sparkles" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
       </div>
       <form id="connect-form" class="connect-form">
-        <label for="server-url">Dirección del servidor</label>
+        <div class="connect-intro">
+          <p class="connect-intro-eyebrow">SONARIS-KV · NAVIDROME</p>
+          <h1>Tu música, en la gran pantalla.</h1>
+          <p>Conéctate a tu servidor y disfruta de toda tu biblioteca.</p>
+        </div>
+        <label for="server-url"><span class="connect-field-icon connect-icon-server" aria-hidden="true"></span>Dirección del servidor</label>
         <input id="server-url" name="serverUrl" type="url" autocomplete="url"
                placeholder="https://music.example.com" required>
-        <label for="username">Usuario</label>
+        <label for="username"><span class="connect-field-icon connect-icon-user" aria-hidden="true"></span>Usuario</label>
         <input id="username" name="username" type="text" autocomplete="username" required>
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password"
-               autocomplete="current-password" required>
+        <label for="password"><span class="connect-field-icon connect-icon-lock" aria-hidden="true"></span>Contraseña</label>
+        <div class="connect-password-field">
+          <input id="password" name="password" type="password"
+                 autocomplete="current-password" required>
+          <button id="password-toggle" class="connect-password-toggle" type="button"
+                  aria-label="Mostrar contraseña" aria-pressed="false">
+            <span class="connect-password-eye" aria-hidden="true"></span>
+          </button>
+        </div>
+        <button id="remember-session" class="remember-session" type="button" aria-pressed="false">
+          <span class="remember-session-switch" aria-hidden="true"><span></span></span>
+          <span class="remember-session-copy">
+            <span>Mantener sesión iniciada</span>
+            <small>Credenciales en este dispositivo · sin cifrado</small>
+          </span>
+        </button>
         <button class="primary-button" type="submit">Conectar</button>
         <p id="connect-error" class="error-message" aria-live="polite"></p>
       </form>
@@ -36,42 +75,143 @@
 
     <section id="library-view" class="library-view" hidden>
       <nav class="tabs" aria-label="Biblioteca">
-        <button class="tab is-active" data-section="albums">Álbumes</button>
+        <p class="nav-label">TU MÚSICA</p>
+        <button class="tab is-active" data-section="home">Inicio</button>
+        <button class="tab" data-section="albums">Álbumes</button>
         <button class="tab" data-section="artists">Artistas</button>
         <button class="tab" data-section="genres">Géneros</button>
         <button class="tab" data-section="playlists">Listas</button>
         <button class="tab" data-section="favorites">Favoritos</button>
+        <button class="tab" data-section="discover">Descubrir</button>
+        <button class="tab" data-section="ritmo">Ritmo</button>
+        <button class="tab" data-section="wrapped">Wrapped</button>
+        <button class="tab" data-section="now-playing">Canción actual</button>
+        <form id="search-form" class="search-form" role="search">
+          <label class="sr-only" for="search-query">Buscar en la biblioteca</label>
+          <input id="search-query" type="search" placeholder="Buscar canciones, álbumes o artistas">
+          <button type="submit">Buscar</button>
+        </form>
+        <button id="disconnect-button" class="nav-disconnect" type="button">Desconectar</button>
       </nav>
-      <form id="search-form" class="search-form" role="search">
-        <label class="sr-only" for="search-query">Buscar en la biblioteca</label>
-        <input id="search-query" type="search" placeholder="Buscar canciones, álbumes o artistas">
-        <button type="submit">Buscar</button>
-      </form>
-      <div class="library-heading">
-        <button id="back-button" class="back-button" type="button" hidden>‹ Biblioteca</button>
-        <h1 id="library-title">Álbumes recientes</h1>
+      <div class="library-content">
+        <div class="library-heading">
+          <button id="back-button" class="back-button" type="button" hidden>‹ Biblioteca</button>
+          <h1 id="library-title">Álbumes recientes</h1>
+          <button id="create-playlist" class="create-playlist-button" type="button" hidden>＋ Crear playlist</button>
+        </div>
+        <section id="detail-header" class="detail-header" hidden></section>
+        <p id="library-message" class="library-message" role="status"></p>
+        <div id="library-items" class="library-items" aria-live="polite"></div>
       </div>
-      <p id="library-message" class="library-message" role="status"></p>
-      <div id="library-items" class="library-items" aria-live="polite"></div>
-      <button id="disconnect-button" class="text-button" type="button">Desconectar</button>
     </section>
 
+    <footer class="brand-watermark" aria-label="Powered by Korvilash">
+      <span class="brand-watermark-mark" aria-hidden="true">K</span>
+      <span class="brand-watermark-copy">
+        <span class="brand-watermark-caption">POWERED BY</span>
+        <strong>KORVILASH</strong>
+      </span>
+    </footer>
+
     <aside id="player-bar" class="player-bar" aria-label="Reproductor" hidden>
-      <div class="now-playing">
-        <span id="player-title">Nada en reproducción</span>
-        <span id="player-artist"></span>
+      <div class="player-track">
+        <img id="player-cover" class="player-cover" alt="" hidden>
+        <div class="now-playing">
+          <span id="player-title">Nada en reproducción</span>
+          <button id="player-artist" class="player-context-link" type="button" hidden></button>
+          <button id="player-album" class="player-context-link" type="button" hidden></button>
+        </div>
       </div>
-      <button id="play-toggle" type="button" aria-label="Reproducir o pausar">▶</button>
-      <label class="sr-only" for="seek-bar">Posición de reproducción</label>
-      <input id="seek-bar" class="seek-bar" type="range" min="0" max="1000" value="0">
-      <span id="playback-time" class="playback-time">0:00 / 0:00</span>
-      <button id="transcode-button" class="transcode-button" type="button" hidden>Probar MP3 compatible</button>
+      <div class="player-controls">
+        <button id="shuffle-toggle" class="player-mode" type="button" aria-label="Activar aleatorio" aria-pressed="false">⤨</button>
+        <button id="previous-track" class="player-skip" type="button" aria-label="Canción anterior">|◀</button>
+        <button id="play-toggle" type="button" aria-label="Reproducir o pausar">▶</button>
+        <button id="next-track" class="player-skip" type="button" aria-label="Siguiente canción">▶|</button>
+        <button id="repeat-toggle" class="player-mode" type="button" aria-label="Sin repetición">↻</button>
+      </div>
+      <div class="player-progress">
+        <label class="sr-only" for="seek-bar">Posición de reproducción</label>
+        <span id="elapsed-time" class="playback-time">0:00</span>
+        <input id="seek-bar" class="seek-bar" type="range" min="0" max="1000" value="0">
+        <span id="playback-time" class="playback-time">0:00</span>
+      </div>
+      <div class="player-extras">
+        <button id="queue-open" class="player-mode" type="button" aria-label="Abrir cola">☷</button>
+        <button id="full-player-open" class="player-mode" type="button" aria-label="Abrir reproductor completo">⤢</button>
+        <button id="transcode-button" class="transcode-button" type="button" hidden>Probar MP3 compatible</button>
+      </div>
       <p id="playback-message" class="playback-message" role="status"></p>
     </aside>
   </main>
+  <section id="queue-panel" class="overlay-panel" aria-label="Cola de reproducción" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2>Cola de reproducción</h2><button id="queue-close" type="button">Cerrar</button></div>
+      <div id="queue-items" class="queue-items"></div>
+    </div>
+  </section>
+  <section id="full-player" class="overlay-panel" aria-label="Reproductor completo" hidden>
+    <div class="overlay-card full-player-card">
+      <div class="overlay-heading"><h2>Reproduciendo</h2><button id="full-player-close" type="button">Cerrar</button></div>
+      <div class="full-player-layout">
+        <div class="full-player-art">
+          <img id="full-player-cover" class="full-player-cover" alt="" hidden>
+        </div>
+        <div class="full-player-main">
+          <h3 id="full-player-title"></h3>
+          <button id="full-player-artist" class="player-context-link" type="button" hidden></button>
+          <button id="full-player-album" class="player-context-link" type="button" hidden></button>
+          <div class="full-player-controls">
+            <button id="full-previous" type="button" aria-label="Canción anterior">|◀</button>
+            <button id="full-toggle" type="button" aria-label="Reproducir o pausar">▶</button>
+            <button id="full-next" type="button" aria-label="Siguiente canción">▶|</button>
+          </div>
+          <div class="full-player-progress">
+            <span id="full-elapsed" class="playback-time">0:00</span>
+            <input id="full-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción">
+            <span id="full-duration" class="playback-time">0:00</span>
+          </div>
+          <section class="full-player-lyrics" aria-label="Letras de la canción">
+            <h4 class="lyrics-heading">Letras</h4>
+            <p id="lyrics-content" class="lyrics-content" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="playlist-picker" class="overlay-panel" aria-label="Añadir canción a playlist" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2>Añadir a playlist</h2><button id="playlist-picker-close" type="button">Cerrar</button></div>
+      <label for="playlist-picker-select">Playlist</label>
+      <select id="playlist-picker-select"></select>
+      <button id="playlist-picker-confirm" class="primary-button" type="button">Añadir canción</button>
+      <p id="playlist-picker-message" role="status"></p>
+    </div>
+  </section>
+  <section id="playlist-editor" class="overlay-panel" aria-label="Editar playlist" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2 id="playlist-editor-title">Crear playlist</h2><button id="playlist-editor-cancel" type="button">Cancelar</button></div>
+      <label for="playlist-name">Nombre</label>
+      <input id="playlist-name" type="text" maxlength="120" required>
+      <label for="playlist-description">Descripción</label>
+      <textarea id="playlist-description" rows="3" maxlength="500"></textarea>
+      <button id="playlist-editor-save" class="primary-button" type="button">Guardar</button>
+      <p id="playlist-editor-message" role="status"></p>
+    </div>
+  </section>
+  <section id="playlist-delete-confirm" class="overlay-panel" aria-label="Confirmar eliminación" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2>Eliminar playlist</h2><button id="playlist-delete-cancel" type="button">Cancelar</button></div>
+      <p id="playlist-delete-message"></p>
+      <button id="playlist-delete-submit" class="primary-button" type="button">Eliminar playlist</button>
+      <p id="playlist-delete-error" role="status"></p>
+    </div>
+  </section>
   <script src="$WEBAPIS/webapis/webapis.js"></script>
-  <script src="js/subsonic-api.js"></script>
-  <script src="js/player.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/login-storage.js"></script>
+  <script src="js/subsonic-api.js?v=3"></script>
+  <script src="js/lyrics.js"></script>
+  <script src="js/player.js?v=5"></script>
+  <script src="js/ritmo.js?v=1"></script>
+  <script src="js/app.js?v=20"></script>
 </body>
 </html>

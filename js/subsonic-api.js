@@ -59,11 +59,59 @@
     return wordHex(a0) + wordHex(b0) + wordHex(c0) + wordHex(d0);
   }
 
+  function asArray(value) {
+    if (value === undefined || value === null) return [];
+    return Array.isArray(value) ? value : [value];
+  }
+
+  function albumReleaseCategory(album) {
+    var releaseTypes = album.releaseTypes;
+    if (!releaseTypes || (Array.isArray(releaseTypes) && !releaseTypes.length)) {
+      releaseTypes = album.releaseType || [];
+    }
+    var types = asArray(releaseTypes).map(function (type) {
+      return String(type && (type.value || type.name) || type || '').toLowerCase().trim();
+    });
+    if (types.indexOf('single') !== -1) return 'singles';
+    if (types.indexOf('ep') !== -1 || types.indexOf('extended play') !== -1) return 'eps';
+    return 'albums';
+  }
+
+  function albumReleaseDate(album) {
+    var date = album.releaseDate;
+    if (!date || (typeof date === 'object' && !Number(date.year)) ||
+        (typeof date === 'string' && !date.trim())) {
+      date = album.originalReleaseDate;
+    }
+    if (date && typeof date === 'object') {
+      var year = Number(date.year);
+      var month = Number(date.month);
+      var day = Number(date.day);
+      if (year) {
+        if (month && day) return ('0' + day).slice(-2) + '/' + ('0' + month).slice(-2) + '/' + year;
+        if (month) return ('0' + month).slice(-2) + '/' + year;
+        return String(year);
+      }
+    } else if (typeof date === 'string' && date) {
+      return date;
+    }
+    return album.year ? String(album.year) : '';
+  }
+
+  function groupArtistReleases(albums) {
+    var groups = { albums: [], eps: [], singles: [] };
+    asArray(albums).forEach(function (album) {
+      groups[albumReleaseCategory(album)].push(album);
+    });
+    return groups;
+  }
+
   function SubsonicApi(options) {
     this.serverUrl = options.serverUrl.replace(/\/+$/, '');
     this.username = options.username;
     this.password = options.password;
     this.fetch = options.fetch || root.fetch.bind(root);
+    this.coverUrlCache = Object.create(null);
     this.makeSalt = options.makeSalt || function () {
       var values = new Uint8Array(12);
       root.crypto.getRandomValues(values);
@@ -84,7 +132,12 @@
       f: 'json'
     });
     Object.keys(params || {}).forEach(function (key) {
-      if (params[key] !== undefined && params[key] !== null) query.set(key, params[key]);
+      if (params[key] === undefined || params[key] === null) return;
+      if (Array.isArray(params[key])) {
+        params[key].forEach(function (value) { query.append(key, value); });
+      } else {
+        query.set(key, params[key]);
+      }
     });
 
     return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString())
@@ -104,31 +157,176 @@
   };
 
   SubsonicApi.prototype.ping = function () { return this.request('ping'); };
-  SubsonicApi.prototype.getArtists = function () { return this.request('getArtists').then(function (r) { return (r.artists || {}).index || []; }); };
-  SubsonicApi.prototype.getAlbums = function () {
-    return this.request('getAlbumList2', { type: 'newest', size: 48 }).then(function (r) { return (r.albumList2 || {}).album || []; });
-  };
-  SubsonicApi.prototype.getGenres = function () { return this.request('getGenres').then(function (r) { return (r.genres || {}).genre || []; }); };
-  SubsonicApi.prototype.getPlaylists = function () { return this.request('getPlaylists').then(function (r) { return (r.playlists || {}).playlist || []; }); };
-  SubsonicApi.prototype.getStarred = function () {
-    return this.request('getStarred').then(function (r) {
-      return r.starred || { song: [], album: [], artist: [] };
+  SubsonicApi.prototype.getArtists = function () {
+    return this.request('getArtists').then(function (r) {
+      return asArray((r.artists || {}).index).map(function (group) {
+        return { name: group.name, artist: asArray(group.artist) };
+      });
     });
   };
-  SubsonicApi.prototype.getAlbum = function (id) { return this.request('getAlbum', { id: id }).then(function (r) { return r.album || { song: [] }; }); };
-  SubsonicApi.prototype.getArtist = function (id) { return this.request('getArtist', { id: id }).then(function (r) { return r.artist || { album: [] }; }); };
-  SubsonicApi.prototype.getPlaylist = function (id) { return this.request('getPlaylist', { id: id }).then(function (r) { return r.playlist || { entry: [] }; }); };
+  SubsonicApi.prototype.getAlbums = function () {
+    var api = this;
+    var pageSize = 500;
+    var albums = [];
+    var seenIds = Object.create(null);
+
+    function loadPage(offset) {
+      return api.request('getAlbumList2', {
+        type: 'alphabeticalByName',
+        size: pageSize,
+        offset: offset
+      }).then(function (response) {
+        var page = asArray((response.albumList2 || {}).album);
+        var newAlbums = 0;
+        page.forEach(function (album) {
+          if (album.id === undefined || album.id === null) return;
+          var id = String(album.id);
+          if (seenIds[id]) return;
+          seenIds[id] = true;
+          newAlbums += 1;
+        });
+        albums = albums.concat(page);
+        if (page.length < pageSize) return albums;
+        if (!newAlbums) {
+          throw new Error('Navidrome no avanzó al cargar las páginas de álbumes.');
+        }
+        return loadPage(offset + page.length);
+      });
+    }
+
+    return loadPage(0);
+  };
+  SubsonicApi.prototype.getGenres = function () {
+    return this.request('getGenres').then(function (r) { return asArray((r.genres || {}).genre); });
+  };
+  SubsonicApi.prototype.getPlaylists = function () {
+    return this.request('getPlaylists').then(function (r) {
+      return asArray((r.playlists || {}).playlist);
+    });
+  };
+  SubsonicApi.prototype.getAlbumList = function (type) {
+    return this.request('getAlbumList2', { type: type, size: 48 }).then(function (r) {
+      return asArray((r.albumList2 || {}).album);
+    });
+  };
+  SubsonicApi.prototype.getRandomSongs = function () {
+    return this.request('getRandomSongs', { size: 24 }).then(function (r) {
+      return asArray((r.randomSongs || {}).song);
+    });
+  };
+  SubsonicApi.prototype.getTopSongs = function (artist) {
+    if (typeof artist !== 'string' || !artist.trim()) return Promise.resolve([]);
+    return this.request('getTopSongs', { artist: artist.trim(), count: 40 }).then(function (r) {
+      return asArray((r.topSongs || {}).song);
+    });
+  };
+  SubsonicApi.prototype.getStarred = function () {
+    return this.request('getStarred').then(function (r) {
+      var starred = r.starred || {};
+      return {
+        song: asArray(starred.song),
+        album: asArray(starred.album),
+        artist: asArray(starred.artist)
+      };
+    });
+  };
+  SubsonicApi.prototype.getAlbum = function (id) {
+    return this.request('getAlbum', { id: id }).then(function (r) {
+      var album = r.album || {};
+      album.song = asArray(album.song);
+      return album;
+    });
+  };
+  SubsonicApi.prototype.getArtist = function (id) {
+    return this.request('getArtist', { id: id }).then(function (r) {
+      var artist = r.artist || {};
+      artist.album = asArray(artist.album);
+      return artist;
+    });
+  };
+  SubsonicApi.prototype.getArtistInfo = function (id) {
+    return this.request('getArtistInfo2', { id: id }).then(function (r) { return r.artistInfo2 || {}; });
+  };
+  SubsonicApi.prototype.getPlaylist = function (id) {
+    return this.request('getPlaylist', { id: id }).then(function (r) {
+      var playlist = r.playlist || { entry: [] };
+      playlist.entry = asArray(playlist.entry);
+      return playlist;
+    });
+  };
+  SubsonicApi.prototype.getSong = function (id) {
+    return this.request('getSong', { id: id }).then(function (r) { return r.song || null; });
+  };
+  SubsonicApi.prototype.createPlaylist = function (name, songIds, comment) {
+    return this.request('createPlaylist', { name: name, comment: comment, songId: songIds || [] });
+  };
+  SubsonicApi.prototype.updatePlaylist = function (id, changes) {
+    changes = changes || {};
+    return this.request('updatePlaylist', {
+      playlistId: id,
+      name: changes.name,
+      comment: changes.comment,
+      public: changes.isPublic,
+      songIdToAdd: changes.songIdsToAdd || [],
+      songIndexToRemove: changes.songIndexesToRemove || []
+    });
+  };
+  SubsonicApi.prototype.deletePlaylist = function (id) {
+    return this.request('deletePlaylist', { playlistId: id });
+  };
+  SubsonicApi.prototype.getLyricsData = function (id) {
+    return this.request('getLyricsBySongId', { id: id }).then(function (r) {
+      var lyricsList = r.lyricsList || {};
+      var entries = asArray(lyricsList.structuredLyrics);
+      var syncedLyrics = '';
+      var plainStructured = [];
+      entries.forEach(function (entry) {
+        var lines = asArray(entry.line);
+        var timedLines = [];
+        lines.forEach(function (line) {
+          var value = line.value || '';
+          plainStructured.push(value);
+          if (line.start === undefined || line.start === null || !value) return;
+          var seconds = Math.max(0, Number(line.start) / 1000);
+          var minutes = Math.floor(seconds / 60);
+          var remainder = seconds - minutes * 60;
+          var timestamp = ('0' + minutes).slice(-2) + ':' +
+            ('0' + Math.floor(remainder)).slice(-2) + '.' +
+            ('0' + Math.floor((remainder % 1) * 100)).slice(-2);
+          timedLines.push('[' + timestamp + ']' + value);
+        });
+        if (timedLines.length) syncedLyrics += (syncedLyrics ? '\n' : '') + timedLines.join('\n');
+      });
+      var lyrics = lyricsList.lyrics || r.lyrics;
+      if (Array.isArray(lyrics)) lyrics = lyrics[0];
+      var plainLyrics = typeof lyrics === 'string' ? lyrics :
+        lyrics && lyrics.value ? lyrics.value : plainStructured.filter(Boolean).join('\n');
+      return { syncedLyrics: syncedLyrics, plainLyrics: plainLyrics || '' };
+    });
+  };
+  SubsonicApi.prototype.getLyrics = function (id) {
+    return this.getLyricsData(id).then(function (lyrics) {
+      return lyrics.plainLyrics || lyrics.syncedLyrics.replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, '');
+    });
+  };
   SubsonicApi.prototype.setStarred = function (id, starred) {
     return this.request(starred ? 'star' : 'unstar', { id: id });
   };
   SubsonicApi.prototype.search = function (query) {
     return this.request('search3', { query: query, songCount: 40, albumCount: 24, artistCount: 24 })
-      .then(function (r) { return r.searchResult3 || {}; });
+      .then(function (r) {
+        var result = r.searchResult3 || {};
+        return {
+          song: asArray(result.song),
+          album: asArray(result.album),
+          artist: asArray(result.artist)
+        };
+      });
   };
-  SubsonicApi.prototype.scrobble = function (id, timestamp) {
+  SubsonicApi.prototype.scrobble = function (id, timestamp, submission) {
     return this.request('scrobble', {
       id: id,
-      submission: 'true',
+      submission: submission === false ? 'false' : 'true',
       time: timestamp || Date.now()
     });
   };
@@ -147,7 +345,13 @@
     });
     return this.serverUrl + '/rest/stream.view?' + params.toString();
   };
-  SubsonicApi.prototype.coverUrl = function (id, size) {
+  SubsonicApi.prototype.coverUrl = function (id, size, forceRefresh) {
+    var actualSize = size || 500;
+    var cacheKey = String(id) + ':' + String(actualSize);
+    var cached = this.coverUrlCache[cacheKey];
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.url;
+    if (forceRefresh) delete this.coverUrlCache[cacheKey];
+
     var salt = this.makeSalt();
     var params = new URLSearchParams({
       u: this.username,
@@ -156,15 +360,19 @@
       v: API_VERSION,
       c: 'Sonaris-KV',
       id: id,
-      size: size || 500
+      size: actualSize
     });
-    return this.serverUrl + '/rest/getCoverArt.view?' + params.toString();
+    var url = this.serverUrl + '/rest/getCoverArt.view?' + params.toString();
+    this.coverUrlCache[cacheKey] = { url: url, expiresAt: Date.now() + 5 * 60 * 1000 };
+    return url;
   };
 
   SubsonicApi.shouldScrobble = function (positionSeconds, durationSeconds) {
     if (!Number.isFinite(positionSeconds) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return false;
     return positionSeconds >= Math.min(durationSeconds / 2, 240);
   };
+  SubsonicApi.albumReleaseDate = albumReleaseDate;
+  SubsonicApi.groupArtistReleases = groupArtistReleases;
   SubsonicApi.md5 = md5;
 
   root.SubsonicApi = SubsonicApi;

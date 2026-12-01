@@ -14,8 +14,12 @@ fi
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT HUP INT TERM
+node "$root_dir/scripts/sync-login-gallery.js"
 cp "$root_dir/config.xml" "$root_dir/index.html" "$root_dir/styles.css" "$work_dir/"
 cp -R "$root_dir/js" "$work_dir/"
+if [ -d "$root_dir/assets" ]; then
+  cp -R "$root_dir/assets" "$work_dir/"
+fi
 
 tizen package -t wgt -s "$TIZEN_SECURITY_PROFILE" -- "$work_dir"
 
