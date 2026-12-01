@@ -31,7 +31,8 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
 - Provides playlist details, album artwork, track ordering, duration totals,
   and server-synchronized playlist creation, name/description edits, track
   additions/removals, and deletion.
-- Keeps a persistent player with previous/next, shuffle, repeat, seek, album
+- Keeps a persistent player with previous/next, shuffle that restores playlist
+  order when disabled, separate playlist/song repeat modes, volume, seek, album
   and playlist playback, plus a locally managed, reorderable queue.
 - Adds Ritmo shared listening: a host streams the room's queue, guests follow
   playback and suggest tracks for host approval. Ritmo uses a Sonaris-KV
@@ -118,7 +119,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.0-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.1-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if

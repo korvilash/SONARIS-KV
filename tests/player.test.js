@@ -9,8 +9,11 @@ function createPlayer(lyricsService) {
   const streamRequests = [];
   const scrobbles = [];
   const seekCalls = [];
+  const volumeCalls = [];
   let nativeState = 'NONE';
   let listener = null;
+  const math = Object.create(Math);
+  math.random = () => 0;
   const native = {
     setListener(value) { listener = value; },
     getState() { return nativeState; },
@@ -21,32 +24,39 @@ function createPlayer(lyricsService) {
     stop() { nativeState = 'IDLE'; },
     close() { nativeState = 'NONE'; },
     getDuration() { return 300000; },
-    seekTo(value) { seekCalls.push(value); }
+    seekTo(value) { seekCalls.push(value); },
+    setVolume(value) { volumeCalls.push(value); }
+  };
+  const audio = {
+    addEventListener() {},
+    play() { return Promise.resolve(); },
+    pause() {},
+    removeAttribute() {},
+    load() {},
+    paused: true,
+    volume: 1
   };
   const document = {
     createElement(name) {
       if (name !== 'audio') {
         return { textContent: '', className: '', offsetTop: 0 };
       }
-      return {
-        addEventListener() {},
-        play() { return Promise.resolve(); },
-        pause() {},
-        removeAttribute() {},
-        load() {},
-        paused: true
-      };
+      return audio;
     },
     getElementById(id) {
       if (!elements[id]) {
         const listeners = {};
         const classes = new Set();
+        const attributes = {};
         elements[id] = {
           addEventListener(name, callback) { listeners[name] = callback; },
+          dispatch(name) { if (listeners[name]) listeners[name]({ target: this }); },
           click() { if (listeners.click) listeners.click(); },
           appendChild(child) { (this.children || (this.children = [])).push(child); },
-          setAttribute() {},
+          setAttribute(name, value) { attributes[name] = String(value); },
+          getAttribute(name) { return attributes[name]; },
           removeAttribute(name) { if (name === 'src') delete this.src; },
+          style: { setProperty() {} },
           classList: {
             add(value) { classes.add(value); },
             remove(value) { classes.delete(value); },
@@ -68,6 +78,7 @@ function createPlayer(lyricsService) {
   };
   const context = {
     document,
+    Math: math,
     webapis: { avplay: native },
     SubsonicApi: {
       shouldScrobble(position, duration) {
@@ -95,6 +106,8 @@ function createPlayer(lyricsService) {
     streamRequests,
     scrobbles,
     seekCalls,
+    volumeCalls,
+    audio,
     play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
     listener() { return listener; },
     element(id) { return elements[id]; }
@@ -164,6 +177,112 @@ test('playback queue advances tracks in order and can be reordered or removed', 
   assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
 });
 
+test('shuffle plays each upcoming playlist track once and restores playlist order when disabled', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = ['one', 'two', 'three', 'four'].map((id) => ({
+    id, title: id, duration: 180
+  }));
+  fixture.player.playQueue(tracks, api, 1);
+  fixture.player.setShuffle(true);
+
+  const shuffled = fixture.player.getQueue();
+  assert.equal(shuffled.tracks[shuffled.index].id, 'two');
+  assert.deepEqual(
+    Array.from(shuffled.tracks.slice(shuffled.index + 1), (track) => track.id),
+    ['four', 'three']
+  );
+  fixture.player.next();
+  fixture.player.next();
+  assert.equal(fixture.player.getQueue().index, 3);
+
+  fixture.player.setShuffle(false);
+  const restored = fixture.player.getQueue();
+  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'two', 'three', 'four']);
+  assert.equal(restored.tracks[restored.index].id, 'three');
+});
+
+test('turning shuffle on before starting a playlist randomizes its upcoming songs', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = ['one', 'two', 'three', 'four'].map((id) => ({
+    id, title: id, duration: 180
+  }));
+  fixture.player.setShuffle(true);
+  fixture.player.playQueue(tracks, api, 0);
+
+  const queue = fixture.player.getQueue();
+  assert.equal(queue.tracks[queue.index].id, 'one');
+  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'two']);
+  assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
+});
+
+test('repeat control announces playlist and single-song repeat modes', () => {
+  const fixture = createPlayer();
+  const repeat = fixture.element('repeat-toggle');
+
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetir playlist');
+  assert.equal(repeat.getAttribute('aria-pressed'), 'true');
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetir canción');
+  assert.equal(fixture.element('repeat-one-mark').hidden, false);
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetición desactivada');
+  assert.equal(repeat.getAttribute('aria-pressed'), 'false');
+});
+
+test('seeking stays stable during playback updates and commits the selected position', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'song-1', title: 'One', duration: 300 }
+  ], api, 0);
+  const seek = fixture.element('seek-bar');
+  seek.value = '500';
+  seek.dispatch('pointerdown');
+  seek.dispatch('input');
+  fixture.listener().oncurrentplaytime(40000);
+  assert.equal(seek.value, '500');
+  assert.equal(fixture.element('full-seek').value, '500');
+  seek.dispatch('change');
+
+  assert.deepEqual(fixture.seekCalls, [150000]);
+  assert.equal(fixture.element('elapsed-time').textContent, '2:30');
+  assert.equal(fixture.element('playback-time').textContent, '5:00');
+});
+
+test('volume control adjusts playback and mute restores the previous level', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.play({ id: 'song-volume', title: 'Volume test', duration: 180 }, api);
+  const slider = fixture.element('volume-control');
+  const mute = fixture.element('volume-mute');
+  slider.value = '37';
+  slider.dispatch('input');
+  assert.equal(fixture.audio.volume, 0.37);
+  assert.equal(fixture.volumeCalls[fixture.volumeCalls.length - 1], 37);
+
+  mute.click();
+  assert.equal(fixture.volumeCalls[fixture.volumeCalls.length - 1], 0);
+  assert.equal(mute.getAttribute('aria-pressed'), 'true');
+  mute.click();
+  assert.equal(fixture.volumeCalls[fixture.volumeCalls.length - 1], 37);
+  assert.equal(mute.getAttribute('aria-pressed'), 'false');
+});
+
 test('Ritmo synchronization can seek and mirror a host pause without unlocking guest controls', () => {
   const fixture = createPlayer();
   const api = {
@@ -201,6 +320,24 @@ test('repeat-one mode restarts the current track when playback completes', () =>
   fixture.listener().onstreamcompleted();
   assert.equal(fixture.streamRequests.length, opensBeforeCompletion + 1);
   assert.match(fixture.streamRequests[fixture.streamRequests.length - 1], /id=song-1/);
+});
+
+test('repeat-playlist mode loops from the last track to the start', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'song-1', title: 'One', duration: 180 },
+    { id: 'song-2', title: 'Two', duration: 180 }
+  ], api, 0);
+  fixture.player.cycleRepeat();
+  fixture.listener().onstreamcompleted();
+  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+  fixture.listener().onstreamcompleted();
+  assert.equal(fixture.player.getQueue().index, 0);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
 });
 
 test('player artist and album links use the real Navidrome IDs', () => {
