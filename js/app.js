@@ -1818,21 +1818,30 @@
     panel.appendChild(text('p', 'social-copy',
       'Tu nick es único en este servidor de Navidrome. Las solicitudes y los perfiles se comparten entre sus usuarios.'));
     if (snapshot.profile) {
-      var sharing = action(
-        'Compartir lo que escucho',
-        function () {
-          var control = this;
-          runAction(control, function () {
-            return social.setShareListening(!socialSnapshot.profile.shareListening);
-          }, '');
-        },
-        'sharing'
-      );
-      sharing.setAttribute('aria-pressed', String(snapshot.profile.shareListening));
-      panel.appendChild(sharing);
-      panel.appendChild(text('p', 'social-copy', snapshot.profile.shareListening ?
-        'Tu canción actual se comparte con los usuarios de este servidor mientras estás conectado.' :
-        'Tu canción actual es privada. Activa compartir cuando quieras.'));
+      panel.appendChild(text('p', 'social-copy',
+        'Tu canción actual se comparte con los usuarios de este servidor mientras estás conectado.'));
+      var nicknameForm = document.createElement('form');
+      nicknameForm.className = 'social-search';
+      var nicknameInput = document.createElement('input');
+      nicknameInput.type = 'text';
+      nicknameInput.maxLength = 24;
+      nicknameInput.minLength = 2;
+      nicknameInput.value = snapshot.profile.nickname;
+      nicknameInput.setAttribute('aria-label', 'Cambiar nick');
+      nicknameInput.setAttribute('data-social-focus', 'nickname-edit');
+      var nicknameButton = document.createElement('button');
+      nicknameButton.type = 'submit';
+      nicknameButton.className = 'social-action';
+      nicknameButton.textContent = 'Cambiar nick';
+      nicknameForm.appendChild(nicknameInput);
+      nicknameForm.appendChild(nicknameButton);
+      nicknameForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        runAction(nicknameButton, function () {
+          return social.updateNickname(nicknameInput.value);
+        }, 'Nick actualizado');
+      });
+      panel.appendChild(nicknameForm);
     }
     panel.appendChild(text('p', 'social-warning',
       'Los perfiles usan playlists públicas técnicas de Navidrome y son visibles para sus usuarios.'));
@@ -1853,7 +1862,7 @@
         details.appendChild(text('span', 'social-user-track',
           (user.listening.playing ? '▶ ' : 'Ⅱ ') + user.listening.title +
             (user.listening.artist ? ' · ' + user.listening.artist : '')));
-      } else if (user.online && snapshot.profile.shareListening) {
+      } else if (user.online) {
         details.appendChild(text('span', 'social-user-track', 'No comparte una canción ahora'));
       }
       row.appendChild(details);

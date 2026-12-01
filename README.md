@@ -47,11 +47,11 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   playlists from its library.
 - Requires a one-time Sonaris-KV nickname after the first Navidrome login and
   adds a Social section to find profiles on that same server, send/accept friend
-  requests, and see friends' listening status when they explicitly enable
-  sharing. Social profiles and requests use public Navidrome playlists, so
-  their metadata is visible to users of that server; listening is off by
-  default. Ritmo hosts can invite added friends directly, and recipients can
-  accept invitations in Ritmo without entering a room code.
+  requests, and see friends' listening status while they are connected. Users
+  can change their nickname in Social. Social profiles and listening status
+  use public Navidrome playlists, so their metadata may be visible to users of
+  that server. Ritmo hosts can invite added friends directly, and recipients
+  can accept invitations in Ritmo without entering a room code.
 - Navigates to album and artist pages from track metadata and player context
   controls when Navidrome supplies the corresponding IDs.
 - Loads lyrics automatically in priority order from Navidrome, LRCLIB, then
@@ -145,10 +145,10 @@ not code-signed. The prebuilt executable is available from the
 After connecting to Navidrome for the first time, choose a nick to create the
 account's one Sonaris-KV profile. Open Social to find another profile on the
 same Navidrome server and send a friend request. Nicknames must be unique among
-the profiles visible on that server. Sharing the current song is optional and
-off by default. Profile metadata and listening status, when enabled, are stored
-in public Navidrome playlist comments and may be visible to other users of that
-server.
+the profiles visible on that server; use the Social section to change your
+nickname. Your current song is shared while you are connected. Profile metadata
+and listening status are stored in public Navidrome playlist comments and may
+be visible to other users of that server.
 
 To use Ritmo, open its section and create a room. You can still enter an
 eight-character code / Sonaris-KV invitation, or invite an existing friend

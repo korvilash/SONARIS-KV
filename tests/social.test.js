@@ -99,7 +99,7 @@ test('friends can find profiles by nickname, request, accept, and remove friends
   assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, true);
 });
 
-test('listening status is shared only after the user opts in', async () => {
+test('listening status is shared automatically while the user is online', async () => {
   const server = { playlists: [], nextId: 0 };
   const player = {
     getCurrentTrack() { return { title: 'Canción', artist: 'Artista', album: 'Disco' }; },
@@ -118,8 +118,6 @@ test('listening status is shared only after the user opts in', async () => {
   await alice.refresh();
   await bob.refresh();
 
-  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, null);
-  await alice.setShareListening(true);
   await alice.publishPresence();
   await bob.refresh();
   assert.deepEqual(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, {
@@ -128,10 +126,46 @@ test('listening status is shared only after the user opts in', async () => {
     album: 'Disco',
     playing: true
   });
+});
 
-  await alice.setShareListening(false);
-  await bob.refresh();
-  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, null);
+test('existing profiles that opted out are upgraded to automatic sharing', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const player = {
+    getCurrentTrack() { return { title: 'Canción', artist: 'Artista', album: 'Disco' }; },
+    getPlaybackState() { return { isPlaying: true }; }
+  };
+  const original = createSocial('alice', server, player);
+  await original.initialize();
+  await original.createProfile('Luna');
+  await original.publishPresence();
+
+  const legacyProfile = Social.parseProfile(server.playlists[0].comment);
+  legacyProfile.shareListening = false;
+  legacyProfile.listening = null;
+  legacyProfile.lastSeen = Date.now();
+  server.playlists[0].comment = Social.serializeProfile(legacyProfile);
+
+  const upgraded = createSocial('alice', server, player);
+  await upgraded.initialize();
+  await upgraded.publishPresence();
+  assert.equal(Social.parseProfile(server.playlists[0].comment).shareListening, true);
+  assert.equal(Social.parseProfile(server.playlists[0].comment).listening.title, 'Canción');
+});
+
+test('users can change their nickname without replacing their profile', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const alice = createSocial('alice', server);
+  const bob = createSocial('bob', server);
+  await alice.initialize();
+  await alice.createProfile('Luna');
+  await bob.initialize();
+  await bob.createProfile('Sol');
+  await Promise.all([alice.refresh(), bob.refresh()]);
+
+  await alice.updateNickname('Aurora');
+  assert.equal(alice.getSnapshot().profile.nickname, 'Aurora');
+  assert.equal(Social.parseProfile(server.playlists[0].comment).nickname, 'Aurora');
+  await assert.rejects(alice.updateNickname('Sol'), /ya está en uso/);
 });
 
 test('social metadata playlists are hidden from the normal library', () => {

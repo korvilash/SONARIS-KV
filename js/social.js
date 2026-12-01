@@ -88,8 +88,7 @@
         nickname: record.profile.nickname,
         online: isOnline,
         lastSeen: record.profile.lastSeen,
-        listening: isOnline && record.profile.shareListening ?
-          record.profile.listening : null,
+        listening: isOnline ? record.profile.listening : null,
         isFriend: Boolean(isFriend),
         requested: Boolean(profile && !isFriend &&
           record.profile.friends.indexOf(username) === -1 &&
@@ -114,7 +113,6 @@
         username: username,
         profile: profile ? {
           nickname: profile.nickname,
-          shareListening: profile.shareListening,
           online: now - profile.lastSeen < ONLINE_WINDOW_MS
         } : null,
         users: users,
@@ -165,6 +163,10 @@
         }
         profile = ownRecords.length ? ownRecords[0].profile : null;
         profileId = ownRecords.length ? ownRecords[0].id : null;
+        if (profile) profile.shareListening = true;
+        profiles.forEach(function (record) {
+          record.profile.shareListening = true;
+        });
         errorMessage = '';
         notify();
         if (profile) startPresence();
@@ -183,6 +185,9 @@
           isPublic: true
         }).then(function () {
           profile = next;
+          profiles.forEach(function (record) {
+            if (record.username === username) record.profile = next;
+          });
           errorMessage = '';
           notify();
           return snapshot();
@@ -196,10 +201,7 @@
       if (!profile) return Promise.resolve();
       return enqueueWrite(function (next) {
         next.lastSeen = Date.now();
-        if (!next.shareListening) {
-          next.listening = null;
-          return;
-        }
+        next.shareListening = true;
         var track = player && player.getCurrentTrack ? player.getCurrentTrack() : null;
         var playback = player && player.getPlaybackState ? player.getPlaybackState() : {};
         next.listening = track ? {
@@ -225,10 +227,11 @@
       });
     }
 
-    function ensureUniqueNickname(nickname) {
+    function ensureUniqueNickname(nickname, excludedUsername) {
       var normalized = nickname.toLowerCase();
       var duplicate = profiles.some(function (record) {
-        return record.profile.nickname.toLowerCase() === normalized;
+        return record.username !== excludedUsername &&
+          record.profile.nickname.toLowerCase() === normalized;
       });
       if (duplicate) throw new Error('Ese nick ya está en uso en este servidor.');
     }
@@ -250,7 +253,7 @@
         friends: [],
         requests: [],
         removed: [],
-        shareListening: false,
+        shareListening: true,
         listening: null,
         lastSeen: Date.now()
       };
@@ -390,14 +393,16 @@
       });
     }
 
-    function setShareListening(enabled) {
+    function updateNickname(value) {
+      var nickname;
+      try {
+        nickname = normalizeNickname(value);
+        ensureUniqueNickname(nickname, username);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       return enqueueWrite(function (next) {
-        next.shareListening = Boolean(enabled);
-        if (!next.shareListening) next.listening = null;
-        next.lastSeen = Date.now();
-      }).then(function (result) {
-        startPresence();
-        return result;
+        next.nickname = nickname;
       });
     }
 
@@ -425,7 +430,7 @@
       cancelRequest: cancelRequest,
       acceptRequest: acceptRequest,
       removeFriend: removeFriend,
-      setShareListening: setShareListening,
+      updateNickname: updateNickname,
       publishPresence: publishPresence,
       close: close,
       getSnapshot: snapshot,
