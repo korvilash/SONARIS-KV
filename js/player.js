@@ -855,6 +855,19 @@
 
   playButton.addEventListener('click', toggle);
   fullPlayButton.addEventListener('click', toggle);
+  document.addEventListener('keydown', function (event) {
+    if ((event.code !== 'Space' && event.key !== ' ' && event.keyCode !== 32) ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    var target = event.target;
+    if (target && (target.isContentEditable ||
+        (typeof target.closest === 'function' &&
+          target.closest('input, textarea, select, button, a[href], [role="button"], [contenteditable="true"]')))) {
+      return;
+    }
+    if (!currentTrack || playbackLocked) return;
+    event.preventDefault();
+    if (!event.repeat) toggle();
+  });
   previousButton.addEventListener('click', previous);
   document.getElementById('full-previous').addEventListener('click', previous);
   nextButton.addEventListener('click', function () { next(true); });

@@ -18,7 +18,7 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(211, 221, 214, .42) transparent;
 }
-*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar { width: 3px; height: 6px; }
 *::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(211, 221, 214, .38); }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar:horizontal { display: none; height: 0; }

@@ -33,7 +33,8 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   additions/removals, and deletion.
 - Keeps a persistent player with previous/next, shuffle that restores playlist
   order when disabled, separate playlist/song repeat modes, volume, seek, album
-  and playlist playback, plus a locally managed, reorderable queue.
+  and playlist playback, plus a locally managed, reorderable queue. Space
+  toggles playback when focus is outside interactive controls.
 - Opens the Now Playing section by selecting the player-bar cover or song title,
   keeps successful stream status messages out of the player area, and shows
   small cover artwork alongside each queued song and artist.

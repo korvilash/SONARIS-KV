@@ -6,6 +6,7 @@ const Lyrics = require('../js/lyrics.js');
 
 function createPlayer(lyricsService) {
   const elements = {};
+  const documentListeners = {};
   const streamRequests = [];
   const scrobbles = [];
   const seekCalls = [];
@@ -37,6 +38,7 @@ function createPlayer(lyricsService) {
     volume: 1
   };
   const document = {
+    addEventListener(name, callback) { documentListeners[name] = callback; },
     createElement(name) {
       if (name !== 'audio') {
         return { textContent: '', className: '', offsetTop: 0 };
@@ -110,7 +112,10 @@ function createPlayer(lyricsService) {
     audio,
     play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
     listener() { return listener; },
-    element(id) { return elements[id]; }
+    element(id) { return elements[id]; },
+    dispatchDocument(name, event) {
+      if (documentListeners[name]) documentListeners[name](event);
+    }
   };
 }
 
@@ -129,6 +134,50 @@ test('AVPlay reports now playing immediately and submits once the threshold is r
   assert.equal(fixture.scrobbles[1].submission, true);
   fixture.listener().oncurrentplaytime(200000);
   assert.equal(fixture.scrobbles.length, 2);
+});
+
+test('space toggles playback without scrolling and ignores interactive controls', () => {
+  const fixture = createPlayer();
+  fixture.play();
+
+  function spaceEvent(target, repeat) {
+    return {
+      code: 'Space',
+      key: ' ',
+      keyCode: 32,
+      target,
+      repeat: Boolean(repeat),
+      prevented: false,
+      preventDefault() { this.prevented = true; }
+    };
+  }
+
+  const bodyTarget = { closest() { return null; } };
+  const pause = spaceEvent(bodyTarget, false);
+  fixture.dispatchDocument('keydown', pause);
+  assert.equal(pause.prevented, true);
+  assert.equal(fixture.native.getState(), 'PAUSED');
+
+  const resume = spaceEvent(bodyTarget, false);
+  fixture.dispatchDocument('keydown', resume);
+  assert.equal(resume.prevented, true);
+  assert.equal(fixture.native.getState(), 'PLAYING');
+
+  const repeated = spaceEvent(bodyTarget, true);
+  fixture.dispatchDocument('keydown', repeated);
+  assert.equal(repeated.prevented, true);
+  assert.equal(fixture.native.getState(), 'PLAYING');
+
+  const buttonTarget = { closest() { return {}; } };
+  const buttonSpace = spaceEvent(buttonTarget, false);
+  fixture.dispatchDocument('keydown', buttonSpace);
+  assert.equal(buttonSpace.prevented, false);
+  assert.equal(fixture.native.getState(), 'PLAYING');
+
+  const emptyFixture = createPlayer();
+  const emptySpace = spaceEvent(bodyTarget, false);
+  emptyFixture.dispatchDocument('keydown', emptySpace);
+  assert.equal(emptySpace.prevented, false);
 });
 
 test('unsupported AVPlay format retries with an explicit MP3 server transcode', () => {
