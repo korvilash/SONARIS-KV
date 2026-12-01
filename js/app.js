@@ -1819,7 +1819,7 @@
       'Tu nick es único en este servidor de Navidrome. Las solicitudes y los perfiles se comparten entre sus usuarios.'));
     if (snapshot.profile) {
       var sharing = action(
-        snapshot.profile.shareListening ? 'Dejar de compartir lo que escucho' : 'Compartir lo que escucho',
+        'Compartir lo que escucho',
         function () {
           var control = this;
           runAction(control, function () {
@@ -1835,7 +1835,7 @@
         'Tu canción actual es privada. Activa compartir cuando quieras.'));
     }
     panel.appendChild(text('p', 'social-warning',
-      'Los perfiles usan playlists públicas técnicas de Navidrome y son visibles para sus usuarios. Solo se buscan cuentas del mismo servidor; escuchar música no se comparte hasta que lo actives.'));
+      'Los perfiles usan playlists públicas técnicas de Navidrome y son visibles para sus usuarios.'));
 
     var friends = snapshot.users.filter(function (user) { return user.isFriend; });
     panel.appendChild(text('h3', 'social-subheading', 'Amigos (' + friends.length + ')'));
