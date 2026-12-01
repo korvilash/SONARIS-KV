@@ -72,6 +72,8 @@
   var welcomeGalleryGeneration = 0;
   var welcomeGalleryTimer = null;
   var homeFeatureTimer = null;
+  var carouselId = 0;
+  var carouselUpdates = [];
   var nowPlayingNodes = null;
   var nowPlayingTrackId = null;
 
@@ -151,7 +153,12 @@
       window.console.warn('No se pudo acceder al almacenamiento local de inicio de sesión.', error);
     }
   }
-  function clearItems() { items.textContent = ''; }
+  function clearItems() {
+    items.textContent = '';
+    carouselUpdates = carouselUpdates.filter(function (update) {
+      return document.documentElement.contains(update.row);
+    });
+  }
   function contentTarget(target) { return target || items; }
   function formatDuration(seconds) {
     seconds = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -986,6 +993,65 @@
     contentTarget(target).appendChild(card);
   }
 
+  function addCarouselControls(row, heading, label) {
+    row.id = 'carousel-row-' + (++carouselId);
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('aria-label', label);
+
+    var controls = document.createElement('div');
+    controls.className = 'carousel-controls';
+    controls.setAttribute('aria-label', 'Desplazar ' + label);
+    var previous = document.createElement('button');
+    previous.type = 'button';
+    previous.className = 'carousel-arrow';
+    previous.textContent = '<';
+    previous.setAttribute('aria-label', 'Desplazar ' + label + ' a la izquierda');
+    previous.setAttribute('aria-controls', row.id);
+    var next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'carousel-arrow';
+    next.textContent = '>';
+    next.setAttribute('aria-label', 'Desplazar ' + label + ' a la derecha');
+    next.setAttribute('aria-controls', row.id);
+    controls.appendChild(previous);
+    controls.appendChild(next);
+    heading.appendChild(controls);
+
+    function update() {
+      var hasOverflow = row.scrollWidth > row.clientWidth + 2;
+      controls.hidden = !hasOverflow;
+      row.setAttribute('tabindex', hasOverflow ? '0' : '-1');
+      previous.disabled = !hasOverflow || row.scrollLeft <= 1;
+      next.disabled = !hasOverflow ||
+        row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+    }
+    update.row = row;
+    carouselUpdates.push(update);
+
+    function scroll(direction) {
+      var distance = Math.max(row.clientWidth * .8, 160) * direction;
+      row.scrollLeft += distance;
+    }
+
+    previous.addEventListener('click', function () { scroll(-1); });
+    next.addEventListener('click', function () { scroll(1); });
+    row.addEventListener('scroll', update);
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(update).observe(row, { childList: true });
+    }
+    if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(row);
+    window.setTimeout(update, 0);
+    return update;
+  }
+
+  window.addEventListener('resize', function () {
+    carouselUpdates = carouselUpdates.filter(function (update) {
+      if (!document.documentElement.contains(update.row)) return false;
+      update();
+      return true;
+    });
+  });
+
   function homeSection(label, destination, key) {
     var section = document.createElement('section');
     section.className = 'home-section';
@@ -995,6 +1061,8 @@
     var title = document.createElement('h2');
     title.textContent = label;
     heading.appendChild(title);
+    var actions = document.createElement('div');
+    actions.className = 'home-heading-actions';
     if (destination) {
       var viewAll = document.createElement('button');
       viewAll.type = 'button';
@@ -1007,10 +1075,12 @@
         });
         loadSection(destination);
       });
-      heading.appendChild(viewAll);
+      actions.appendChild(viewAll);
     }
+    heading.appendChild(actions);
     var row = document.createElement('div');
     row.className = 'home-row';
+    addCarouselControls(row, actions, label);
     section.appendChild(heading);
     section.appendChild(row);
     items.appendChild(section);
@@ -1331,12 +1401,16 @@
       var recent = homeSection('Escuchado recientemente', null, 'recent');
       recent.classList.add('home-recent-section');
       if (recentAlbums.length) {
+        var recentHeading = document.createElement('div');
+        recentHeading.className = 'home-subheading-row';
         var recentLabel = document.createElement('h3');
         recentLabel.className = 'home-subheading';
         recentLabel.textContent = 'Álbumes';
-        recent.appendChild(recentLabel);
+        recentHeading.appendChild(recentLabel);
         var recentAlbumRow = document.createElement('div');
         recentAlbumRow.className = 'home-row home-recent-albums';
+        addCarouselControls(recentAlbumRow, recentHeading, 'Álbumes escuchados recientemente');
+        recent.appendChild(recentHeading);
         recent.appendChild(recentAlbumRow);
         recentAlbums.slice(0, 8).forEach(function (item) { albumCard(item, recentAlbumRow); });
       }
@@ -1404,10 +1478,14 @@
   function discoverySection(label, rowClass) {
     var section = document.createElement('section');
     section.className = 'discovery-section';
-    var heading = document.createElement('h2');
-    heading.textContent = label;
+    var heading = document.createElement('div');
+    heading.className = 'discovery-section-heading';
+    var title = document.createElement('h2');
+    title.textContent = label;
+    heading.appendChild(title);
     var row = document.createElement('div');
     row.className = rowClass || 'home-row discovery-row';
+    if (row.classList.contains('home-row')) addCarouselControls(row, heading, label);
     section.appendChild(heading);
     section.appendChild(row);
     items.appendChild(section);
