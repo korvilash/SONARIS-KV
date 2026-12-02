@@ -11,6 +11,8 @@ function createPlayer(lyricsService) {
   const scrobbles = [];
   const seekCalls = [];
   const volumeCalls = [];
+  const timers = new Map();
+  let nextTimerId = 0;
   let nativeState = 'NONE';
   let listener = null;
   const math = Object.create(Math);
@@ -89,6 +91,12 @@ function createPlayer(lyricsService) {
     },
     SonarisKVLyrics: lyricsService,
     Date: { now: () => 1700000000000 },
+    setTimeout(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
     Promise
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../js/player.js'), 'utf8'), context);
@@ -113,6 +121,13 @@ function createPlayer(lyricsService) {
     play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
     listener() { return listener; },
     element(id) { return elements[id]; },
+    advanceTimers(delay) {
+      Array.from(timers.entries()).forEach(([id, timer]) => {
+        if (timer.delay > delay) return;
+        timers.delete(id);
+        timer.callback();
+      });
+    },
     dispatchDocument(name, event) {
       if (documentListeners[name]) documentListeners[name](event);
     }
@@ -134,6 +149,24 @@ test('AVPlay reports now playing immediately and submits once the threshold is r
   assert.equal(fixture.scrobbles[1].submission, true);
   fixture.listener().oncurrentplaytime(200000);
   assert.equal(fixture.scrobbles.length, 2);
+});
+
+test('playback notifications start hidden and disappear automatically after showing', async () => {
+  const fixture = createPlayer();
+  const message = fixture.element('playback-message');
+  assert.equal(message.hidden, true);
+
+  fixture.play();
+  fixture.listener().oncurrentplaytime(150000);
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(message.hidden, false);
+  assert.equal(message.textContent, 'Escucha registrada en Navidrome');
+  fixture.advanceTimers(4500);
+  assert.equal(message.hidden, true);
+  assert.equal(message.textContent, '');
 });
 
 test('space toggles playback without scrolling and ignores interactive controls', () => {
@@ -225,6 +258,27 @@ test('playback queue advances tracks in order and can be reordered or removed', 
   fixture.player.removeFromQueue(1);
   assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), ['song-1', 'song-2']);
   assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+});
+
+test('insertNext schedules tracks directly after the current track without interrupting playback', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'current', title: 'Current', duration: 300 },
+    { id: 'later', title: 'Later', duration: 300 }
+  ], api, 0);
+
+  fixture.player.insertNext({ id: 'first', title: 'First', duration: 180 });
+  fixture.player.insertNext({ id: 'latest', title: 'Latest', duration: 180 });
+
+  const queue = fixture.player.getQueue();
+  assert.equal(queue.tracks[queue.index].id, 'current');
+  assert.deepEqual(Array.from(queue.tracks, (track) => track.id),
+    ['current', 'latest', 'first', 'later']);
+  assert.equal(fixture.player.getCurrentTrack().id, 'current');
 });
 
 test('shuffle plays each upcoming playlist track once and restores playlist order when disabled', () => {

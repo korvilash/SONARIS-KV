@@ -31,6 +31,8 @@
   var transcodeButton = document.getElementById('transcode-button');
   var lyricsService = root.SonarisKVLyrics ? root.SonarisKVLyrics.create() : null;
   var nativePlayer = root.webapis && root.webapis.avplay ? root.webapis.avplay : null;
+  var playbackMessageTimer = null;
+  var PLAYBACK_MESSAGE_DURATION_MS = 4500;
   var currentTrack = null;
   var queue = [];
   var queueIndex = -1;
@@ -64,7 +66,20 @@
   var lyricNodes = [];
   var activeLyricIndex = -1;
 
-  function setMessage(text) { message.textContent = text || ''; }
+  function setMessage(text) {
+    if (playbackMessageTimer !== null) {
+      root.clearTimeout(playbackMessageTimer);
+      playbackMessageTimer = null;
+    }
+    message.textContent = text || '';
+    message.hidden = !text;
+    if (!text) return;
+    playbackMessageTimer = root.setTimeout(function () {
+      playbackMessageTimer = null;
+      message.textContent = '';
+      message.hidden = true;
+    }, PLAYBACK_MESSAGE_DURATION_MS);
+  }
   function setPlayButton(isPlaying) {
     [playButton, fullPlayButton].forEach(function (button) {
       button.setAttribute('data-playing', String(Boolean(isPlaying)));
@@ -615,6 +630,14 @@
     notifyQueue();
   }
 
+  function insertNext(track) {
+    if (playbackLocked || !track) return;
+    var index = queueIndex < 0 ? 0 : queueIndex + 1;
+    queue.splice(index, 0, track);
+    if (shuffleBaseQueue) shuffleBaseQueue = queue.slice();
+    notifyQueue();
+  }
+
   function removeFromQueue(index) {
     if (playbackLocked) return;
     if (index < 0 || index >= queue.length) return;
@@ -769,7 +792,14 @@
     setPlayButton(Boolean(shouldPlay));
   }
 
-  function setSynchronizedPlayback(track, api, targetPositionSeconds, shouldPlay) {
+  function setSynchronizedQueue(tracks) {
+    queue = (tracks || []).slice();
+    queueIndex = -1;
+    shuffleBaseQueue = null;
+    notifyQueue();
+  }
+
+  function setSynchronizedPlayback(track, api, targetPositionSeconds, shouldPlay, upcomingTracks) {
     if (!track || !track.id) return;
     targetPositionSeconds = Math.max(0, Number(targetPositionSeconds) || 0);
     currentApi = api;
@@ -777,12 +807,20 @@
       positionSeconds: targetPositionSeconds,
       isPlaying: Boolean(shouldPlay)
     };
+    var synchronizedQueue = [track].concat(upcomingTracks || []);
     if (!currentTrack || currentTrack.id !== track.id) {
-      queue = [track];
+      queue = synchronizedQueue;
       queueIndex = 0;
+      shuffleBaseQueue = null;
       notifyQueue();
       startTrack(track, false, syncState);
       return;
+    }
+    if (upcomingTracks) {
+      queue = synchronizedQueue;
+      queueIndex = 0;
+      shuffleBaseQueue = null;
+      notifyQueue();
     }
     if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
       if (backend === 'avplay') {
@@ -923,6 +961,7 @@
     play: play,
     playQueue: playQueue,
     addToQueue: addToQueue,
+    insertNext: insertNext,
     removeFromQueue: removeFromQueue,
     moveInQueue: moveInQueue,
     setShuffle: setShuffle,
@@ -957,6 +996,7 @@
       };
     },
     setPlaybackLocked: setPlaybackLocked,
+    setSynchronizedQueue: setSynchronizedQueue,
     setSynchronizedPlayback: setSynchronizedPlayback,
     isPlaybackLocked: function () { return playbackLocked; },
     getCurrentTrack: function () { return currentTrack; },

@@ -1,11 +1,14 @@
 # Sonaris-KV
 
-Sonaris-KV is a Samsung Tizen TV music client for Navidrome. It uses the
-Subsonic/OpenSubsonic REST API and is designed for remote-first navigation.
+Sonaris-KV is a Navidrome music client with a desktop-first PC interface and a
+Samsung Tizen build. It uses the Subsonic/OpenSubsonic REST API; current visual
+work prioritizes desktop mouse and keyboard use while retaining the existing
+Tizen support.
 
 ## Current milestone
 
-The app now combines Navidrome browsing and playback with a TV-first interface:
+The app combines Navidrome browsing and playback with a responsive,
+desktop-first interface:
 
 - Connects with Subsonic token authentication (`md5(password + salt)`).
 - Loads artists, recent albums, genres, and playlists.
@@ -13,7 +16,7 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   Subsonic `star` and `unstar` endpoints.
 - Opens on a Home screen with real Navidrome recently played albums (the
   Subsonic `getAlbumList2(recent)` type),
-  playlists, newest-added albums, artists, favorites, and popular items. The
+  the signed-in user's own playlists, newest-added albums, artists, favorites, and popular items. The
   newest album row follows Navidrome's `getAlbumList2(newest)` order. Recently
   started songs and Continue Listening reflect the current app session.
 - Adds real Home shortcuts for the current track, saved favorites, playlists,
@@ -39,20 +42,39 @@ The app now combines Navidrome browsing and playback with a TV-first interface:
   keeps successful stream status messages out of the player area, and shows
   small cover artwork alongside each queued song and artist.
 - Adds Ritmo shared listening: a host streams the room's queue, guests follow
-  playback and suggest tracks for host approval. Ritmo uses a Sonaris-KV
+  playback and can request tracks for host approval or add them directly when
+  the host switches the room to open-queue mode. Repeated requests for the same
+  song are tracked separately; concurrent double submissions are blocked.
+  Accepted/open-queue tracks are inserted immediately after the current track
+  without interrupting playback.
+  Ritmo shows current and pending track artwork and keeps participant queues
+  synchronized. Ritmo uses a Sonaris-KV
   protocol and invitation format of its own, using Navidrome as its transport
   without requiring an additional coordination server. Everyone must use a
   distinct account on the same Navidrome server. Ritmo creates temporary
   public playlists containing room state and presence; other Navidrome users
   can see them while the room is active, and Sonaris hides these technical
-  playlists from its library.
+  playlists from its library. Sent and received invitations have separate
+  pending, accepted, and rejected states. Each participant removes the
+  temporary playlists owned by their account when leaving; the room owner
+  removes the room state, and expired session data is swept after missed
+  heartbeats.
 - Requires a one-time Sonaris-KV nickname after the first Navidrome login and
   adds a Social section to find profiles on that same server, send/accept friend
   requests, and see friends' listening status while they are connected. Users
   can change their nickname in Social. Social profiles and listening status
   use public Navidrome playlists, so their metadata may be visible to users of
-  that server. Ritmo hosts can invite added friends directly, and recipients
-  can accept invitations in Ritmo without entering a room code.
+  that server. These persistent profile playlists store friendship and request
+  data and are kept separate from Ritmo's temporary room playlists. Ritmo hosts
+  can invite added friends directly, and recipients can accept invitations in
+  Ritmo without entering a room code.
+- Refreshes the desktop presentation of Ritmo and Social with clear room,
+  participant, invitation, friendship, request, and listening states, while
+  preserving their existing interaction flows.
+- Shows public playlists from other users in the community subsection for all
+  users, and private playlists there for confirmed Navidrome administrators.
+  Application-internal playlists are excluded, and community playlists remain
+  read-only.
 - Navigates to album and artist pages from track metadata and player context
   controls when Navidrome supplies the corresponding IDs.
 - Loads lyrics automatically in priority order from Navidrome, LRCLIB, then
@@ -154,9 +176,11 @@ be visible to other users of that server.
 To use Ritmo, open its section and create a room. You can still enter an
 eight-character code / Sonaris-KV invitation, or invite an existing friend
 directly from the host room; the invited friend accepts from their Ritmo
-section. All participants must be connected to the same Navidrome server with
-separate user accounts. Ritmo's temporary public playlists are visible to
-other users on that Navidrome instance until the host closes the room.
+section, where they can also reject it. Sent invitations show whether they are
+pending, accepted, or rejected. All participants must be connected to the same
+Navidrome server with separate user accounts. Ritmo's temporary public
+playlists are visible to other users on that Navidrome instance while the room
+is active and are cleaned up when it ends or its host heartbeat expires.
 
 ## Samsung TV packaging
 

@@ -142,7 +142,11 @@
 
     return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString())
       .then(function (response) {
-        if (!response.ok) throw new Error('El servidor respondió con HTTP ' + response.status);
+        if (!response.ok) {
+          var httpError = new Error('El servidor respondió con HTTP ' + response.status);
+          httpError.status = response.status;
+          throw httpError;
+        }
         return response.json();
       })
       .then(function (payload) {
@@ -150,7 +154,9 @@
         if (!result) throw new Error('Respuesta no válida de la API Subsonic');
         if (result.status !== 'ok') {
           var apiError = result.error || {};
-          throw new Error(apiError.message || 'Navidrome rechazó la solicitud');
+          var error = new Error(apiError.message || 'Navidrome rechazó la solicitud');
+          error.subsonicCode = apiError.code;
+          throw error;
         }
         return result;
       });
@@ -202,6 +208,24 @@
   SubsonicApi.prototype.getPlaylists = function () {
     return this.request('getPlaylists').then(function (r) {
       return asArray((r.playlists || {}).playlist);
+    });
+  };
+  SubsonicApi.prototype.getUser = function (username) {
+    username = username || this.username;
+    if (typeof username !== 'string' || !username.trim()) {
+      return Promise.reject(new Error('Se requiere un usuario válido para consultar el rol.'));
+    }
+    return this.request('getUser', { username: username }).then(function (r) {
+      return r.user || null;
+    });
+  };
+  SubsonicApi.prototype.getPlaylistsForUser = function (username) {
+    var owner = String(username || '').toLowerCase();
+    return this.getPlaylists().then(function (playlists) {
+      return playlists.filter(function (playlist) {
+        return playlist && typeof playlist.owner === 'string' &&
+          playlist.owner.toLowerCase() === owner;
+      });
     });
   };
   SubsonicApi.prototype.getAlbumList = function (type) {
@@ -272,7 +296,10 @@
     });
   };
   SubsonicApi.prototype.deletePlaylist = function (id) {
-    return this.request('deletePlaylist', { playlistId: id });
+    if (typeof id !== 'string' || !id.trim()) {
+      return Promise.reject(new Error('Se requiere un identificador de playlist válido para eliminarla.'));
+    }
+    return this.request('deletePlaylist', { id: id });
   };
   SubsonicApi.prototype.getLyricsData = function (id) {
     return this.request('getLyricsBySongId', { id: id }).then(function (r) {
@@ -365,6 +392,18 @@
     var url = this.serverUrl + '/rest/getCoverArt.view?' + params.toString();
     this.coverUrlCache[cacheKey] = { url: url, expiresAt: Date.now() + 5 * 60 * 1000 };
     return url;
+  };
+  SubsonicApi.prototype.avatarUrl = function (username) {
+    var salt = this.makeSalt();
+    var params = new URLSearchParams({
+      u: this.username,
+      t: md5(this.password + salt),
+      s: salt,
+      v: API_VERSION,
+      c: 'Sonaris-KV',
+      username: username || this.username
+    });
+    return this.serverUrl + '/rest/getAvatar.view?' + params.toString();
   };
 
   SubsonicApi.shouldScrobble = function (positionSeconds, durationSeconds) {

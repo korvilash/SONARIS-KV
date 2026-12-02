@@ -40,6 +40,24 @@ test('cover art URLs are reused for browser caching and can be refreshed after a
   assert.equal(new URL(refreshedUrl).searchParams.get('size'), '300');
 });
 
+test('getUser returns the authenticated user role and avatar URLs are authenticated', async () => {
+  const { api, calls } = fakeApi({
+    'subsonic-response': {
+      status: 'ok',
+      user: { username: 'listener', adminRole: true }
+    }
+  });
+  assert.deepEqual(await api.getUser(), { username: 'listener', adminRole: true });
+  const userUrl = new URL(calls[0]);
+  assert.equal(userUrl.pathname, '/base/rest/getUser.view');
+  assert.equal(userUrl.searchParams.get('username'), 'listener');
+  const avatarUrl = new URL(api.avatarUrl());
+  assert.equal(avatarUrl.pathname, '/base/rest/getAvatar.view');
+  assert.equal(avatarUrl.searchParams.get('username'), 'listener');
+  assert.equal(avatarUrl.searchParams.get('u'), 'listener');
+  assert.equal(avatarUrl.searchParams.get('t'), SubsonicApi.md5('secretfixed-salt'));
+});
+
 test('scrobble submits an audibly played track and checks the server response', async () => {
   const { api, calls } = fakeApi({ 'subsonic-response': { status: 'ok', version: '1.16.1' } });
   await api.scrobble('track-7', 1700000000000);
@@ -196,6 +214,25 @@ test('playlist creation and updates preserve repeated song and removal parameter
   assert.equal(update.searchParams.get('public'), 'true');
 });
 
+test('deletePlaylist sends the required id parameter and surfaces Navidrome errors', async () => {
+  const { api, calls } = fakeApi({ 'subsonic-response': { status: 'ok' } });
+  await api.deletePlaylist('playlist-uuid-1');
+  const url = new URL(calls[0]);
+  assert.equal(url.pathname, '/base/rest/deletePlaylist.view');
+  assert.equal(url.searchParams.get('id'), 'playlist-uuid-1');
+  assert.equal(url.searchParams.has('playlistId'), false);
+  await assert.rejects(api.deletePlaylist(undefined), /identificador de playlist válido/);
+  assert.equal(calls.length, 1);
+
+  const failed = fakeApi({
+    'subsonic-response': {
+      status: 'failed',
+      error: { code: 10, message: "missing parameter: 'id'" }
+    }
+  });
+  await assert.rejects(failed.api.deletePlaylist('playlist-uuid-1'), /missing parameter: 'id'/);
+});
+
 test('getSong returns a track by its Navidrome id', async () => {
   const song = { id: 'song-8', title: 'Shared track' };
   const { api, calls } = fakeApi({
@@ -327,6 +364,24 @@ test('getPlaylists normalizes empty, single-object, and multi-playlist responses
     'subsonic-response': { status: 'ok', playlists: { playlist: multiplePlaylists } }
   });
   assert.deepEqual(await multiple.api.getPlaylists(), multiplePlaylists);
+});
+
+test('getPlaylistsForUser excludes playlists owned by other users, including for admins', async () => {
+  const { api } = fakeApi({
+    'subsonic-response': {
+      status: 'ok',
+      playlists: {
+        playlist: [
+          { id: 'mine', owner: 'listener' },
+          { id: 'theirs', owner: 'other' },
+          { id: 'unknown-owner' },
+          { id: 'mine-case', owner: 'LISTENER' }
+        ]
+      }
+    }
+  });
+  assert.deepEqual((await api.getPlaylistsForUser('listener')).map((playlist) => playlist.id),
+    ['mine', 'mine-case']);
 });
 
 test('getPlaylist normalizes zero, one-object, and multiple song entries', async () => {
