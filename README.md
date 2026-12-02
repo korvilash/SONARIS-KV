@@ -11,22 +11,24 @@ The app combines Navidrome browsing and playback with a responsive,
 desktop-first interface:
 
 - Connects with Subsonic token authentication (`md5(password + salt)`).
-- Loads artists, recent albums, genres, and playlists.
+- Loads artists, recent albums, genres in Discover, and playlists.
 - Loads Navidrome's favorite songs and can add/remove songs using the
   Subsonic `star` and `unstar` endpoints.
 - Opens on a Home screen with real Navidrome recently played albums (the
   Subsonic `getAlbumList2(recent)` type),
   the signed-in user's own playlists, newest-added albums, artists, favorites, and popular items. The
-  newest album row follows Navidrome's `getAlbumList2(newest)` order. Recently
+  highlighted album carousel advances every 3.5 seconds and can be changed
+  with its thumbnail controls. The newest album row follows Navidrome's
+  `getAlbumList2(newest)` order. Recently
   started songs and Continue Listening reflect the current app session.
 - Adds real Home shortcuts for the current track, saved favorites, playlists,
   and the discovery screen.
 - Uses a separate Discover view: randomized albums from Navidrome
   (`getAlbumList2(random)`), random songs (`getRandomSongs`), randomly selected
-  library artists, and real genre links. It does not show recently played or
+  library artists, and genre links. It does not show recently played or
   frequently played items; those stay in their own Home sections.
-- Adds a Wrapped 2027 teaser with randomly selected album covers and the
-  message “Lo bueno se hace esperar.”
+- Adds a Wrapped 2027 cover with randomly selected album covers, a gold
+  “WRAPPED” title, and a separate year badge.
 - Opens albums and searches the library.
 - Shows artist images only when supplied by Navidrome or its artist metadata,
   with every release returned by `getArtist(id)` rendered as a navigable
@@ -36,7 +38,8 @@ desktop-first interface:
   additions/removals, and deletion.
 - Keeps a persistent player with previous/next, shuffle that restores playlist
   order when disabled, separate playlist/song repeat modes, volume, seek, album
-  and playlist playback, plus a locally managed, reorderable queue. Space
+  and playlist playback, plus a locally managed, reorderable queue. Volume
+  starts at 50% and is saved locally per Navidrome server and user. Space
   toggles playback when focus is outside interactive controls.
 - Opens the Now Playing section by selecting the player-bar cover or song title,
   keeps successful stream status messages out of the player area, and shows

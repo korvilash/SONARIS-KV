@@ -1195,6 +1195,43 @@
     pager.setAttribute('role', 'group');
     pager.setAttribute('aria-label', 'Elegir álbum destacado');
 
+    function applyFeaturePalette(image, slide) {
+      if (!image.complete || !image.naturalWidth) return;
+      var canvas = document.createElement('canvas');
+      canvas.width = 24;
+      canvas.height = 24;
+      var context = canvas.getContext('2d');
+      if (!context) return;
+
+      try {
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        var pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        var red = 0, green = 0, blue = 0, totalWeight = 0;
+        for (var pixel = 0; pixel < pixels.length; pixel += 4) {
+          var r = pixels[pixel], g = pixels[pixel + 1], b = pixels[pixel + 2];
+          var brightness = (r + g + b) / 3;
+          var saturation = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+          var weight = 0.35 + saturation * 1.8;
+          if (brightness < 32) weight *= 0.45;
+          if (brightness > 238) weight *= 0.55;
+          red += r * weight;
+          green += g * weight;
+          blue += b * weight;
+          totalWeight += weight;
+        }
+        if (!totalWeight) return;
+        slide.style.setProperty('--feature-rgb', [
+          Math.round(red / totalWeight),
+          Math.round(green / totalWeight),
+          Math.round(blue / totalWeight)
+        ].join(', '));
+      } catch (error) {
+        if (window.console && typeof window.console.warn === 'function') {
+          window.console.warn('No se pudo extraer el color de la portada destacada.', error);
+        }
+      }
+    }
+
     albums.slice(0, 10).forEach(function (album, index) {
       var slide = document.createElement('div');
       slide.className = 'home-feature-slide' + (index === 0 ? ' is-active' : '');
@@ -1202,7 +1239,10 @@
       var cover = document.createElement('img');
       cover.className = 'home-feature-cover';
       cover.alt = '';
+      cover.crossOrigin = 'anonymous';
       setCover(cover, album.coverArt || album.id, 640);
+      cover.addEventListener('load', function () { applyFeaturePalette(cover, slide); });
+      if (cover.complete && cover.naturalWidth) applyFeaturePalette(cover, slide);
       cover.loading = 'eager';
       var copy = document.createElement('div');
       copy.className = 'home-feature-copy';
@@ -1211,10 +1251,12 @@
       eyebrow.textContent = 'ÁLBUM DESTACADO';
       var name = document.createElement('h2');
       name.textContent = album.name || 'Álbum destacado';
+      var artist = document.createElement('p');
+      artist.className = 'home-feature-artist';
+      artist.textContent = album.artist || 'Artista no disponible';
       var detail = document.createElement('p');
       detail.className = 'home-feature-detail';
-      detail.textContent = [album.artist, album.songCount ? album.songCount + ' canciones' : '']
-        .filter(Boolean).join(' · ') || 'De tu biblioteca';
+      detail.textContent = album.songCount ? album.songCount + ' canciones' : 'De tu biblioteca';
       var action = document.createElement('button');
       action.type = 'button';
       action.className = 'home-feature-action';
@@ -1224,6 +1266,7 @@
       action.addEventListener('click', function () { openAlbum(album); });
       copy.appendChild(eyebrow);
       copy.appendChild(name);
+      copy.appendChild(artist);
       copy.appendChild(detail);
       copy.appendChild(action);
       slide.appendChild(cover);
@@ -1267,16 +1310,14 @@
     });
 
     var activeIndex = 0;
-    var reducedMotion = window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function startRotation() {
       stopHomeFeatureRotation();
-      if (slides.length < 2 || reducedMotion) return;
+      if (slides.length < 2) return;
       homeFeatureTimer = window.setInterval(function () {
-        if (feature.contains(document.activeElement)) return;
+        if (slides[activeIndex].querySelector('.home-feature-action') === document.activeElement) return;
         activeIndex = (activeIndex + 1) % slides.length;
         showSlide(activeIndex);
-      }, 7000);
+      }, 3500);
     }
 
     showSlide(0);
@@ -1612,12 +1653,12 @@
       var year = document.createElement('p');
       year.className = 'wrapped-year';
       year.textContent = '2027';
-      var message = document.createElement('h2');
-      message.className = 'wrapped-tagline';
-      message.textContent = 'Lo bueno se hace esperar.';
+      var title = document.createElement('h2');
+      title.className = 'wrapped-title';
+      title.textContent = 'WRAPPED';
       copy.appendChild(eyebrow);
       copy.appendChild(year);
-      copy.appendChild(message);
+      copy.appendChild(title);
       hero.appendChild(copy);
       items.appendChild(hero);
       setMessage('');
@@ -1639,6 +1680,10 @@
       var artistGroups = results[2].value || [];
       var genres = (results[3].value || []).filter(function (genre) {
         return genre && genre.value;
+      }).sort(function (left, right) {
+        return String(left.value).localeCompare(String(right.value), 'es', {
+          sensitivity: 'accent'
+        });
       });
       var artists = [];
       artistGroups.forEach(function (group) {
@@ -1652,13 +1697,21 @@
         openFeatured.className = 'primary-button detail-action';
         openFeatured.textContent = 'Explorar álbum';
         openFeatured.addEventListener('click', function () { openAlbum(featuredAlbum); });
-        renderDetail('UN DESCUBRIMIENTO DE TU BIBLIOTECA',
-          featuredAlbum.coverArt || featuredAlbum.id,
-          'Una selección al azar de tu biblioteca: ' +
-            (featuredAlbum.name || 'álbum') +
-            (featuredAlbum.artist ? ' · ' + featuredAlbum.artist : ''),
+        renderDetail('ÁLBUM DESTACADO',
+          featuredAlbum.coverArt || featuredAlbum.id, '',
           [openFeatured]);
         detailHeader.classList.add('discovery-hero');
+        var featureCopy = detailHeader.querySelector('.detail-copy');
+        var featureDescription = featureCopy.querySelector('.detail-description');
+        var featureTitle = document.createElement('h2');
+        featureTitle.className = 'discovery-feature-title';
+        featureTitle.textContent = featuredAlbum.name || 'Álbum destacado';
+        var featureArtist = document.createElement('p');
+        featureArtist.className = 'discovery-feature-artist';
+        featureArtist.textContent = featuredAlbum.artist || 'Artista no disponible';
+        featureCopy.insertBefore(featureTitle, featureDescription);
+        featureCopy.insertBefore(featureArtist, featureDescription);
+        featureDescription.remove();
         var albumRow = discoverySection('Más álbumes al azar');
         albums.slice(1, 9).forEach(function (album) { albumCard(album, albumRow); });
       } else {
@@ -1681,7 +1734,7 @@
       if (results[2].error) appendHomeEmpty(artistRow, 'No se pudieron cargar los artistas.');
       else if (!artists.length) appendHomeEmpty(artistRow, 'No hay artistas disponibles.');
 
-      var genreGrid = discoverySection('Explorar por género', 'discovery-genre-grid');
+      var genreGrid = discoverySection('Géneros', 'discovery-genre-grid');
       genres.forEach(function (genre) {
         var button = document.createElement('button');
         button.type = 'button';
@@ -2623,6 +2676,8 @@
     clearItems();
     items.classList.toggle('is-home', section === 'home');
     items.classList.toggle('is-list', section === 'favorites' || section === 'playlists');
+    items.classList.toggle('is-albums', section === 'albums');
+    items.classList.toggle('is-artists', section === 'artists');
     items.classList.toggle('is-now-playing', section === 'now-playing');
     items.classList.toggle('is-ritmo', section === 'ritmo');
     items.classList.toggle('is-social', section === 'social');
@@ -2647,16 +2702,6 @@
           (group.artist || []).forEach(function (artist) { artistCard(artist, items); });
         });
         setMessage('Artistas de la biblioteca');
-      });
-    } else if (section === 'genres') {
-      title.textContent = 'Géneros';
-      loader = api.getGenres().then(function (genres) {
-        if (generation !== navigationGeneration) return;
-        genres.forEach(function (genre) { textButton(genre.value, genre.songCount + ' canciones', function () {
-          document.getElementById('search-query').value = genre.value;
-          search(genre.value);
-        }); });
-        setMessage(genres.length ? genres.length + ' géneros' : 'No se encontraron géneros.');
       });
     } else if (section === 'now-playing') {
       title.textContent = 'Canción actual';
@@ -2876,6 +2921,11 @@
     rememberSessionButton.disabled = true;
     api.ping().then(function () {
       var connectedApi = api;
+      if (typeof SonarisKVPlayer.setVolumePreferenceContext === 'function') {
+        SonarisKVPlayer.setVolumePreferenceContext(serverUrl, username);
+      } else if (window.console && typeof window.console.warn === 'function') {
+        window.console.warn('El reproductor cargado no permite restaurar el volumen guardado.');
+      }
       var adminRoleRequest = connectedApi.getUser(username).then(function (user) {
         currentUserIsAdmin = Boolean(user && user.adminRole === true);
       }).catch(function (error) {

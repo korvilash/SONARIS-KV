@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const Lyrics = require('../js/lyrics.js');
 
-function createPlayer(lyricsService) {
+function createPlayer(lyricsService, localStorage) {
   const elements = {};
   const documentListeners = {};
   const streamRequests = [];
@@ -74,7 +74,7 @@ function createPlayer(lyricsService) {
           offsetTop: 0,
           clientHeight: 100,
           scrollTop: 0,
-          value: '0'
+          value: id === 'volume-control' ? '50' : '0'
         };
       }
       return elements[id];
@@ -82,6 +82,7 @@ function createPlayer(lyricsService) {
   };
   const context = {
     document,
+    localStorage,
     Math: math,
     webapis: { avplay: native },
     SubsonicApi: {
@@ -385,6 +386,29 @@ test('volume control adjusts playback and mute restores the previous level', () 
   mute.click();
   assert.equal(fixture.volumeCalls[fixture.volumeCalls.length - 1], 37);
   assert.equal(mute.getAttribute('aria-pressed'), 'false');
+});
+
+test('volume defaults to 50 percent and persists independently for each account', () => {
+  const storedValues = Object.create(null);
+  const localStorage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(storedValues, key) ? storedValues[key] : null; },
+    setItem(key, value) { storedValues[key] = value; }
+  };
+  const firstLogin = createPlayer(null, localStorage);
+  const firstSlider = firstLogin.element('volume-control');
+  assert.equal(firstSlider.value, '50');
+  assert.equal(firstLogin.audio.volume, 0.5);
+  firstLogin.player.setVolumePreferenceContext('https://music.example.test', 'Alice');
+  firstSlider.value = '37';
+  firstSlider.dispatch('input');
+
+  const returningLogin = createPlayer(null, localStorage);
+  returningLogin.player.setVolumePreferenceContext('https://music.example.test/', 'Alice');
+  assert.equal(returningLogin.element('volume-control').value, '37');
+
+  const separateAccount = createPlayer(null, localStorage);
+  separateAccount.player.setVolumePreferenceContext('https://music.example.test', 'Bob');
+  assert.equal(separateAccount.element('volume-control').value, '50');
 });
 
 test('Ritmo synchronization can seek and mirror a host pause without unlocking guest controls', () => {

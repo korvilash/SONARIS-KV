@@ -65,6 +65,7 @@
   var plainLyrics = '';
   var lyricNodes = [];
   var activeLyricIndex = -1;
+  var volumePreferenceKey = null;
 
   function setMessage(text) {
     if (playbackMessageTimer !== null) {
@@ -98,6 +99,12 @@
     volumeButton.setAttribute('title', isMuted ? 'Activar sonido' : 'Silenciar');
   }
 
+  function warnVolumePreference(error) {
+    if (root.console && typeof root.console.warn === 'function') {
+      root.console.warn('No se pudo guardar la preferencia de volumen.', error);
+    }
+  }
+
   function setVolume(value) {
     var nextVolume = Math.max(0, Math.min(1, Number(value) / 100));
     if (!isFinite(nextVolume)) return;
@@ -105,6 +112,14 @@
     volume = nextVolume;
     audio.volume = volume;
     updateVolumeControls();
+    if (volumePreferenceKey) {
+      try {
+        root.localStorage.setItem(volumePreferenceKey, String(Math.round(volume * 100)));
+      } catch (error) {
+        volumePreferenceKey = null;
+        warnVolumePreference(error);
+      }
+    }
     if (backend !== 'avplay' || !nativePlayer) return;
     if (typeof nativePlayer.setVolume !== 'function') {
       setMessage('El control de volumen no está disponible en este reproductor.');
@@ -114,6 +129,33 @@
       nativePlayer.setVolume(Math.round(volume * 100));
     } catch (error) {
       setMessage('No se pudo cambiar el volumen: ' + (error.message || error));
+    }
+  }
+
+  function setVolumePreferenceContext(serverUrl, username) {
+    var normalizedServer = String(serverUrl || '').trim().replace(/\/+$/, '');
+    var normalizedUsername = String(username || '').trim();
+    if (!normalizedServer || !normalizedUsername) {
+      volumePreferenceKey = null;
+      warnVolumePreference(new Error('Se requiere el servidor y el usuario para cargar el volumen guardado.'));
+      setVolume(50);
+      return;
+    }
+
+    volumePreferenceKey = 'sonaris-kv.volume.v1.' +
+      encodeURIComponent(normalizedServer) + '.' + encodeURIComponent(normalizedUsername);
+    try {
+      if (!root.localStorage) throw new Error('El almacenamiento local no está disponible.');
+      var savedVolume = root.localStorage.getItem(volumePreferenceKey);
+      var parsedVolume = savedVolume === null ? 50 : Number(savedVolume);
+      if (!isFinite(parsedVolume) || parsedVolume < 0 || parsedVolume > 100) {
+        parsedVolume = 50;
+      }
+      setVolume(parsedVolume);
+    } catch (error) {
+      volumePreferenceKey = null;
+      warnVolumePreference(error);
+      setVolume(50);
     }
   }
 
@@ -934,7 +976,7 @@
   volumeButton.addEventListener('click', function () {
     setVolume(volume === 0 ? previousVolume * 100 : 0);
   });
-  updateVolumeControls();
+  setVolume(volumeSlider.value);
   [artist, fullArtist].forEach(function (button) {
     button.addEventListener('click', function () {
       if (contextHandler && currentTrack && currentTrack.artistId) {
@@ -996,6 +1038,7 @@
       };
     },
     setPlaybackLocked: setPlaybackLocked,
+    setVolumePreferenceContext: setVolumePreferenceContext,
     setSynchronizedQueue: setSynchronizedQueue,
     setSynchronizedPlayback: setSynchronizedPlayback,
     isPlaybackLocked: function () { return playbackLocked; },
