@@ -54,6 +54,9 @@
     if (!Array.isArray(state.rejected)) state.rejected = [];
     if (!state.invitedAt || typeof state.invitedAt !== 'object') state.invitedAt = {};
     if (!Array.isArray(state.playlistIds)) state.playlistIds = [];
+    if (typeof state.hadParticipants !== 'boolean') {
+      state.hadParticipants = state.participants.length > 0;
+    }
     if (state.queueMode !== 'open' && state.queueMode !== 'requests') state.queueMode = 'requests';
     return state;
   }
@@ -89,6 +92,7 @@
       invitedAt: {},
       playlistIds: [],
       participants: [],
+      hadParticipants: false,
       kicked: []
     };
   }
@@ -203,6 +207,7 @@
     var api = options.api;
     var player = options.player;
     var username = options.username || (api && api.username) || '';
+    var canDeleteOtherPlaylists = options.canDeleteOtherPlaylists || function () { return false; };
     var onChange = options.onChange || function () {};
     var setTimer = options.setInterval || function (callback, delay) {
       return root.setInterval(callback, delay);
@@ -476,22 +481,22 @@
             if (sessionState && sessionState.roomId === roomId &&
                 sessionState.host === expectedHost &&
                 ownerMatches(actualOwner, sessionState.host)) {
-              if (!ownerMatches(actualOwner, username)) return null;
+              if (!ownerMatches(actualOwner, username) && !canDeleteOtherPlaylists()) return null;
               return { playlist: { id: candidate.id, name: candidate.name } };
             }
             if (isRegistered && candidate.name === sessionPlaylistName(roomId) &&
                 ownerMatches(actualOwner, expectedHost)) {
-              if (!ownerMatches(actualOwner, username)) return null;
+              if (!ownerMatches(actualOwner, username) && !canDeleteOtherPlaylists()) return null;
               return { playlist: { id: candidate.id, name: candidate.name } };
             }
             var outboxMeta = parseOutboxMeta(playlist.comment, roomId);
             if (outboxMeta && ownerMatches(actualOwner, outboxMeta.user)) {
-              if (!ownerMatches(actualOwner, username)) return null;
+              if (!ownerMatches(actualOwner, username) && !canDeleteOtherPlaylists()) return null;
               return { playlist: { id: candidate.id, name: candidate.name } };
             }
             var namedUser = parseOutboxName(candidate.name || '', roomId);
             if (isRegistered && namedUser && ownerMatches(actualOwner, namedUser)) {
-              if (!ownerMatches(actualOwner, username)) return null;
+              if (!ownerMatches(actualOwner, username) && !canDeleteOtherPlaylists()) return null;
               return { playlist: { id: candidate.id, name: candidate.name } };
             }
             if (isRegistered) {
@@ -1053,6 +1058,7 @@
     }
 
     function hostTick(activeSession) {
+      activeSession.closeWhenEmpty = false;
       return api.getPlaylists().then(function (playlists) {
         if (session !== activeSession) return [];
         var outboxes = (playlists || []).filter(function (playlist) {
@@ -1130,6 +1136,8 @@
         });
         participants.sort(function (a, b) { return a.joinedAt - b.joinedAt; });
         nextState.participants = participants.slice(0, nextState.maxUsers);
+        nextState.hadParticipants = Boolean(nextState.hadParticipants || participants.length);
+        var closeWhenEmpty = nextState.hadParticipants && !nextState.participants.length;
         nextState.queue = nextState.queue.slice(-SUGGESTION_LIMIT);
         newSuggestions.forEach(function (item) {
           var key = suggestionKey(item);
@@ -1173,6 +1181,7 @@
             return writeState(nextState, activeSession);
           }).then(function () {
             if (session !== activeSession) return;
+            activeSession.closeWhenEmpty = closeWhenEmpty;
             lastError = '';
             notify(false);
           });
@@ -1350,6 +1359,12 @@
         if (session === activeSession) fail(error);
       }).then(function () {
         busy = false;
+        if (session === activeSession && activeSession.role === 'host' &&
+            activeSession.closeWhenEmpty) {
+          activeSession.closeWhenEmpty = false;
+          return leave('La sala se cerró automáticamente al quedar solo el anfitrión.')
+            .catch(function (error) { fail(error); });
+        }
       });
       return tickPromise;
     }
@@ -1538,7 +1553,10 @@
         });
       }
       return work.then(function () {
-        var cleanup = oldSession.role === 'host' ?
+        var hostUnavailable = oldSession.role === 'guest' &&
+          (reason === 'El anfitrión ha cerrado la sala.' ||
+            reason === 'El anfitrión lleva demasiado tiempo desconectado.');
+        var cleanup = oldSession.role === 'host' || hostUnavailable ?
           cleanupSessionPlaylists(oldSession.roomId, username, oldState.playlistIds) :
           cleanupOwnedOutbox(oldSession.outboxId, oldSession.roomId, username);
         return cleanup.then(null, function (error) {

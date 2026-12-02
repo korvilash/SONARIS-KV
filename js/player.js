@@ -810,6 +810,22 @@
     }
   }
 
+  function seekToPosition(targetSeconds) {
+    if (playbackLocked || !currentTrack) return;
+    targetSeconds = Math.max(0, Number(targetSeconds) || 0);
+    if (backend === 'avplay') {
+      var state = nativePlayer.getState();
+      if (state === 'PLAYING' || state === 'PAUSED' || state === 'READY') {
+        var duration = nativePlayer.getDuration();
+        if (duration > 0) {
+          nativePlayer.seekTo(Math.min(Math.round(targetSeconds * 1000), Math.max(0, duration - 1000)));
+        }
+      }
+    } else if (backend === 'html-audio' && audio.duration) {
+      audio.currentTime = Math.min(targetSeconds, Math.max(0, audio.duration - 1));
+    }
+  }
+
   function setPlaybackLocked(locked) {
     playbackLocked = Boolean(locked);
     [
@@ -1047,6 +1063,7 @@
     previous: previous,
     toggle: toggle,
     seek: seek,
+    seekToPosition: seekToPosition,
     stop: stop
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

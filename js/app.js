@@ -88,6 +88,25 @@
   var nowPlayingTrackId = null;
   var appToastTimer = null;
 
+  function createIcon(name, className) {
+    var image = document.createElement('img');
+    image.className = 'ui-icon' + (className ? ' ' + className : '');
+    image.src = 'assets/icons/' + name + '.svg';
+    image.alt = '';
+    image.setAttribute('aria-hidden', 'true');
+    return image;
+  }
+  function setIcon(element, name, className) {
+    element.textContent = '';
+    if (element.tagName === 'BUTTON') element.classList.add('icon-only');
+    element.appendChild(createIcon(name, className));
+  }
+  function setIconText(element, name, label, className) {
+    setIcon(element, name, className);
+    if (element.tagName === 'BUTTON') element.classList.remove('icon-only');
+    element.appendChild(document.createTextNode(' ' + label));
+  }
+
   function setStatus(text) {
     status.textContent = text;
     status.dataset.state = /^Conectado/.test(text) ? 'connected' :
@@ -178,7 +197,7 @@
       var play = row.querySelector('.track-play');
       var enqueue = row.querySelector('[aria-label^="Añadir a la cola:"]');
       if (play) {
-        play.textContent = guest ? '＋' : '▶';
+        setIcon(play, guest ? 'plus-dark' : 'play');
         var queueMode = ritmoSnapshot.queueMode || 'requests';
         play.setAttribute('aria-label', (guest ?
           (queueMode === 'open' ? 'Añadir a la cola ' : 'Solicitar canción ') : 'Reproducir ') +
@@ -599,7 +618,7 @@
       image.hidden = true;
       var placeholder = document.createElement('span');
       placeholder.className = 'artist-image-placeholder';
-      placeholder.textContent = '♪';
+      placeholder.appendChild(createIcon('music-note'));
       button.appendChild(placeholder);
     }
     var name = document.createElement('span');
@@ -622,7 +641,7 @@
     var currentTrack = SonarisKVPlayer.getCurrentTrack();
     var indicator = document.createElement('span');
     indicator.className = 'playing-indicator';
-    indicator.textContent = '▶';
+    indicator.appendChild(createIcon('playing'));
     indicator.hidden = !currentTrack || currentTrack.id !== track.id;
     row.appendChild(indicator);
     var position = document.createElement('span');
@@ -681,7 +700,7 @@
     var play = document.createElement('button');
     play.type = 'button';
     play.className = 'track-play';
-    play.textContent = isRitmoGuest() ? '＋' : '▶';
+    setIcon(play, isRitmoGuest() ? 'plus-dark' : 'play');
     play.setAttribute('data-track-title', track.title || 'canción');
     play.setAttribute('aria-label', (isRitmoGuest() ? 'Sugerir ' : 'Reproducir ') +
       (track.title || 'canción'));
@@ -691,7 +710,7 @@
     var enqueue = document.createElement('button');
     enqueue.type = 'button';
     enqueue.className = 'track-queue';
-    enqueue.textContent = '+';
+    setIcon(enqueue, 'plus');
     enqueue.setAttribute('aria-label', 'Añadir a la cola: ' + (track.title || 'canción'));
     enqueue.hidden = isRitmoGuest();
     enqueue.addEventListener('click', function () {
@@ -707,10 +726,7 @@
     var addToPlaylist = document.createElement('button');
     addToPlaylist.type = 'button';
     addToPlaylist.className = 'track-queue track-add-playlist';
-    var addToPlaylistIcon = document.createElement('img');
-    addToPlaylistIcon.src = 'assets/icons/add-to-playlist.png';
-    addToPlaylistIcon.alt = '';
-    addToPlaylistIcon.setAttribute('aria-hidden', 'true');
+    var addToPlaylistIcon = createIcon('add-to-playlist');
     addToPlaylist.appendChild(addToPlaylistIcon);
     addToPlaylist.setAttribute('aria-label', 'Añadir a una playlist: ' + (track.title || 'canción'));
     addToPlaylist.addEventListener('click', function () { openPlaylistPicker(track); });
@@ -720,7 +736,7 @@
     var isStarred = Boolean(track.starred);
     function updateFavoriteButton() {
       favorite.className = 'track-favorite' + (isStarred ? ' is-active' : '');
-      favorite.textContent = isStarred ? '★' : '☆';
+      setIcon(favorite, isStarred ? 'heart-filled' : 'heart');
       favorite.setAttribute('aria-label', (isStarred ? 'Quitar de' : 'Añadir a') + ' favoritos: ' +
         (track.title || 'canción'));
       favorite.setAttribute('aria-pressed', String(isStarred));
@@ -745,7 +761,7 @@
       var remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'track-queue';
-      remove.textContent = '×';
+      setIcon(remove, 'remove');
       remove.setAttribute('aria-label', 'Quitar de la playlist: ' + (track.title || 'canción'));
       remove.addEventListener('click', function () {
         api.updatePlaylist(playlist.id, { songIndexesToRemove: [index] })
@@ -776,7 +792,7 @@
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'track-play home-favorite-play';
-    button.textContent = '▶';
+    setIcon(button, 'play');
     button.setAttribute('aria-label', label);
     button.addEventListener('click', play);
     item.appendChild(cover);
@@ -847,7 +863,7 @@
       var playAll = document.createElement('button');
       playAll.type = 'button';
       playAll.className = 'primary-button detail-action';
-      playAll.textContent = '▶ Reproducir playlist';
+      setIconText(playAll, 'play', 'Reproducir playlist', 'button-icon');
       playAll.disabled = !tracks.length;
       playAll.addEventListener('click', function () { queueTracksOrSuggest(tracks, 0, false); });
       var actions = [playAll];
@@ -871,7 +887,7 @@
       var playAlbum = document.createElement('button');
       playAlbum.type = 'button';
       playAlbum.className = 'primary-button detail-action';
-      playAlbum.textContent = '▶ Reproducir álbum';
+      setIconText(playAlbum, 'play', 'Reproducir álbum', 'button-icon');
       playAlbum.addEventListener('click', function () { queueTracksOrSuggest(tracks, 0, false); });
       var albumArtist = null;
       if (album.artistId) {
@@ -1021,6 +1037,8 @@
       openPlaylist(route.id, false);
     } else if (route.type === 'search') {
       search(route.query, false);
+    } else if (route.type === 'genre') {
+      openGenre(route.genre, false);
     }
   }
 
@@ -1094,13 +1112,13 @@
     var previous = document.createElement('button');
     previous.type = 'button';
     previous.className = 'carousel-arrow';
-    previous.textContent = '<';
+    setIcon(previous, 'chevron-left');
     previous.setAttribute('aria-label', 'Desplazar ' + label + ' a la izquierda');
     previous.setAttribute('aria-controls', row.id);
     var next = document.createElement('button');
     next.type = 'button';
     next.className = 'carousel-arrow';
-    next.textContent = '>';
+    setIcon(next, 'chevron-right');
     next.setAttribute('aria-label', 'Desplazar ' + label + ' a la derecha');
     next.setAttribute('aria-controls', row.id);
     controls.appendChild(previous);
@@ -1330,52 +1348,65 @@
     if (activeSection !== 'now-playing' || !nowPlayingNodes || !state ||
         currentRoute.type !== 'section' || currentRoute.section !== 'now-playing' ||
         !state.track || String(state.track.id) !== nowPlayingTrackId) return;
+
     var lines = state.lines || [];
-    if (lines.length) {
-      if (nowPlayingNodes.sourceLines !== lines) {
-        nowPlayingNodes.sourceLines = lines;
-        nowPlayingNodes.lines = [];
-        nowPlayingNodes.lyrics.textContent = '';
-        lines.forEach(function (line) {
-          var element = document.createElement('p');
-          element.className = 'karaoke-line';
-          element.textContent = line.text || '\u00a0';
-          nowPlayingNodes.lyrics.appendChild(element);
-          nowPlayingNodes.lines.push(element);
-        });
-      }
-      nowPlayingNodes.status.textContent = 'LETRA SINCRONIZADA';
-      var firstVisibleIndex = state.activeIndex >= 0 ? Math.max(0, state.activeIndex - 1) : 0;
-      firstVisibleIndex = Math.min(firstVisibleIndex, Math.max(0, lines.length - 4));
-      var lastVisibleIndex = Math.min(lines.length, firstVisibleIndex + 4);
-      nowPlayingNodes.lines.forEach(function (line, index) {
-        var active = index === state.activeIndex;
-        line.hidden = index < firstVisibleIndex || index >= lastVisibleIndex;
-        line.classList.toggle('is-current', active);
-        line.classList.toggle('is-past', state.activeIndex > index);
-        line.classList.toggle('is-next', state.activeIndex >= 0 && index === state.activeIndex + 1);
-        if (active) line.setAttribute('aria-current', 'true');
-        else line.removeAttribute('aria-current');
-      });
+    var hasSyncedLyrics = state.status === 'synced' && lines.length > 0;
+    nowPlayingNodes.status.textContent = hasSyncedLyrics ? 'SINCRONIZADAS' :
+      state.status === 'loading' ? 'BUSCANDO…' :
+        state.status === 'plain' ? 'SIN MARCAS DE TIEMPO' :
+          state.status === 'instrumental' ? 'INSTRUMENTAL' :
+            state.status === 'unavailable' ? 'NO DISPONIBLES' : '';
+    nowPlayingNodes.lyrics.hidden = !hasSyncedLyrics;
+    nowPlayingNodes.message.hidden = hasSyncedLyrics;
+
+    if (!hasSyncedLyrics) {
+      nowPlayingNodes.sourceLines = null;
+      nowPlayingNodes.lines = [];
+      nowPlayingNodes.lyrics.textContent = '';
+      nowPlayingNodes.message.textContent = state.status === 'loading' ?
+        'Buscando letras sincronizadas con marcas de tiempo…' :
+        state.status === 'plain' ?
+          'Hay letras disponibles, pero no incluyen marcas de tiempo. No se mostrarán como sincronizadas.' :
+          state.status === 'instrumental' ?
+            'Esta pieza es instrumental y no tiene letra.' :
+            'No encontramos letras sincronizadas fiables para esta canción.';
       return;
     }
 
-    nowPlayingNodes.sourceLines = null;
-    nowPlayingNodes.lines = [];
-    var plainLines = (state.plainLyrics || '').split(/\r?\n/);
-    nowPlayingNodes.lyrics.textContent = plainLines.slice(0, 4).join('\n').slice(0, 320);
-    nowPlayingNodes.status.textContent = state.status === 'loading' ? 'BUSCANDO LETRA…' :
-      state.status === 'instrumental' ? 'PIEZA INSTRUMENTAL' :
-        state.status === 'plain' ? 'LETRA SIN SINCRONIZAR' :
-          state.status === 'unavailable' ? 'LETRA NO DISPONIBLE' : 'ESPERANDO LETRA';
-    if (!state.plainLyrics && state.status !== 'loading' && state.status !== 'instrumental') {
-      nowPlayingNodes.lyrics.textContent = state.status === 'unavailable' ?
-        'No encontramos letras sincronizadas para esta canción.' :
-        'Las letras aparecerán aquí cuando estén disponibles.';
-    } else if (state.status === 'loading') {
-      nowPlayingNodes.lyrics.textContent = 'Buscando letras para esta canción…';
-    } else if (state.status === 'instrumental') {
-      nowPlayingNodes.lyrics.textContent = 'Disfruta de la música.';
+    if (nowPlayingNodes.sourceLines !== lines) {
+      nowPlayingNodes.sourceLines = lines;
+      nowPlayingNodes.lines = [];
+      nowPlayingNodes.lyrics.textContent = '';
+      lines.forEach(function (line) {
+        var element = document.createElement('button');
+        element.type = 'button';
+        element.className = 'now-playing-lyric-line';
+        element.textContent = line.text || '\u00a0';
+        element.setAttribute('aria-label', 'Ir al verso: ' + (line.text || 'verso sin texto'));
+        element.addEventListener('click', function () {
+          SonarisKVPlayer.seekToPosition(line.time);
+        });
+        nowPlayingNodes.lyrics.appendChild(element);
+        nowPlayingNodes.lines.push(element);
+      });
+    }
+
+    nowPlayingNodes.lines.forEach(function (line, index) {
+      var active = index === state.activeIndex;
+      line.classList.toggle('is-current', active);
+      line.classList.toggle('is-context', !active &&
+        state.activeIndex >= 0 && Math.abs(index - state.activeIndex) <= 2);
+      if (active) line.setAttribute('aria-current', 'true');
+      else line.removeAttribute('aria-current');
+    });
+
+    var activeLine = nowPlayingNodes.lines[state.activeIndex];
+    if (activeLine) {
+      var containerRect = nowPlayingNodes.lyrics.getBoundingClientRect();
+      var lineRect = activeLine.getBoundingClientRect();
+      var centeredTop = nowPlayingNodes.lyrics.scrollTop + lineRect.top - containerRect.top -
+        (nowPlayingNodes.lyrics.clientHeight - lineRect.height) / 2;
+      nowPlayingNodes.lyrics.scrollTop = Math.max(0, centeredTop);
     }
   }
 
@@ -1391,14 +1422,10 @@
     if (!track) {
       var empty = document.createElement('section');
       empty.className = 'now-playing-empty';
-      var emptyMark = document.createElement('span');
-      emptyMark.className = 'now-playing-empty-mark';
-      emptyMark.textContent = '♫';
       var emptyTitle = document.createElement('h2');
       emptyTitle.textContent = 'Aún no suena nada';
       var emptyText = document.createElement('p');
-      emptyText.textContent = 'Reproduce una canción y aquí verás la portada y la letra sincronizada.';
-      empty.appendChild(emptyMark);
+      emptyText.textContent = 'Reproduce una canción y aquí verás su portada y sus detalles.';
       empty.appendChild(emptyTitle);
       empty.appendChild(emptyText);
       items.appendChild(empty);
@@ -1407,7 +1434,7 @@
 
     var scene = document.createElement('section');
     scene.className = 'now-playing-scene';
-    scene.setAttribute('aria-label', 'Canción actual y letra sincronizada');
+    scene.setAttribute('aria-label', 'Canción actual y letras sincronizadas');
     var trackPanel = document.createElement('div');
     trackPanel.className = 'now-playing-track-panel';
     var art = document.createElement('div');
@@ -1415,49 +1442,62 @@
     var image = document.createElement('img');
     image.className = 'now-playing-cover';
     setCover(image, track.coverArt || track.albumId, 700);
+    image.alt = 'Portada del álbum ' + (track.album || track.title || 'actual');
+    image.addEventListener('load', function () {
+      var coverUrl = image.currentSrc || image.src;
+      scene.style.setProperty('--now-playing-backdrop',
+        'url("' + coverUrl.replace(/["\\\n\r]/g, '\\$&') + '")');
+    });
     art.appendChild(image);
     var info = document.createElement('div');
     info.className = 'now-playing-info';
-    var eyebrow = document.createElement('p');
-    eyebrow.className = 'now-playing-eyebrow';
-    eyebrow.textContent = 'EN REPRODUCCIÓN';
     var title = document.createElement('h2');
     title.className = 'now-playing-title';
     title.textContent = track.title || 'Canción sin título';
-    var artist = document.createElement('p');
-    artist.className = 'now-playing-artist';
-    artist.textContent = track.artist || 'Artista desconocido';
     var album = document.createElement('p');
     album.className = 'now-playing-album';
     album.textContent = track.album || '';
     album.hidden = !track.album;
-    info.appendChild(eyebrow);
+    var artist = document.createElement('p');
+    artist.className = 'now-playing-artist';
+    artist.textContent = track.artist || 'Artista desconocido';
     info.appendChild(title);
-    info.appendChild(artist);
     info.appendChild(album);
+    info.appendChild(artist);
     trackPanel.appendChild(art);
     trackPanel.appendChild(info);
 
     var lyricsPanel = document.createElement('section');
     lyricsPanel.className = 'now-playing-lyrics-panel';
-    lyricsPanel.setAttribute('aria-label', 'Letra sincronizada');
+    lyricsPanel.setAttribute('aria-label', 'Letras sincronizadas');
     var lyricsHeader = document.createElement('div');
     lyricsHeader.className = 'now-playing-lyrics-header';
     var lyricsTitle = document.createElement('h2');
-    lyricsTitle.textContent = 'Sigue la letra';
-    var status = document.createElement('span');
-    status.className = 'now-playing-lyrics-status';
+    lyricsTitle.textContent = 'Letras';
+    var lyricsStatus = document.createElement('span');
+    lyricsStatus.className = 'now-playing-lyrics-status';
     lyricsHeader.appendChild(lyricsTitle);
-    lyricsHeader.appendChild(status);
+    lyricsHeader.appendChild(lyricsStatus);
     var lyrics = document.createElement('div');
     lyrics.className = 'now-playing-lyrics';
     lyrics.setAttribute('aria-live', 'off');
+    lyrics.hidden = true;
+    var lyricsMessage = document.createElement('p');
+    lyricsMessage.className = 'now-playing-lyrics-message';
+    lyricsMessage.setAttribute('role', 'status');
     lyricsPanel.appendChild(lyricsHeader);
     lyricsPanel.appendChild(lyrics);
+    lyricsPanel.appendChild(lyricsMessage);
     scene.appendChild(trackPanel);
     scene.appendChild(lyricsPanel);
     items.appendChild(scene);
-    nowPlayingNodes = { lyrics: lyrics, status: status, lines: [], sourceLines: null };
+    nowPlayingNodes = {
+      lyrics: lyrics,
+      message: lyricsMessage,
+      status: lyricsStatus,
+      lines: [],
+      sourceLines: null
+    };
     renderNowPlayingLyrics(SonarisKVPlayer.getLyricsState());
   }
 
@@ -1748,10 +1788,7 @@
         button.appendChild(name);
         button.appendChild(count);
         button.addEventListener('click', function () {
-          document.getElementById('search-query').value = genre.value;
-          backButton.hidden = false;
-          backButton.focus();
-          search(genre.value);
+          openGenre(genre.value);
         });
         genreGrid.appendChild(button);
       });
@@ -1927,9 +1964,10 @@
       }
       var copy = document.createElement('div');
       copy.className = 'social-listening-copy';
-      copy.appendChild(text('span', 'social-user-track',
-        (listening.playing ? '▶ ' : 'Ⅱ ') + listening.title +
-        (listening.artist ? ' · ' + listening.artist : '')));
+      var listeningTrack = text('span', 'social-user-track', '');
+      setIconText(listeningTrack, listening.playing ? 'playing' : 'pause',
+        listening.title + (listening.artist ? ' · ' + listening.artist : ''));
+      copy.appendChild(listeningTrack);
       var duration = Math.max(0, Number(listening.durationSeconds) || 0);
       var position = Math.max(0, Number(listening.positionSeconds) || 0);
       if (duration > 0) {
@@ -2442,8 +2480,8 @@
       var nowPlaying = currentTrack ?
         currentTrack.title + ' · ' + (currentTrack.artist || 'Artista desconocido') :
         (currentTrackId ? 'Cargando canción…' : 'Nada en reproducción');
-      var nowPlayingElement = text('p', 'ritmo-current-track',
-        (snapshot.isPlaying ? '▶ ' : 'Ⅱ ') + nowPlaying);
+      var nowPlayingElement = text('p', 'ritmo-current-track', '');
+      setIconText(nowPlayingElement, snapshot.isPlaying ? 'playing' : 'pause', nowPlaying);
       var nowPlayingCard = document.createElement('section');
       nowPlayingCard.className = 'ritmo-card ritmo-now-playing-card';
       nowPlayingCard.appendChild(text('h3', 'ritmo-subheading', 'Reproducción compartida'));
@@ -2459,8 +2497,8 @@
       nowPlayingCopy.className = 'ritmo-track-copy';
       nowPlayingCopy.appendChild(nowPlayingElement);
       if (currentTrack) {
-        nowPlayingElement.textContent = (snapshot.isPlaying ? '▶ ' : 'Ⅱ ') +
-          (currentTrack.title || 'Canción sin título');
+        setIconText(nowPlayingElement, snapshot.isPlaying ? 'playing' : 'pause',
+          currentTrack.title || 'Canción sin título');
         nowPlayingCopy.appendChild(text('span', 'ritmo-track-artist',
           currentTrack.artist || 'Artista desconocido'));
       }
@@ -2474,8 +2512,8 @@
           var live = ritmo.getSnapshot();
           if (!items.contains(nowPlayingElement) || !live.active || !live.currentTrack ||
               String(live.currentTrack.trackId) !== String(currentTrackId)) return;
-          nowPlayingElement.textContent = (live.isPlaying ? '▶ ' : 'Ⅱ ') +
-            (track.title || 'Canción sin título');
+          setIconText(nowPlayingElement, live.isPlaying ? 'playing' : 'pause',
+            track.title || 'Canción sin título');
           nowPlayingCopy.appendChild(text('span', 'ritmo-track-artist',
             track.artist || 'Artista desconocido'));
           setCover(nowPlayingCover, track.coverArt || track.albumId, 240);
@@ -2609,7 +2647,9 @@
       information.className = 'queue-track-info';
       var name = document.createElement('span');
       name.className = 'queue-track-name';
-      name.textContent = (index === currentIndex ? '▶ ' : '') + (track.title || 'Canción sin título');
+      var trackTitle = track.title || 'Canción sin título';
+      if (index === currentIndex) setIconText(name, 'playing', trackTitle);
+      else name.textContent = trackTitle;
       information.appendChild(name);
       if (track.artist) {
         var artist = document.createElement('span');
@@ -2618,11 +2658,12 @@
         information.appendChild(artist);
       }
       row.appendChild(information);
-      [['↑', index - 1], ['↓', index + 1]].forEach(function (control) {
+      [['move-up', index - 1, 'Mover hacia arriba'],
+        ['move-down', index + 1, 'Mover hacia abajo']].forEach(function (control) {
         var move = document.createElement('button');
         move.type = 'button';
-        move.textContent = control[0];
-        move.setAttribute('aria-label', control[0] === '↑' ? 'Mover hacia arriba' : 'Mover hacia abajo');
+        setIcon(move, control[0]);
+        move.setAttribute('aria-label', control[2]);
         move.disabled = SonarisKVPlayer.isPlaybackLocked() ||
           control[1] < 0 || control[1] >= tracks.length;
         move.addEventListener('click', function () { SonarisKVPlayer.moveInQueue(index, control[1]); });
@@ -2630,7 +2671,7 @@
       });
       var remove = document.createElement('button');
       remove.type = 'button';
-      remove.textContent = '×';
+      setIcon(remove, 'remove');
       remove.setAttribute('aria-label', 'Quitar de la cola');
       remove.disabled = SonarisKVPlayer.isPlaybackLocked();
       remove.addEventListener('click', function () { SonarisKVPlayer.removeFromQueue(index); });
@@ -2875,11 +2916,34 @@
     });
   }
 
+  function openGenre(genre, pushHistory) {
+    genre = typeof genre === 'string' ? genre.trim() : '';
+    if (!genre) return;
+    if (pushHistory !== false) routeHistory.push(currentRoute);
+    currentRoute = { type: 'genre', genre: genre };
+    var generation = ++navigationGeneration;
+    document.getElementById('search-query').value = genre;
+    backButton.hidden = false;
+    backButton.focus();
+    setMessage('Cargando canciones del género ' + genre + '…');
+    api.getSongsByGenre(genre).then(function (songs) {
+      if (generation !== navigationGeneration) return;
+      renderSearch({ song: songs });
+      title.textContent = 'Género: ' + genre;
+      setMessage(songs.length ? songs.length + ' canciones en este género.' :
+        'No hay canciones disponibles para este género.');
+    }).catch(function (error) {
+      if (generation === navigationGeneration) showError(error);
+    });
+  }
+
   passwordToggle.addEventListener('click', function () {
     var revealing = passwordInput.type === 'password';
     passwordInput.type = revealing ? 'text' : 'password';
     passwordToggle.setAttribute('aria-pressed', String(revealing));
     passwordToggle.setAttribute('aria-label', revealing ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    passwordToggle.querySelector('.connect-password-eye').src =
+      'assets/icons/' + (revealing ? 'eye-off' : 'eye') + '.svg';
   });
 
   rememberSessionButton.addEventListener('click', function () {
@@ -2938,6 +3002,7 @@
         api: connectedApi,
         player: SonarisKVPlayer,
         username: username,
+        canDeleteOtherPlaylists: function () { return currentUserIsAdmin; },
         onChange: handleRitmoChange
       });
       social = SonarisKVSocial.create({
@@ -3154,6 +3219,17 @@
     else if (type === 'album') openAlbum({ id: id, name: name });
   });
 
+  window.addEventListener('pagehide', function () {
+    if (!ritmo) return;
+    var closingRitmo = ritmo;
+    ritmo = null;
+    closingRitmo.close().catch(function (error) {
+      if (window.console && typeof window.console.warn === 'function') {
+        window.console.warn('No se pudo cerrar Ritmo al salir de la aplicación.', error);
+      }
+    });
+  });
+
   backButton.addEventListener('click', function () {
     navigateBack();
   });
@@ -3197,6 +3273,7 @@
     passwordInput.type = 'password';
     passwordToggle.setAttribute('aria-pressed', 'false');
     passwordToggle.setAttribute('aria-label', 'Mostrar contraseña');
+    passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg';
     if (sessionCredentials) applyLoginCredentials(sessionCredentials);
     libraryView.hidden = true;
     connectView.hidden = false;

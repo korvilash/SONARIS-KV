@@ -102,6 +102,20 @@ test('getStarred returns the server favorite collections', async () => {
   assert.equal(new URL(calls[0]).pathname, '/base/rest/getStarred.view');
 });
 
+test('getSongsByGenre requests the selected genre and normalizes its songs', async () => {
+  const songs = [{ id: 'track-7', title: 'Genre track' }, { id: 'track-8' }];
+  const { api, calls } = fakeApi({
+    'subsonic-response': { status: 'ok', songsByGenre: { song: songs } }
+  });
+  assert.deepEqual(await api.getSongsByGenre(' Rock '), songs);
+  const request = new URL(calls[0]);
+  assert.equal(request.pathname, '/base/rest/getSongsByGenre.view');
+  assert.equal(request.searchParams.get('genre'), 'Rock');
+  assert.equal(request.searchParams.get('count'), '500');
+  await assert.rejects(api.getSongsByGenre('  '), /género válido/);
+  assert.equal(calls.length, 1);
+});
+
 test('library collection methods normalize single-item Navidrome results', async () => {
   const { api } = fakeApi({
     'subsonic-response': {

@@ -205,6 +205,17 @@
   SubsonicApi.prototype.getGenres = function () {
     return this.request('getGenres').then(function (r) { return asArray((r.genres || {}).genre); });
   };
+  SubsonicApi.prototype.getSongsByGenre = function (genre) {
+    if (typeof genre !== 'string' || !genre.trim()) {
+      return Promise.reject(new Error('Se requiere un género válido para consultar sus canciones.'));
+    }
+    return this.request('getSongsByGenre', {
+      genre: genre.trim(),
+      count: 500
+    }).then(function (r) {
+      return asArray((r.songsByGenre || {}).song);
+    });
+  };
   SubsonicApi.prototype.getPlaylists = function () {
     return this.request('getPlaylists').then(function (r) {
       return asArray((r.playlists || {}).playlist);

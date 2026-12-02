@@ -366,6 +366,18 @@ test('seeking stays stable during playback updates and commits the selected posi
   assert.equal(fixture.element('playback-time').textContent, '5:00');
 });
 
+test('seeking to a lyric timestamp converts seconds to AVPlay milliseconds and respects playback locks', () => {
+  const fixture = createPlayer();
+  fixture.play();
+
+  fixture.player.seekToPosition(42.35);
+  assert.deepEqual(fixture.seekCalls, [42350]);
+
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.seekToPosition(80);
+  assert.deepEqual(fixture.seekCalls, [42350]);
+});
+
 test('volume control adjusts playback and mute restores the previous level', () => {
   const fixture = createPlayer();
   const api = {

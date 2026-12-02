@@ -424,6 +424,67 @@ test('closing the host room deletes its own playlists and guests clean their out
   assert.deepEqual(server.playlists, []);
 });
 
+test('host automatically closes the room when the last guest leaves', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala con salida automática');
+  await host.inviteUser('guest');
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  await guest.joinInvitedSession(session.sessionId);
+  await host.poll();
+  assert.deepEqual(host.getSnapshot().participants.map((participant) => participant.user), ['guest']);
+
+  await guest.close();
+  await host.poll();
+
+  assert.equal(host.getSnapshot().active, false);
+  assert.deepEqual(server.playlists, []);
+});
+
+test('an administrator removes every room playlist when the host closes the room', async () => {
+  const server = { playlists: [], nextId: 0, admins: ['host'] };
+  const hostApi = createServerApi('host', server);
+  const host = Ritmo.create(Object.assign(
+    serviceOptions(hostApi, createPlayer()),
+    { canDeleteOtherPlaylists: () => true }
+  ));
+  const session = await host.createSession('Sala con limpieza de administrador');
+  await host.inviteUser('guest');
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  await guest.joinInvitedSession(session.sessionId);
+  await host.poll();
+
+  await host.close();
+
+  assert.deepEqual(server.playlists, []);
+});
+
+test('host closes stale empty rooms and the returning owner cleans its orphaned outbox', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala con invitado desconectado');
+  await host.inviteUser('guest');
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
+  await guest.joinInvitedSession(session.sessionId);
+  await host.poll();
+  const guestOutbox = server.playlists.find((playlist) =>
+    playlist.name === Ritmo.outboxPlaylistName(session.sessionId, 'guest'));
+  const meta = JSON.parse(guestOutbox.comment);
+  meta.ts = Date.now() - 60000;
+  guestOutbox.comment = JSON.stringify(meta);
+
+  await host.poll();
+
+  assert.equal(host.getSnapshot().active, false);
+  assert.deepEqual(server.playlists.map((playlist) => playlist.owner), ['guest']);
+  const returningGuest = Ritmo.create(serviceOptions(
+    createServerApi('guest', server), createPlayer()
+  ));
+  await returningGuest.refreshInvites();
+  assert.deepEqual(server.playlists, []);
+  await returningGuest.close();
+});
+
 test('a participant removes every room outbox by session metadata without touching personal playlists', async () => {
   const server = { playlists: [], nextId: 0 };
   const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
