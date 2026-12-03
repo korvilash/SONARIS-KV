@@ -2745,7 +2745,79 @@ html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
 .app:not(.is-connect-screen) .library-items.is-now-playing { display: block; }
 .app:not(.is-connect-screen) .library-items.is-ritmo { display: block; }
 .app:not(.is-connect-screen) .library-items.is-social { display: block; }
+.app:not(.is-connect-screen) .library-items.is-listen { display: flex; flex-direction: column; gap: 1rem; }
 .library-items > .wrapped-hero { grid-column: 1 / -1; }
+.listen-settings,
+.listen-data-card,
+.listen-toolbar,
+.listen-stat-card {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(38, 34, 30, .94), rgba(22, 21, 20, .92));
+}
+.listen-settings h2,
+.listen-data-card h2,
+.listen-toolbar h2 { margin: 0 0 .8rem; font-size: clamp(1.05rem, 1.5vw, 1.35rem); }
+.listen-description,
+.listen-pending,
+.listen-config-error { color: var(--muted); line-height: 1.55; }
+.listen-config-form { display: grid; max-width: 680px; gap: .8rem; }
+.listen-config-form > label { display: grid; gap: .35rem; color: #e6eee8; }
+.listen-config-form input[type="url"],
+.listen-config-form input[type="password"] {
+  width: 100%;
+  min-height: 48px;
+  padding: .7rem .85rem;
+  border: 1px solid rgba(255, 255, 255, .13);
+  border-radius: 9px;
+  color: #f2f4f1;
+  background: rgba(0, 0, 0, .28);
+}
+.listen-config-form .listen-remember-token { display: flex; align-items: center; gap: .65rem; }
+.listen-config-error { margin: 0; }
+.listen-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.listen-toolbar h2 { margin: 0; }
+.listen-period-select {
+  min-height: 42px;
+  padding: .45rem .7rem;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 8px;
+  color: #f2f4f1;
+  background: #211e1a;
+}
+.listen-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
+.listen-stat-card { display: flex; flex-direction: column; gap: .4rem; }
+.listen-stat-label { color: var(--muted); font-size: .88rem; }
+.listen-stat-value { color: #fff; font-size: clamp(1.35rem, 2.5vw, 2.1rem); }
+.listen-rankings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: .8rem; }
+.listen-ranking,
+.listen-history-list,
+.listen-chart { margin: 0; padding: 0; list-style: none; }
+.listen-ranking li,
+.listen-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .7rem 0;
+  border-top: 1px solid rgba(255, 255, 255, .07);
+}
+.listen-ranking-name { min-width: 0; overflow-wrap: anywhere; }
+.listen-ranking-count,
+.listen-history-time { flex: 0 0 auto; color: var(--muted); font-size: .85rem; }
+.listen-empty { padding: .65rem 0; color: var(--muted); }
+.listen-history-copy { display: grid; min-width: 0; gap: .2rem; }
+.listen-history-copy span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.listen-chart { display: flex; height: 190px; align-items: end; gap: clamp(.25rem, 1vw, .7rem); overflow-x: auto; }
+.listen-chart-day { display: flex; height: 100%; min-width: 28px; flex: 1 0 28px; flex-direction: column; align-items: center; justify-content: end; gap: .4rem; }
+.listen-chart-bar { width: min(100%, 40px); min-height: 3px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #ffc28f, #f47e45); }
+.listen-chart-date { color: var(--muted); font-size: .72rem; }
+.wrapped-total { margin: .7rem 0 0; font-size: clamp(1.15rem, 2vw, 1.7rem); }
+.wrapped-comparison { color: var(--muted); }
+.wrapped-year-picker { display: flex; justify-content: flex-end; gap: .6rem; }
+.wrapped-rankings { width: 100%; }
 .wrapped-hero {
   position: relative;
   isolation: isolate;

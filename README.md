@@ -27,8 +27,8 @@ desktop-first interface:
   (`getAlbumList2(random)`), random songs (`getRandomSongs`), randomly selected
   library artists, and genre links. It does not show recently played or
   frequently played items; those stay in their own Home sections.
-- Adds a Wrapped 2027 cover with randomly selected album covers, a gold
-  “WRAPPED” title, and a separate year badge.
+- Adds Sonaris Listen, a self-hosted listening history with authenticated,
+  per-user scrobbles, real period statistics, and annual Wrapped data.
 - Opens albums and searches the library.
 - Shows artist images only when supplied by Navidrome or its artist metadata,
   with every release returned by `getArtist(id)` rendered as a navigable
@@ -89,7 +89,7 @@ desktop-first interface:
   does not allow browser cross-origin requests.
 - Offers recently played and frequently played albums when the corresponding
   Subsonic endpoints are available. `getTopSongs` is only queried with a
-  non-empty artist, as required by Navidrome and Last.fm.
+  non-empty artist, as required by Navidrome.
 - Uses large focus targets and directional remote-key navigation.
 - Keeps browser scrollbars slim and hides horizontal tracks except for a
   miniature section-navigation scrollbar; rows of albums, artists, and
@@ -101,8 +101,8 @@ desktop-first interface:
   positions while keeping the existing remote navigation and link behavior.
 - Replaces login welcome copy with a random, cross-fading gallery of three
   circular images at a time. Navidrome artwork is added after authentication;
-  include local images to show artwork before sign-in. Credentials are not
-  persisted unless the user enables "Mantener sesión iniciada".
+  include local images to show artwork before sign-in. The optional remembered
+  login saves only the Navidrome server URL and username.
 - Lets you include your own pre-login gallery images in
   [`assets/login-gallery/`](./assets/login-gallery/README.md); run
   `npm run gallery:sync` after copying photos, or let WGT packaging sync them
@@ -116,11 +116,13 @@ desktop-first interface:
 - Retries the server stream as MP3 when the player reports an unsupported
   format; this is a compatibility fallback and is lossy.
 - Reports now-playing to Navidrome when playback starts and submits the
-  listening history after the Subsonic playback threshold is reached.
-- Keeps credentials in memory by default. When "Mantener sesión iniciada" is
-  enabled, the server URL, username, and password are stored in the app's local
-  browser storage and used to reconnect on the next launch. This storage is not
-  encrypted; use the option only on a trusted, personally controlled device.
+  listening history after the Subsonic playback threshold is reached. Sonaris
+  Listen separately counts active audio advancement (excluding pause/seek),
+  stores qualified events in a persistent local outbox, and syncs them to its
+  own API.
+- Keeps Navidrome credentials in memory only. The optional remembered-login
+  setting stores only the server URL and username; the password is never
+  persisted and must be entered again after restarting the app.
 - Uses the tested Subsonic scrobble threshold
   (`min(50% of track duration, 4 minutes)`).
 
@@ -140,12 +142,20 @@ On Windows, `py -m http.server 8000` may be used instead. Then open
 `http://localhost:8000` in a browser and connect to your Navidrome URL, for
 example `https://music.example.com`. For development on a local network, HTTP
 may be used, but credentials and library traffic are not encrypted; use HTTPS
-for normal use. The optional keep-signed-in setting stores the credentials
-locally without encryption on the device.
+for normal use. The optional remembered-login setting stores only the server
+URL and username locally; the Navidrome password is not persisted.
 
 The Navidrome server must allow requests from the app's origin (CORS). Browser
 testing is useful for API and navigation work, but does not validate Tizen
 AVPlay codecs or remote behavior on a physical TV.
+
+## Sonaris Listen API
+
+The independent Python/SQLite service, API reference, Termux installation,
+backup/restore, and Docker instructions are in
+[`listen-server/README.md`](./listen-server/README.md). The API stores only
+hashed Listen tokens and never receives Navidrome passwords. Configure a
+separate Listen user/token for every Navidrome identity.
 
 ## Windows desktop app
 

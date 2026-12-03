@@ -60,6 +60,13 @@
   var nextScrobbleAttempt = 0;
   var trackStartedAt = 0;
   var playbackGeneration = 0;
+  var listenedSeconds = 0;
+  var lastObservedPosition = null;
+  var lastObservedAt = 0;
+  var trackHadSeek = false;
+  var listenEventId = null;
+  var listenScrobbled = false;
+  var listenRetryAfter = 0;
   var currentLyrics = null;
   var lyricsStatus = 'empty';
   var plainLyrics = '';
@@ -252,6 +259,7 @@
     position = Math.max(0, Number(position) || 0);
     duration = Math.max(0, Number(duration) || 0);
     positionSeconds = position;
+    accumulatePlayedSeconds(position);
     if (!activeSeekBar) {
       seekBar.value = duration ? Math.round((position / duration) * 1000) : 0;
       fullSeekBar.value = seekBar.value;
@@ -344,7 +352,11 @@
 
   function maybeScrobble(position, duration, completed) {
     if (!currentTrack || scrobbled || scrobblePending || Date.now() < nextScrobbleAttempt) return;
-    if (!completed && !root.SubsonicApi.shouldScrobble(position, duration)) return;
+    duration = duration > 0 ? duration : getDuration();
+    if (completed && !trackHadSeek && duration > 0) listenedSeconds = Math.max(listenedSeconds, duration);
+    if (duration <= 0 || listenedSeconds < Math.min(duration / 2, 240)) return;
+
+    submitListenScrobble(duration);
 
     var trackId = currentTrack.id;
     var generation = playbackGeneration;
@@ -359,6 +371,91 @@
       setMessage('No se pudo registrar la escucha: ' + error.message);
     }).then(function () {
       if (generation === playbackGeneration) scrobblePending = false;
+    });
+  }
+
+  function startPlaybackClock(position) {
+    trackStartedAt = Date.now();
+    lastObservedPosition = Math.max(0, Number(position) || 0);
+    lastObservedAt = trackStartedAt;
+  }
+
+  function accumulatePlayedSeconds(position) {
+    var now = Date.now();
+    var playing = backend === 'avplay' && nativePlayer ?
+      nativePlayer.getState() === 'PLAYING' :
+      backend === 'html-audio' && !audio.paused;
+    if (!playing || !trackStartedAt) {
+      lastObservedPosition = null;
+      lastObservedAt = now;
+      return;
+    }
+
+    if (lastObservedPosition !== null) {
+      var positionDelta = position - lastObservedPosition;
+      var elapsed = Math.max(0, (now - lastObservedAt) / 1000);
+      if (positionDelta > 0 && positionDelta <= Math.max(3, elapsed * 2.5)) {
+        listenedSeconds += positionDelta;
+      } else if (positionDelta < 0 || positionDelta > Math.max(3, elapsed * 2.5)) {
+        trackHadSeek = true;
+      }
+    }
+    lastObservedPosition = position;
+    lastObservedAt = now;
+  }
+
+  function createEventId() {
+    var bytes = new Uint8Array(16);
+    var secureRandomAvailable = false;
+    if (root.crypto && root.crypto.getRandomValues) {
+      try {
+        root.crypto.getRandomValues(bytes);
+        secureRandomAvailable = true;
+      } catch (error) {
+        secureRandomAvailable = false;
+      }
+    }
+    if (!secureRandomAvailable) {
+      for (var index = 0; index < bytes.length; index += 1) {
+        bytes[index] = Math.floor(Math.random() * 256);
+      }
+    }
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    var hex = Array.prototype.map.call(bytes, function (value) {
+      return ('0' + value.toString(16)).slice(-2);
+    }).join('');
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) +
+      '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+  }
+
+  function submitListenScrobble(duration) {
+    if (listenScrobbled || Date.now() < listenRetryAfter ||
+        !root.SonarisListen || typeof root.SonarisListen.submit !== 'function') return;
+    listenRetryAfter = Date.now() + 30000;
+    var track = currentTrack;
+    var generation = playbackGeneration;
+    root.SonarisListen.submit({
+      event_id: listenEventId,
+      track_id: String(track.id),
+      title: track.title || 'Canción sin título',
+      artist: track.artist || 'Artista desconocido',
+      album: track.album || '',
+      artist_id: track.artistId ? String(track.artistId) : null,
+      album_id: track.albumId ? String(track.albumId) : null,
+      version: track.version || null,
+      duration_seconds: Math.max(1, Math.round(duration)),
+      listened_seconds: Math.max(0, Math.ceil(listenedSeconds)),
+      started_at: new Date(trackStartedAt || Date.now()).toISOString(),
+      scrobbled_at: new Date().toISOString()
+    }).then(function (status) {
+      if (generation !== playbackGeneration) return;
+      listenScrobbled = true;
+      if (status && status.error && root.console && typeof root.console.warn === 'function') {
+        root.console.warn('La escucha quedó pendiente de sincronización con Sonaris Listen.', status.error);
+      }
+    }).catch(function (error) {
+      setMessage('No se pudo guardar la escucha: ' + error.message);
     });
   }
 
@@ -432,7 +529,7 @@
           }
           if (!synchronizedPlayback.isPlaying) nativePlayer.pause();
         }
-        trackStartedAt = Date.now();
+        startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
         reportNowPlaying();
         setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
         transcodeButton.hidden = true;
@@ -468,7 +565,7 @@
         }
         if (!synchronizedPlayback.isPlaying) audio.pause();
       }
-      trackStartedAt = Date.now();
+      startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
       reportNowPlaying();
       setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
       transcodeButton.hidden = true;
@@ -529,6 +626,13 @@
     scrobblePending = false;
     nextScrobbleAttempt = 0;
     trackStartedAt = 0;
+    listenedSeconds = 0;
+    lastObservedPosition = null;
+    lastObservedAt = 0;
+    trackHadSeek = false;
+    listenEventId = createEventId();
+    listenScrobbled = false;
+    listenRetryAfter = 0;
     activeSeekBar = null;
     if (track.id && (!recentTracks.length || recentTracks[0].id !== track.id)) {
       recentTracks.unshift(track);
@@ -934,7 +1038,7 @@
     if (backend === 'html-audio') updateProgress(audio.currentTime, audio.duration);
   });
   audio.addEventListener('ended', function () {
-    maybeScrobble(0, 0, true);
+    maybeScrobble(audio.currentTime, audio.duration, true);
     finishTrack();
   });
   audio.addEventListener('error', function () {

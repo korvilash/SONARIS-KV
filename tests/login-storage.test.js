@@ -17,7 +17,7 @@ function installStorage(implementation) {
   };
 }
 
-test('remembered login can be saved, normalized, restored, and cleared', () => {
+test('remembered Navidrome identity is restored without persisting its password', () => {
   const values = {};
   const restore = installStorage({
     getItem: (key) => values[key] || null,
@@ -29,13 +29,37 @@ test('remembered login can be saved, normalized, restored, and cleared', () => {
     assert.deepEqual(LoginStorage.read(), {
       credentials: {
         serverUrl: 'https://music.example.test',
-        username: 'listener',
-        password: 'secret'
+        username: 'listener'
       },
       error: null
     });
+    assert.equal(values['sonaris-kv.remembered-login.v2'].includes('secret'), false);
     assert.equal(LoginStorage.clear(), null);
     assert.deepEqual(LoginStorage.read(), { credentials: null, error: null });
+  } finally {
+    restore();
+  }
+});
+
+test('legacy saved passwords are discarded while keeping the Navidrome identity', () => {
+  const values = {
+    'sonaris-kv.remembered-login.v1': JSON.stringify(credentials)
+  };
+  const restore = installStorage({
+    getItem: (key) => values[key] || null,
+    setItem: (key, value) => { values[key] = value; },
+    removeItem: (key) => { delete values[key]; }
+  });
+  try {
+    assert.deepEqual(LoginStorage.read(), {
+      credentials: {
+        serverUrl: 'https://music.example.test',
+        username: 'listener'
+      },
+      error: null
+    });
+    assert.equal(values['sonaris-kv.remembered-login.v1'], undefined);
+    assert.equal(values['sonaris-kv.remembered-login.v2'].includes('secret'), false);
   } finally {
     restore();
   }

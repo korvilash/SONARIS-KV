@@ -9,12 +9,19 @@ function createPlayer(lyricsService, localStorage) {
   const documentListeners = {};
   const streamRequests = [];
   const scrobbles = [];
+  const listenSubmissions = [];
   const seekCalls = [];
   const volumeCalls = [];
   const timers = new Map();
   let nextTimerId = 0;
   let nativeState = 'NONE';
   let listener = null;
+  let now = 1700000000000;
+  let randomSeed = 0;
+  const RealDate = Date;
+  function FixtureDate() { return new RealDate(now); }
+  FixtureDate.now = () => now;
+  FixtureDate.prototype = RealDate.prototype;
   const math = Object.create(Math);
   math.random = () => 0;
   const native = {
@@ -91,7 +98,8 @@ function createPlayer(lyricsService, localStorage) {
       }
     },
     SonarisKVLyrics: lyricsService,
-    Date: { now: () => 1700000000000 },
+    Date: FixtureDate,
+    crypto: { getRandomValues(bytes) { randomSeed += 1; bytes.fill(randomSeed); return bytes; } },
     setTimeout(callback, delay) {
       const id = ++nextTimerId;
       timers.set(id, { callback, delay });
@@ -111,15 +119,27 @@ function createPlayer(lyricsService, localStorage) {
       return Promise.resolve();
     }
   };
+  context.SonarisListen = {
+    submit(event) {
+      listenSubmissions.push(event);
+      return Promise.resolve({ pending: 0 });
+    }
+  };
   return {
     player: context.SonarisKVPlayer,
     native,
     streamRequests,
     scrobbles,
+    listenSubmissions,
     seekCalls,
     volumeCalls,
     audio,
     play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
+    playTrack(track) { this.player.play(track, api); },
+    tick(positionSeconds) {
+      now += 1000;
+      listener.oncurrentplaytime(positionSeconds * 1000);
+    },
     listener() { return listener; },
     element(id) { return elements[id]; },
     advanceTimers(delay) {
@@ -135,20 +155,23 @@ function createPlayer(lyricsService, localStorage) {
   };
 }
 
-test('AVPlay reports now playing immediately and submits once the threshold is reached', () => {
+test('AVPlay counts active audio time and submits once the threshold is reached', () => {
   const fixture = createPlayer();
   fixture.play();
   assert.equal(fixture.element('playback-message').textContent, '');
   assert.equal(fixture.scrobbles.length, 1);
   assert.equal(fixture.scrobbles[0].submission, false);
-  fixture.listener().oncurrentplaytime(149000);
+  for (let second = 1; second < 150; second += 1) fixture.tick(second);
   assert.equal(fixture.scrobbles.length, 1);
-  fixture.listener().oncurrentplaytime(150000);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(150);
   assert.equal(fixture.scrobbles.length, 2);
   assert.equal(fixture.scrobbles[1].id, 'song-1');
   assert.equal(fixture.scrobbles[1].time, 1700000000000);
   assert.equal(fixture.scrobbles[1].submission, true);
-  fixture.listener().oncurrentplaytime(200000);
+  assert.equal(fixture.listenSubmissions.length, 1);
+  assert.equal(fixture.listenSubmissions[0].listened_seconds, 150);
+  for (let second = 151; second < 200; second += 1) fixture.tick(second);
   assert.equal(fixture.scrobbles.length, 2);
 });
 
@@ -158,7 +181,7 @@ test('playback notifications start hidden and disappear automatically after show
   assert.equal(message.hidden, true);
 
   fixture.play();
-  fixture.listener().oncurrentplaytime(150000);
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
@@ -233,6 +256,43 @@ test('stopping playback closes AVPlay and ignores late time callbacks', () => {
   assert.equal(fixture.native.getState(), 'NONE');
   oldListener.oncurrentplaytime(200000);
   assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 0);
+});
+
+test('seeking does not count skipped audio toward the scrobble threshold', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 10; second += 1) fixture.tick(second);
+  fixture.tick(200);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  for (let second = 201; second < 340; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(340);
+  assert.equal(fixture.listenSubmissions.length, 1);
+});
+
+test('paused AVPlay time is excluded from listened duration', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 80; second += 1) fixture.tick(second);
+  fixture.player.toggle();
+  fixture.tick(200);
+  assert.equal(fixture.listenSubmissions.length, 0);
+
+  fixture.player.toggle();
+  for (let second = 201; second < 271; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(271);
+  assert.equal(fixture.listenSubmissions.length, 1);
+});
+
+test('a repeated play of the same track creates a separate listen event', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  fixture.playTrack({ id: 'song-1', title: 'Test song', duration: 300 });
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 2);
+  assert.notEqual(fixture.listenSubmissions[0].event_id, fixture.listenSubmissions[1].event_id);
 });
 
 test('playback queue advances tracks in order and can be reordered or removed', () => {

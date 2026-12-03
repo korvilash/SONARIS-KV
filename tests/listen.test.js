@@ -1,0 +1,144 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function createListen(options = {}) {
+  const entries = new Map();
+  const values = {};
+  const requests = [];
+  let createdStore = false;
+  const database = {
+    objectStoreNames: { contains: () => createdStore },
+    createObjectStore() { createdStore = true; return {}; },
+    transaction() {
+      const transaction = {};
+      transaction.objectStore = () => ({
+        put(record) {
+          entries.set(record.event_id, record);
+          queueMicrotask(() => transaction.oncomplete && transaction.oncomplete());
+        },
+        delete(eventId) {
+          entries.delete(eventId);
+          queueMicrotask(() => transaction.oncomplete && transaction.oncomplete());
+        },
+        openCursor() {
+          const request = {};
+          const records = Array.from(entries.values());
+          let index = 0;
+          function next() {
+            const cursor = index < records.length ? {
+              value: records[index],
+              continue() { index += 1; queueMicrotask(next); }
+            } : null;
+            request.result = cursor;
+            request.onsuccess();
+          }
+          queueMicrotask(next);
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  const context = {
+    URL,
+    URLSearchParams,
+    Promise,
+    Date,
+    localStorage: {
+      getItem(key) { return values[key] || null; },
+      setItem(key, value) { values[key] = value; },
+      removeItem(key) { delete values[key]; }
+    },
+    indexedDB: {
+      open() {
+        const request = { result: database };
+        queueMicrotask(() => {
+          if (!createdStore) request.onupgradeneeded();
+          request.onsuccess();
+        });
+        return request;
+      }
+    },
+    fetch(url, init) {
+      requests.push({ url, init });
+      if (options.fetch) return options.fetch(url, init);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          id: 'user-id',
+          navidrome_server: 'https://music.example.test',
+          navidrome_username: 'listener'
+        })
+      });
+    },
+    addEventListener() {},
+    setInterval() { return 1; }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../js/listen.js'), 'utf8'), context);
+  return {
+    listen: context.SonarisListen,
+    requests,
+    values,
+    entries
+  };
+}
+
+test('qualified listens remain in the durable outbox until the matching API accepts them', async () => {
+  const fixture = createListen();
+  await fixture.listen.setIdentity('https://music.example.test/', 'listener');
+  await fixture.listen.submit({
+    event_id: 'event-1',
+    track_id: 'navidrome-track',
+    title: 'Track',
+    artist: 'Artist'
+  });
+  assert.equal(fixture.entries.size, 1);
+  assert.equal(fixture.requests.length, 0);
+
+  const status = await fixture.listen.configure(
+    'https://listen.example.test',
+    'high-entropy-token',
+    true
+  );
+  assert.equal(status.pending, 0);
+  assert.equal(fixture.entries.size, 0);
+  assert.equal(fixture.values['sonaris-kv.listen-config.v1'].includes('high-entropy-token'), true);
+  assert.equal(
+    fixture.requests.some((request) => request.url.endsWith('/api/v1/scrobbles')),
+    true
+  );
+  assert.equal(
+    fixture.requests.find((request) => request.url.endsWith('/api/v1/scrobbles'))
+      .init.headers.Authorization,
+    'Bearer high-entropy-token'
+  );
+  await fixture.listen.getHistory('all_time', null, 50);
+  const historyRequest = fixture.requests.find((request) => request.url.includes('/api/v1/me/history?'));
+  assert.equal(historyRequest.url.endsWith('?period=all_time&limit=50'), true);
+});
+
+test('a Listen token for a different Navidrome identity cannot be configured', async () => {
+  const fixture = createListen({
+    fetch() {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          id: 'other-user',
+          navidrome_server: 'https://music.example.test',
+          navidrome_username: 'someone-else'
+        })
+      });
+    }
+  });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener');
+  await assert.rejects(
+    fixture.listen.configure('https://listen.example.test', 'wrong-user-token', false),
+    /otra identidad/
+  );
+  assert.equal(fixture.listen.isConfigured(), false);
+  assert.equal(fixture.requests.some((request) => request.url.endsWith('/api/v1/scrobbles')), false);
+});

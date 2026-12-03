@@ -1,0 +1,105 @@
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+import errno
+import os
+from pathlib import Path
+import sqlite3
+import sys
+from urllib.parse import quote
+
+from .config import database_url
+
+
+def live_database_path() -> Path:
+    prefix = "sqlite:///"
+    url = database_url()
+    if not url.startswith(prefix):
+        raise SystemExit("El servicio está configurado con una URL de DB no SQLite.")
+    return Path(url[len(prefix):]).resolve()
+
+
+def check_integrity(path: Path):
+    uri = "file:" + quote(str(path.resolve())) + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as database:
+        rows = database.execute("PRAGMA integrity_check").fetchall()
+    if rows != [("ok",)]:
+        raise SystemExit(f"Integridad SQLite incorrecta: {rows}")
+
+
+def backup_database(destination: Path):
+    source_path = live_database_path()
+    if not source_path.is_file():
+        raise SystemExit(f"No existe la base de datos: {source_path}")
+    destination = destination.expanduser().resolve()
+    if destination == source_path:
+        raise SystemExit("El destino no puede ser la base de datos activa.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        raise SystemExit(f"El archivo ya existe y no se sobrescribirá: {destination}")
+    source_uri = "file:" + quote(str(source_path)) + "?mode=ro"
+    with closing(sqlite3.connect(source_uri, uri=True)) as source, \
+            closing(sqlite3.connect(destination)) as target:
+        source.backup(target)
+    try:
+        os.chmod(destination, 0o600)
+    except OSError as error:
+        if error.errno not in {errno.EACCES, errno.EPERM, errno.ENOTSUP}:
+            raise
+        print(
+            "Aviso: el almacenamiento de destino no permite aplicar permisos 0600; "
+            "protege manualmente esta copia.",
+            file=sys.stderr,
+        )
+    check_integrity(destination)
+    print(f"Backup verificado: {destination}")
+
+
+def restore_database(source_path: Path):
+    live_path = live_database_path()
+    source_path = source_path.expanduser().resolve()
+    if source_path == live_path or not source_path.is_file():
+        raise SystemExit("Indica un archivo de backup existente y distinto de la DB activa.")
+    check_integrity(source_path)
+    if live_path.exists():
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        previous = live_path.parent / f"listen-before-restore-{stamp}.sqlite3"
+        backup_database(previous)
+    live_path.parent.mkdir(parents=True, exist_ok=True)
+    source_uri = "file:" + quote(str(source_path)) + "?mode=ro"
+    with closing(sqlite3.connect(source_uri, uri=True)) as source, \
+            closing(sqlite3.connect(live_path)) as target:
+        source.backup(target)
+    check_integrity(live_path)
+    print(f"Backup restaurado y verificado: {live_path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python -m app.backup")
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("create", help="Create a consistent SQLite backup")
+    create.add_argument("--output", type=Path)
+    verify = commands.add_parser("verify", help="Check a SQLite backup")
+    verify.add_argument("path", type=Path)
+    restore = commands.add_parser("restore", help="Restore a backup while the API is stopped")
+    restore.add_argument("path", type=Path)
+    restore.add_argument("--confirm", action="store_true", required=True)
+    args = parser.parse_args()
+
+    if args.command == "create":
+        if args.output:
+            destination = args.output
+        else:
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            destination = Path.home() / "storage" / "shared" / "SonarisListen" / "backups" / \
+                f"listen-{timestamp}.sqlite3"
+        backup_database(destination)
+    elif args.command == "verify":
+        check_integrity(args.path.expanduser().resolve())
+        print("integrity_check: ok")
+    else:
+        restore_database(args.path)
+
+
+if __name__ == "__main__":
+    main()
