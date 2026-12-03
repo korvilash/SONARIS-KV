@@ -209,9 +209,129 @@ Sonaris KV y la API se ejecutan en el mismo dispositivo.
   automático, sigue la sección siguiente.
 
 La conexión HTTP descrita aquí es solo para una red local de confianza. No
-abras/reenvíes el puerto `8765` en el router a Internet: las solicitudes
-contienen el token de acceso. Para acceso remoto se necesita HTTPS mediante
-un proxy TLS que controles y reglas de red/firewall apropiadas.
+abras/reenvíes el puerto `8765` en el router a Internet. Para ofrecer el
+servicio globalmente, usa el túnel HTTPS de la siguiente sección.
+
+## Acceso global desde Termux
+
+Este despliegue publica la API mediante Cloudflare Tunnel; la API escucha solo
+en `127.0.0.1` y no requiere abrir puertos en el router. La base de datos
+principal y las copias siguen en el teléfono. Cloudflare retransmite las
+solicitudes públicas, por lo que procesa metadatos de conexión y tráfico de la
+API. Si no aceptas ese intermediario, no actives el túnel.
+
+Si ya tienes una instalación Termux, primero actualiza el repositorio y ejecuta
+su actualización controlada. Crea y verifica un backup antes de actualizar,
+aplica las migraciones y conserva la base existente:
+
+```sh
+cd "$HOME/SONARIS-KV"
+git pull --ff-only
+"$HOME/SONARIS-KV/listen-server/termux/update.sh"
+```
+
+La migración reconoce de forma conservadora el esquema inicial sin versión que
+puede dejar una instalación antigua; si encuentra un esquema parcial, se
+detiene en lugar de modificarlo.
+
+Necesitas un dominio en Cloudflare y una aplicación Sonaris disponible por
+HTTPS. En el panel de Cloudflare, crea un túnel con un hostname público, por
+ejemplo `listen.tudominio.net`, dirigido al servicio local
+`http://127.0.0.1:8765`. No publiques el servidor HTTP directamente.
+
+Instala el cliente de Termux:
+
+```sh
+pkg install cloudflared
+```
+
+Edita la configuración y cambia el host a loopback. `SONARIS_LISTEN_CORS_ORIGINS`
+debe contener el origen exacto de la aplicación Sonaris (no la URL de la API):
+
+```sh
+nano "$HOME/.config/sonaris-listen/env.sh"
+```
+
+Por ejemplo:
+
+```sh
+export SONARIS_LISTEN_HOST='127.0.0.1'
+export SONARIS_LISTEN_CORS_ORIGINS='https://sonaris.tudominio.net'
+export SONARIS_LISTEN_BACKUP_INTERVAL='86400'
+```
+
+Si también usas una aplicación Tizen o Electron con origen `null`, inclúyelo
+explícitamente, separado por comas. No uses `*`. Reinicia la API:
+
+```sh
+sv restart sonaris-listen
+```
+
+Guarda el token del túnel del panel de Cloudflare en un archivo privado. El
+comando no muestra el token mientras lo escribes ni lo guarda en el historial:
+
+```sh
+mkdir -p "$HOME/.config/sonaris-listen"
+chmod 700 "$HOME/.config/sonaris-listen"
+umask 077
+printf "Pega el token del túnel: "
+IFS= read -r -s TUNNEL_TOKEN
+printf '\n'
+printf '%s\n' "$TUNNEL_TOKEN" > "$HOME/.config/sonaris-listen/tunnel-token"
+unset TUNNEL_TOKEN
+chmod 600 "$HOME/.config/sonaris-listen/tunnel-token"
+```
+
+Instala e inicia el servicio persistente del túnel:
+
+```sh
+"$SONARIS_LISTEN_PROJECT/listen-server/termux/install-tunnel-service.sh"
+sv up sonaris-listen-tunnel
+sv status sonaris-listen-tunnel
+curl https://listen.tudominio.net/healthz
+```
+
+La respuesta de comprobación debe incluir `"status":"ok"`. Sustituye el
+hostname de ejemplo por el que configuraste en Cloudflare.
+
+### Invitar usuarios
+
+El alta pública requiere una invitación de un solo uso. El servidor no recibe
+la contraseña de Navidrome; el token de cada usuario solo accede a sus propios
+datos. Genera un código para cada persona:
+
+```sh
+cd "$SONARIS_LISTEN_PROJECT/listen-server"
+"$HOME/sonaris-listen-venv/bin/python" -m app.cli create-invite --expires-in-days 7
+```
+
+Entrega el código de invitación por un canal privado. Solo se muestra una vez
+y caduca en el plazo indicado. Si se filtra antes de usarse, revócalo con el ID
+que imprimió el comando:
+
+```sh
+"$HOME/sonaris-listen-venv/bin/python" -m app.cli revoke-invite --invite-id "ID-DE-INVITACION"
+```
+
+La persona invitada inicia sesión en Navidrome en Sonaris KV, abre **Listen**,
+introduce `https://listen.tudominio.net` y el código, y pulsa **Crear cuenta
+con invitación**. Puede guardar el token en el dispositivo o copiarlo y
+guardarlo ahora; el servidor solo almacena su hash. Las invitaciones son
+individuales y no deben publicarse.
+
+Si ya creaste manualmente la identidad del administrador con `create-user`,
+no crees otra invitación para esa misma identidad. Emite un token adicional
+para el usuario existente y conéctalo desde la opción **Probar y conectar**:
+
+```sh
+"$HOME/sonaris-listen-venv/bin/python" -m app.cli create-token \
+  --user-id "ID-DEL-USUARIO" --label "Sonaris KV"
+```
+
+La base de datos de cada usuario permanece en el mismo SQLite del teléfono.
+El límite de intentos de registro es por IP y los datos de escucha no se
+comparten entre tokens. El servicio Termux no está dimensionado para una carga
+ilimitada; invita solo a las personas que tu dispositivo pueda atender.
 
 ## Servicio y arranque tras reiniciar Android
 
@@ -234,6 +354,9 @@ Para iniciar al arrancar Android, instala Termux:Boot desde la misma fuente,
 termux-wake-lock
 sv up sonaris-listen
 sv up sonaris-listen-backup
+if [ -x "$PREFIX/var/service/sonaris-listen-tunnel/run" ]; then
+  sv up sonaris-listen-tunnel
+fi
 ```
 
 Hazlo ejecutable con `chmod 700 ~/.termux/boot/start-sonaris-listen.sh`.
@@ -244,12 +367,14 @@ Android fuerce la detención de la aplicación.
 ## API v1
 
 Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
-El usuario se obtiene del token validado; no se acepta un `user_id` para
-consultar ni escribir escuchas de otra persona.
+`POST /api/v1/register` es la excepción: requiere un código de invitación de
+un solo uso. El usuario se obtiene del token validado; no se acepta un
+`user_id` para consultar ni escribir escuchas de otra persona.
 
 | Método y ruta | Función |
 | --- | --- |
 | `GET /healthz` | Estado del proceso; no revela datos personales. |
+| `POST /api/v1/register` | Consume una invitación y crea una cuenta y su token. |
 | `GET /api/v1/me` | Identidad Navidrome asociada al token actual. |
 | `POST /api/v1/scrobbles` | Registra un evento cualificado. |
 | `GET /api/v1/me/history?period=this_month&limit=50&cursor=...` | Historial paginado. |
@@ -257,6 +382,13 @@ consultar ni escribir escuchas de otra persona.
 | `GET /api/v1/me/top/{tracks\|artists\|albums}?period=this_year&limit=10` | Rankings reales. |
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings y agregados mensuales del año. |
+
+El alta acepta `invite_code`, `navidrome_server`, `navidrome_username` y
+`label`. El código se consume atómicamente; el token nuevo solo se devuelve
+una vez y el servidor conserva su hash, no el token original.
+
+La respuesta contiene `user_id` y `token`. Guarda el ID por si el administrador
+necesita emitir otro token; el token original no se puede recuperar.
 
 `period` acepta `this_week`, `last_week`, `this_month`, `last_month`,
 `this_year`, `last_year` y `all_time`; los intervalos usan UTC y semanas que
@@ -291,8 +423,11 @@ existente; otro ciclo de reproducción obtiene otro `event_id`.
 
 La ubicación por defecto es `$HOME/sonaris-listen-data/listen.sqlite3`.
 `SONARIS_LISTEN_DB` permite cambiarla. El esquema usa SQLite con WAL,
-transacciones e índices; las migraciones se ejecutan con Alembic. No hay
-limpieza automática ni endpoint de borrado.
+transacciones e índices; cada conexión usa `synchronous=FULL` y las
+migraciones se ejecutan con Alembic. SQLite recupera el WAL tras un cierre
+inesperado. Los backups se escriben primero como archivos temporales, se
+verifica su integridad y solo después se publican con un cambio de nombre
+atómico. No hay limpieza automática ni endpoint de borrado.
 
 Activa almacenamiento compartido con `termux-setup-storage` y crea una copia
 consistente (la API puede seguir ejecutándose):
@@ -307,18 +442,20 @@ El destino predeterminado es
 
 ```sh
 "$HOME/sonaris-listen-venv/bin/python" -m app.backup verify \
-  "$HOME/storage/shared/SonarisListen/backups/listen-AAAAMMDDTHHMMSSZ.sqlite3"
+  "$HOME/storage/shared/SonarisListen/backups/listen-AAAAMMDDTHHMMSSffffffZ.sqlite3"
 ```
 
 El servicio `sonaris-listen-backup`, instalado junto a la API, crea una copia
-al iniciarse y repite cada 24 horas. Puedes cambiar el intervalo en
+al iniciarse y repite cada 24 horas por defecto. Puedes cambiar el intervalo en
 `env.sh` mediante `SONARIS_LISTEN_BACKUP_INTERVAL` (segundos). Comprueba de
 vez en cuando el estado del servicio y restaura una copia de prueba. No se
 eliminan backups automáticamente; tras verificar y copiar archivos a otro
 dispositivo, gestiona manualmente el espacio de la carpeta de copias. Estas
 copias contienen historial privado; el almacenamiento compartido de Android
-puede no respetar permisos Unix, así que protege el dispositivo y cifra las
-copias cuando las traslades a otro medio.
+puede no respetar permisos Unix. Esta estrategia protege frente a reinicios o
+cortes inesperados, pero no frente a la pérdida o avería del teléfono: para
+eso hace falta una copia adicional en otro dispositivo. Protege el teléfono y
+cifra las copias cuando las traslades a otro medio.
 
 Para recuperar, detén el servicio primero. La restauración hace una copia
 previa automática de la base activa:

@@ -1,4 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/sh
+set -eu
+
 . "$HOME/.config/sonaris-listen/env.sh"
 cd "$SONARIS_LISTEN_PROJECT/listen-server" || exit 1
 PYTHON="$HOME/sonaris-listen-venv/bin/python"

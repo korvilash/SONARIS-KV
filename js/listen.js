@@ -7,6 +7,8 @@
   var errorMessage = '';
   var config = readConfig();
   var currentIdentity = null;
+  var currentIdentityServer = null;
+  var currentIdentityUsername = null;
   var verifiedConfigKey = null;
   var pendingCount = 0;
   var listeners = [];
@@ -260,7 +262,55 @@
     });
   }
 
+  function register(endpoint, inviteCode, persist) {
+    endpoint = String(endpoint || '').trim().replace(/\/+$/, '');
+    inviteCode = String(inviteCode || '').trim();
+    if (!validEndpoint(endpoint)) {
+      return Promise.reject(new Error('Escribe una URL HTTPS válida para Sonaris Listen.'));
+    }
+    if (new root.URL(endpoint).protocol !== 'https:') {
+      return Promise.reject(new Error('El registro global requiere una API HTTPS.'));
+    }
+    if (!inviteCode) {
+      return Promise.reject(new Error('Escribe el código de invitación.'));
+    }
+    if (!currentIdentityServer || !currentIdentityUsername) {
+      return Promise.reject(new Error('Inicia sesión en Navidrome antes de crear tu cuenta Listen.'));
+    }
+    return root.fetch(endpoint + '/api/v1/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        invite_code: inviteCode,
+        navidrome_server: currentIdentityServer,
+        navidrome_username: currentIdentityUsername,
+        label: 'Sonaris KV'
+      })
+    }).then(function (response) {
+      if (response.ok) return response.json();
+      return response.json().then(function (body) {
+        var detail = body && typeof body.detail === 'string' ? body.detail : '';
+        throw new Error(detail || 'La API respondió con HTTP ' + response.status + '.');
+      }, function () {
+        throw new Error('La API respondió con HTTP ' + response.status + '.');
+      });
+    }).then(function (registration) {
+      if (!registration || typeof registration.token !== 'string' || !registration.token) {
+        throw new Error('La API no devolvió un token de Sonaris Listen válido.');
+      }
+      return configure(endpoint, registration.token, persist).then(function (status) {
+        return { token: registration.token, userId: registration.user_id, status: status };
+      }, function (error) {
+        error.registrationToken = registration.token;
+        error.registrationUserId = registration.user_id;
+        throw error;
+      });
+    });
+  }
+
   function setIdentity(server, username) {
+    currentIdentityServer = server ? String(server).trim() : null;
+    currentIdentityUsername = username ? String(username).trim() : null;
     currentIdentity = server && username ? identityKey(server, username) : null;
     verifiedConfigKey = null;
     if (config && currentIdentity) {
@@ -325,6 +375,7 @@
 
   root.SonarisListen = {
     configure: configure,
+    register: register,
     setIdentity: setIdentity,
     submit: submit,
     flush: flush,

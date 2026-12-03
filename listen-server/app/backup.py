@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 from urllib.parse import quote
+from uuid import uuid4
 
 from .config import database_url
 
@@ -37,21 +38,30 @@ def backup_database(destination: Path):
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         raise SystemExit(f"El archivo ya existe y no se sobrescribirá: {destination}")
+    temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.tmp")
     source_uri = "file:" + quote(str(source_path)) + "?mode=ro"
-    with closing(sqlite3.connect(source_uri, uri=True)) as source, \
-            closing(sqlite3.connect(destination)) as target:
-        source.backup(target)
     try:
-        os.chmod(destination, 0o600)
-    except OSError as error:
-        if error.errno not in {errno.EACCES, errno.EPERM, errno.ENOTSUP}:
-            raise
-        print(
-            "Aviso: el almacenamiento de destino no permite aplicar permisos 0600; "
-            "protege manualmente esta copia.",
-            file=sys.stderr,
-        )
-    check_integrity(destination)
+        with closing(sqlite3.connect(source_uri, uri=True)) as source, \
+                closing(sqlite3.connect(temporary)) as target:
+            target.execute("PRAGMA synchronous=FULL")
+            source.backup(target)
+        check_integrity(temporary)
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError as error:
+            if error.errno not in {errno.EACCES, errno.EPERM, errno.ENOTSUP}:
+                raise
+            print(
+                "Aviso: el almacenamiento de destino no permite aplicar permisos 0600; "
+                "protege manualmente esta copia.",
+                file=sys.stderr,
+            )
+        if destination.exists():
+            raise SystemExit(f"El archivo ya existe y no se sobrescribirá: {destination}")
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     print(f"Backup verificado: {destination}")
 
 
@@ -62,7 +72,7 @@ def restore_database(source_path: Path):
         raise SystemExit("Indica un archivo de backup existente y distinto de la DB activa.")
     check_integrity(source_path)
     if live_path.exists():
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         previous = live_path.parent / f"listen-before-restore-{stamp}.sqlite3"
         backup_database(previous)
     live_path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +100,7 @@ def main():
         if args.output:
             destination = args.output
         else:
-            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
             destination = Path.home() / "storage" / "shared" / "SonarisListen" / "backups" / \
                 f"listen-{timestamp}.sqlite3"
         backup_database(destination)

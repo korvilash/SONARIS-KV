@@ -52,6 +52,13 @@ class ScrobbleCreate(BaseModel):
         return self
 
 
+class RegistrationCreate(BaseModel):
+    invite_code: str = Field(min_length=32, max_length=128)
+    navidrome_server: str = Field(min_length=1, max_length=2048)
+    navidrome_username: str = Field(min_length=1, max_length=255)
+    label: str = Field(default="Sonaris KV", min_length=1, max_length=120)
+
+
 class ListenRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

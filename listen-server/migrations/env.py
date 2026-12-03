@@ -39,6 +39,7 @@ def run_migrations_online():
         connection.exec_driver_sql("PRAGMA busy_timeout=30000")
         connection.exec_driver_sql("PRAGMA synchronous=FULL")
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+        connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():
             context.run_migrations()

@@ -142,3 +142,48 @@ test('a Listen token for a different Navidrome identity cannot be configured', a
   assert.equal(fixture.listen.isConfigured(), false);
   assert.equal(fixture.requests.some((request) => request.url.endsWith('/api/v1/scrobbles')), false);
 });
+
+test('registration uses the active Navidrome identity and persists the issued token when requested', async () => {
+  const fixture = createListen({
+    fetch(url) {
+      if (url.endsWith('/api/v1/register')) {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () => Promise.resolve({ user_id: 'new-user', token: 'new-listen-token' })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          id: 'new-user',
+          navidrome_server: 'https://music.example.test',
+          navidrome_username: 'listener'
+        })
+      });
+    }
+  });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener');
+
+  const result = await fixture.listen.register(
+    'https://listen.example.test',
+    'valid-invitation-code',
+    true
+  );
+
+  assert.equal(result.token, 'new-listen-token');
+  assert.equal(fixture.listen.isConfigured(), true);
+  assert.equal(
+    JSON.parse(fixture.values['sonaris-kv.listen-config.v1']).token,
+    'new-listen-token'
+  );
+  const registration = fixture.requests.find((request) => request.url.endsWith('/api/v1/register'));
+  assert.equal(registration.init.method, 'POST');
+  assert.deepEqual(JSON.parse(registration.init.body), {
+    invite_code: 'valid-invitation-code',
+    navidrome_server: 'https://music.example.test',
+    navidrome_username: 'listener',
+    label: 'Sonaris KV'
+  });
+});

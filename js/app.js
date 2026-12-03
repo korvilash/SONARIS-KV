@@ -1669,9 +1669,9 @@
 
   function listenSettings(status) {
     var section = listenNode('section', 'listen-settings');
-    section.appendChild(listenNode('h2', '', 'Conectar Sonaris Listen'));
+    section.appendChild(listenNode('h2', '', 'Sonaris Listen'));
     var description = listenNode('p', 'listen-description',
-      'Configura la URL de tu API y el token creado para tu usuario. La contraseña de Navidrome no se envía a este servicio.');
+      'Conecta con la API HTTPS y tu token. Si tienes una invitación, crea tu cuenta desde aquí; la contraseña de Navidrome no se envía a este servicio.');
     section.appendChild(description);
     var form = listenNode('form', 'listen-config-form');
     var endpointLabel = listenNode('label', '', 'URL de la API');
@@ -1685,19 +1685,27 @@
     var tokenLabel = listenNode('label', '', 'Token de Sonaris Listen');
     var token = listenNode('input', '');
     token.type = 'password';
-    token.required = true;
     token.autocomplete = 'off';
     tokenLabel.appendChild(token);
     form.appendChild(tokenLabel);
+    var inviteLabel = listenNode('label', '', 'Código de invitación (para crear una cuenta)');
+    var inviteCode = listenNode('input', '');
+    inviteCode.type = 'text';
+    inviteCode.autocomplete = 'off';
+    inviteLabel.appendChild(inviteCode);
+    form.appendChild(inviteLabel);
     var rememberLabel = listenNode('label', 'listen-remember-token');
     var remember = listenNode('input', '');
     remember.type = 'checkbox';
     rememberLabel.appendChild(remember);
-    rememberLabel.appendChild(document.createTextNode('Guardar el token en este dispositivo'));
+    rememberLabel.appendChild(document.createTextNode('Guardar el token en este dispositivo (almacenamiento local sin cifrar)'));
     form.appendChild(rememberLabel);
     var submit = listenNode('button', 'primary-button', 'Probar y conectar');
     submit.type = 'submit';
     form.appendChild(submit);
+    var registerButton = listenNode('button', 'secondary-button', 'Crear cuenta con invitación');
+    registerButton.type = 'button';
+    form.appendChild(registerButton);
     var error = listenNode('p', 'listen-config-error');
     error.setAttribute('role', 'status');
     form.appendChild(error);
@@ -1728,6 +1736,31 @@
       }).catch(function (configurationError) {
         error.textContent = configurationError.message;
         submit.disabled = false;
+      });
+    });
+    registerButton.addEventListener('click', function () {
+      registerButton.disabled = true;
+      error.textContent = '';
+      SonarisListen.register(endpoint.value, inviteCode.value, remember.checked).then(function (result) {
+        token.value = remember.checked ? '' : result.token;
+        token.type = remember.checked ? 'password' : 'text';
+        inviteCode.value = '';
+        error.textContent = remember.checked
+          ? 'Cuenta creada (' + result.userId + ') y token guardado en este dispositivo. Las escuchas se sincronizarán automáticamente.'
+          : 'Cuenta creada (' + result.userId + '). Copia y guarda el token ahora; no se puede recuperar.';
+        if (result.status.error) error.textContent += ' ' + result.status.error;
+        registerButton.disabled = false;
+        loadListen(navigationGeneration);
+      }).catch(function (registrationError) {
+        if (registrationError.registrationToken) {
+          token.value = registrationError.registrationToken;
+          token.type = 'text';
+          error.textContent = registrationError.message + ' La cuenta se creó (' +
+            registrationError.registrationUserId + '); guarda este token ahora.';
+        } else {
+          error.textContent = registrationError.message;
+        }
+        registerButton.disabled = false;
       });
     });
     items.appendChild(section);
