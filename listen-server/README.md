@@ -5,51 +5,117 @@ ListenBrainz ni servicios de almacenamiento externos. La base SQLite y la API
 se ejecutan en el servidor que administra el usuario; la documentación HTTP
 interactiva está disponible en `/docs`.
 
-## Requisitos
+## Instalación completa desde cero en Termux
 
-- Python 3.10 o posterior.
-- Termux actualizado, instalado desde F-Droid o GitHub. Si usas Termux:Boot,
-  instálalo desde la misma fuente.
-- Espacio libre y una copia externa de seguridad. La base activa debe estar en
-  almacenamiento privado local, no en una carpeta compartida o temporal.
+El flujo es: Sonaris KV detecta una escucha cualificada y la envía por la red
+local a la API de Termux; la API autentica el token y guarda el evento en
+`$HOME/sonaris-listen-data/listen.sqlite3`. No se necesita Last.fm,
+ListenBrainz ni un servidor externo. Termux debe permanecer activo y conectado
+a la red para recibir eventos.
 
-## Instalar en Termux
+### Antes de empezar
 
-Instala el cliente Termux desde F-Droid o GitHub y, si aún no tienes el
-checkout, clona el repositorio en `$HOME/SONARIS-KV`:
+- Un teléfono Android con Termux actualizado. Instala Termux desde F-Droid o
+  GitHub, no mezcles fuentes. Para el arranque automático, instala Termux:Boot
+  desde la misma fuente.
+- Sonaris KV y Navidrome ya funcionando. El servidor Navidrome debe ser
+  accesible tanto desde el dispositivo Sonaris KV como desde el teléfono
+  cuando crees la identidad.
+- Teléfono y televisor/PC en la misma red Wi-Fi para la conexión local inicial.
+- Espacio libre en el teléfono y un destino externo donde conservar backups.
+
+### 1. Instalar Termux y descargar el repositorio
+
+Abre Termux y actualiza los paquetes. Instala Git antes de clonar el
+repositorio:
+
+```sh
+pkg update
+pkg install git
+```
+
+Descarga el repositorio:
 
 ```sh
 cd "$HOME"
 git clone https://github.com/korvilash/SONARIS-KV.git
 ```
 
-Si ya tienes el checkout, actualízalo desde la raíz del repositorio antes de
-instalar o actualizar el servicio:
+Si ya tienes el repositorio, no lo clones otra vez; actualiza el checkout:
 
 ```sh
 cd "$HOME/SONARIS-KV"
 git pull --ff-only
 ```
 
-Los siguientes comandos asumen que está en `$HOME/SONARIS-KV`. Si elegiste
-otra ruta, usa esa ruta al ejecutar el script.
+### 2. Instalar dependencias y el servicio
+
+Instala Python, el supervisor runit, `curl` para comprobar la conexión y un
+editor de texto:
 
 ```sh
-pkg update
-pkg install python termux-services git
+pkg install python termux-services curl nano
 termux-setup-storage
+```
+
+Acepta el permiso de almacenamiento que solicita Android. La base de datos
+activa seguirá en el almacenamiento privado de Termux; el permiso se necesita
+para poder escribir backups en el almacenamiento compartido.
+
+Instala las dependencias de Python en un entorno virtual y crea los servicios:
+
+```sh
 cd "$HOME/SONARIS-KV/listen-server"
 python -m venv "$HOME/sonaris-listen-venv"
 "$HOME/sonaris-listen-venv/bin/pip" install -r requirements.txt
 ./termux/install-service.sh
 ```
 
-El instalador crea `$HOME/.config/sonaris-listen/env.sh` y el servicio runit.
-Revisa ese archivo: limita `SONARIS_LISTEN_CORS_ORIGINS` a los orígenes reales
-de Sonaris KV (incluido `null` si el runtime Tizen lo requiere). No uses `*`
-para una instancia con tokens personales.
+El instalador crea la configuración
+`$HOME/.config/sonaris-listen/env.sh`, la base de datos persistente y los
+servicios `sonaris-listen` y `sonaris-listen-backup`. Si Termux solicita
+reiniciar la sesión para activar `termux-services`, cierra y vuelve a abrir
+Termux antes de continuar.
 
-Inicializa el esquema, crea la primera identidad y emite un token:
+### 3. Configurar red y CORS
+
+Abre la configuración:
+
+```sh
+nano "$HOME/.config/sonaris-listen/env.sh"
+```
+
+Comprueba que estas variables estén presentes:
+
+```sh
+export SONARIS_LISTEN_HOST='0.0.0.0'
+export SONARIS_LISTEN_PORT='8765'
+```
+
+`0.0.0.0` permite que otros dispositivos de la red local lleguen al teléfono.
+El puerto de la API es `8765`. No cambies la ruta de `SONARIS_LISTEN_DB` salvo
+que hayas elegido y preparado otra ubicación persistente.
+
+Configura `SONARIS_LISTEN_CORS_ORIGINS` con el origen exacto donde se abre
+Sonaris KV. Un origen incluye esquema, host y puerto, pero no una ruta. Por
+ejemplo, si Sonaris KV se abre desde el servidor local de desarrollo o desde
+la aplicación de escritorio:
+
+```sh
+export SONARIS_LISTEN_CORS_ORIGINS='http://localhost:8000,http://127.0.0.1:38765,null'
+```
+
+Con Tizen puede ser necesario `null`. Conserva solo los orígenes que realmente
+utilices; para otra web o dominio, sustituye o añade su origen real, por
+ejemplo `https://sonaris.example.net`. No copies el ejemplo sin adaptarlo y
+no uses `*`. Guarda el archivo en nano con `Ctrl+O`, `Enter` y sal con
+`Ctrl+X`. Si cambias esta configuración después, reinicia la API con
+`sv restart sonaris-listen`.
+
+### 4. Crear la base de datos, la identidad y el token
+
+Ejecuta la migración para crear el esquema SQLite y crea una identidad Listen
+para la cuenta de Navidrome que usarás en Sonaris KV:
 
 ```sh
 . "$HOME/.config/sonaris-listen/env.sh"
@@ -61,14 +127,18 @@ cd "$SONARIS_LISTEN_PROJECT/listen-server"
   --label "televisor"
 ```
 
-La identidad debe coincidir con la URL de Navidrome y el nombre de usuario que
-se escriben en Sonaris KV. El comando imprime una vez el token en claro: cópialo
-en un gestor seguro. La base de datos conserva únicamente su hash. Para dar de
-alta otra identidad, repite `create-user`. Para añadir otro dispositivo usa
-`create-token --user-id UUID --label "dispositivo"`; revoca una instalación
-perdida con `revoke-token --token-id UUID`.
+Reemplaza la URL y el nombre de usuario por los que utilizas al entrar a
+Navidrome desde Sonaris KV. La URL debe ser la dirección base de Navidrome,
+incluido un prefijo de ruta si tu instalación lo usa, pero sin usuario,
+contraseña, query ni fragmento. El username debe coincidir exactamente con
+la cuenta conectada en Sonaris KV.
 
-Inicia y comprueba el servicio:
+El comando imprime un token una sola vez. Cópialo ahora en un gestor seguro:
+no se puede recuperar después y no lo compartas ni lo añadas al repositorio.
+La base de datos almacena solo el hash del token. No introduzcas aquí la
+contraseña de Navidrome: Sonaris Listen no la recibe ni la necesita.
+
+### 5. Iniciar y comprobar los servicios
 
 ```sh
 sv up sonaris-listen
@@ -78,39 +148,61 @@ sv status sonaris-listen-backup
 curl http://127.0.0.1:8765/healthz
 ```
 
-## Conectar Sonaris KV con la API de Termux
+La respuesta correcta incluye `"status":"ok"`. El segundo servicio crea un
+backup al arrancar y luego cada 24 horas. Si el estado no muestra ambos
+servicios activos, revisa la configuración y vuelve a iniciarlos con `sv up`.
 
-1. Conecta el teléfono con Termux y el dispositivo que ejecuta Sonaris KV a la
-   misma red Wi-Fi. En los ajustes de red de Android, busca la dirección IPv4
-   del teléfono, por ejemplo `192.168.1.25`. El instalador configura la API
-   para escuchar en todas las interfaces (`0.0.0.0`) en el puerto `8765`.
-2. Desde el otro dispositivo, abre `http://192.168.1.25:8765/healthz`,
-   sustituyendo la IP por la del teléfono. Debe responder `{"status":"ok"}`.
-   No uses `localhost` en Sonaris KV: eso apuntaría al televisor o al equipo
-   donde se ejecuta la aplicación, no al teléfono.
-3. En Sonaris KV abre **Listen** e introduce la URL base de la API, sin
-   `/api/v1`; por ejemplo, `http://192.168.1.25:8765`. Pega el token emitido
-   por `create-user` y guarda la configuración. La identidad debe coincidir
-   con el servidor Navidrome y el nombre de usuario de la sesión actual. La
-   aplicación valida esa identidad antes de enviar escuchas.
-4. Si el navegador muestra un error de CORS, edita
-   `~/.config/sonaris-listen/env.sh` y añade a
-   `SONARIS_LISTEN_CORS_ORIGINS` el origen exacto desde el que se carga Sonaris
-   KV (esquema, host y puerto, sin ruta). En Tizen puede ser necesario incluir
-   `null`. Reinicia el servicio con `sv restart sonaris-listen` después de
-   cambiarlo; no configures `*`.
+### 6. Conectar Sonaris KV al servidor Termux
 
-Si `/healthz` no responde desde el otro dispositivo, confirma que ambos están
-en la misma Wi-Fi, que la red no tiene aislamiento entre clientes y que
-`sv status sonaris-listen` indica que el servicio está activo. La opción de
-guardar el token en Sonaris KV es opcional y el almacenamiento local del
-navegador no está cifrado; si no la activas, tendrás que introducirlo de nuevo
-al reiniciar la aplicación. La contraseña Navidrome no se envía al servicio
-Listen ni se guarda en su base de datos.
+1. Deja el teléfono con Termux y el televisor/PC en la misma Wi-Fi. En los
+   ajustes de Android busca la dirección IPv4 del teléfono; por ejemplo,
+   `192.168.1.25`. Es preferible reservar esa dirección en el router para que
+   no cambie.
+2. Desde el dispositivo que ejecuta Sonaris KV, abre
+   `http://192.168.1.25:8765/healthz`, sustituyendo el ejemplo por la IP real.
+   Debe aparecer una respuesta con `"status":"ok"`. Si no carga, ve a
+   **Solución de problemas** más abajo.
+3. En Sonaris KV inicia sesión en Navidrome con la cuenta para la que acabas
+   de crear la identidad. Abre la sección **Listen**. En **URL de la API**
+   escribe `http://192.168.1.25:8765` (la URL base; no agregues `/api/v1` ni
+   `/healthz`). En **Token de Sonaris Listen**, pega el token del paso 4.
+4. Pulsa **Probar y conectar**. La aplicación valida que el token pertenezca
+   al mismo servidor y usuario de Navidrome conectados; si no coinciden,
+   verifica que usaste la identidad correcta al crear el usuario. Marca
+   **Guardar el token en este dispositivo** solo si aceptas que se guarde en
+   el almacenamiento local del navegador, que no está cifrado.
+5. Reproduce música desde Sonaris KV. La escucha se envía cuando cumple el
+   umbral `min(50% de la duración, 240 segundos)` de audio realmente avanzado;
+   pulsar Play, pausar o buscar hacia delante no basta. Si Termux o la red
+   están desconectados, los eventos cualificados quedan en la cola local y se
+   reintentan cuando vuelve la conexión.
 
-Para acceso desde fuera del propio Termux usa HTTPS (por ejemplo, un proxy TLS
-que controles) y una red/firewall restringidos. No expongas el puerto HTTP
-8765 directamente a Internet: los tokens viajan en la cabecera `Authorization`.
+No uses `localhost` como URL de API en el televisor o PC: significaría el
+propio televisor/PC, no el teléfono Android. Solo utiliza `127.0.0.1` si
+Sonaris KV y la API se ejecutan en el mismo dispositivo.
+
+### Solución de problemas de conexión
+
+- **`/healthz` no abre desde el televisor/PC:** confirma que `sv status
+  sonaris-listen` está activo, que la URL usa la IP Wi-Fi del teléfono y que
+  ambos dispositivos están en la misma red. Algunas redes de invitados
+  bloquean la comunicación entre dispositivos (aislamiento de clientes).
+- **`/healthz` abre, pero Sonaris KV muestra CORS:** añade a
+  `SONARIS_LISTEN_CORS_ORIGINS` el origen exacto donde se carga Sonaris KV.
+  `http://192.168.1.25:8765` es la dirección de la API, no el origen de la
+  aplicación. En Tizen puede hacer falta el origen `null`. Reinicia la API
+  con `sv restart sonaris-listen`.
+- **Error de identidad/token:** vuelve a iniciar sesión en Navidrome y
+  compara servidor y username con los usados en `create-user`. Un token
+  revocado o de otra cuenta no sirve.
+- **Android detiene el servicio:** desactiva la optimización de batería para
+  Termux y mantén el teléfono alimentado cuando sea necesario. Para el inicio
+  automático, sigue la sección siguiente.
+
+La conexión HTTP descrita aquí es solo para una red local de confianza. No
+abras/reenvíes el puerto `8765` en el router a Internet: las solicitudes
+contienen el token de acceso. Para acceso remoto se necesita HTTPS mediante
+un proxy TLS que controles y reglas de red/firewall apropiadas.
 
 ## Servicio y arranque tras reiniciar Android
 
