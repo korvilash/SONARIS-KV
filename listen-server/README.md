@@ -51,10 +51,12 @@ git pull --ff-only
 ### 2. Instalar dependencias y el servicio
 
 Instala Python, el supervisor runit, `curl` para comprobar la conexión y un
-editor de texto:
+editor de texto. `rust` y `clang` permiten compilar `pydantic-core`: PyPI no
+publica wheels de esa dependencia para Android/Termux y `rustup` no admite el
+target de Termux.
 
 ```sh
-pkg install python termux-services curl nano
+pkg install python termux-services curl nano rust clang
 termux-setup-storage
 ```
 
@@ -67,8 +69,8 @@ Instala las dependencias de Python en un entorno virtual y crea los servicios:
 ```sh
 cd "$HOME/SONARIS-KV/listen-server"
 python -m venv "$HOME/sonaris-listen-venv"
-"$HOME/sonaris-listen-venv/bin/pip" install -r requirements.txt
-./termux/install-service.sh
+"$HOME/sonaris-listen-venv/bin/pip" install -r requirements.txt &&
+  ./termux/install-service.sh
 ```
 
 El instalador crea la configuración
@@ -76,6 +78,9 @@ El instalador crea la configuración
 servicios `sonaris-listen` y `sonaris-listen-backup`. Si Termux solicita
 reiniciar la sesión para activar `termux-services`, cierra y vuelve a abrir
 Termux antes de continuar.
+Si `pip install` falla, no continúes con los siguientes pasos: el instalador
+también comprueba que las dependencias estén disponibles antes de crear los
+servicios.
 
 ### 3. Configurar red y CORS
 
@@ -126,6 +131,10 @@ cd "$SONARIS_LISTEN_PROJECT/listen-server"
   --username "usuario-navidrome" \
   --label "televisor"
 ```
+
+El archivo `env.sh` no se ejecuta directamente: cárgalo en la sesión actual
+con el comando `.` mostrado arriba para que se definan
+`SONARIS_LISTEN_PROJECT` y las demás variables.
 
 Reemplaza la URL y el nombre de usuario por los que utilizas al entrar a
 Navidrome desde Sonaris KV. La URL debe ser la dirección base de Navidrome,

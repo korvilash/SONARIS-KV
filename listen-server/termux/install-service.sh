@@ -6,6 +6,17 @@ SERVICE_DIR="$PREFIX/var/service/$SERVICE_NAME"
 BACKUP_DIR="$PREFIX/var/service/sonaris-listen-backup"
 PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 CONFIG_DIR="$HOME/.config/sonaris-listen"
+PYTHON="$HOME/sonaris-listen-venv/bin/python"
+
+if [ ! -x "$PYTHON" ]; then
+  printf "No se encontró %s. Crea el entorno virtual e instala requirements.txt antes de continuar.\n" "$PYTHON" >&2
+  exit 1
+fi
+
+if ! "$PYTHON" -c 'import alembic, fastapi, sqlalchemy, uvicorn'; then
+  printf "Faltan dependencias de Sonaris Listen. Instala listen-server/requirements.txt antes de continuar.\n" >&2
+  exit 1
+fi
 
 mkdir -p "$SERVICE_DIR" "$BACKUP_DIR" "$CONFIG_DIR" "$HOME/sonaris-listen-data"
 if [ ! -f "$CONFIG_DIR/env.sh" ]; then
