@@ -152,7 +152,8 @@ AVPlay codecs or remote behavior on a physical TV.
 ## Sonaris Listen API
 
 The independent Python/SQLite service, API reference, Termux installation,
-backup/restore, and Docker instructions are in
+steps to connect Sonaris KV to the Termux server, backup/restore, and Docker
+instructions are in
 [`listen-server/README.md`](./listen-server/README.md). The API stores only
 hashed Listen tokens and never receives Navidrome passwords. Configure a
 separate Listen user/token for every Navidrome identity.
