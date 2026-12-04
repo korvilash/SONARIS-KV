@@ -4014,3 +4014,24 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 /* Algo de aire entre las secciones de la barra lateral. */
 .app:not(.is-connect-screen) .tabs { gap: 12px; }
 .app:not(.is-connect-screen) .tab { min-height: 46px; }
+
+/* Listen: periodos, clasificaciones con barra y conexión plegable. */
+.app[data-section] .listen-toolbar { flex-wrap: wrap; }
+.listen-periods { display: flex; flex-wrap: wrap; gap: .45rem; }
+.app:not(.is-connect-screen) .listen-period {
+  min-height: 38px;
+  padding: .4rem .95rem;
+  border: 1px solid rgba(var(--tone), .28);
+  border-radius: 999px;
+  color: #e6ddd3;
+  background: transparent;
+}
+.app:not(.is-connect-screen) .listen-period:hover { background: rgba(var(--tone), .14); }
+.app:not(.is-connect-screen) .listen-period.is-active { color: #17110b; background: rgb(var(--tone)); }
+.app .listen-ranking li:not(.listen-empty) {
+  background-image: linear-gradient(rgba(var(--tone), .16), rgba(var(--tone), .16));
+  background-repeat: no-repeat;
+}
+.listen-connection > summary { cursor: pointer; font-size: 1.1rem; font-weight: 700; }
+.listen-connection[open] > summary { margin-bottom: .8rem; }
+

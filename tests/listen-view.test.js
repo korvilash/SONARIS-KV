@@ -2,23 +2,23 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const ListenView = require('../js/listen-view.js');
 
-test('daily activity includes days without listens and stops at the period bounds', () => {
-  const days = ListenView.recentDays({
-    from: '2026-03-01T00:00:00Z',
-    to: '2026-04-01T00:00:00Z',
+test('weekly and monthly activity has one bar per day, gaps included', () => {
+  const days = ListenView.activity({
+    period: 'this_month', from: '2026-03-01T00:00:00Z', to: '2026-04-01T00:00:00Z',
     daily: [{ date: '2026-03-02', listen_count: 4 }]
-  }, new Date('2026-03-05T12:00:00Z'));
-  assert.deepEqual(days.map((day) => [day.date, day.listen_count]), [
-    ['2026-03-01', 0], ['2026-03-02', 4], ['2026-03-03', 0], ['2026-03-04', 0], ['2026-03-05', 0]
-  ]);
+  }, new Date('2026-03-04T12:00:00Z'));
+  assert.deepEqual(days.map((day) => [day.label, day.count]),
+    [['01/03', 0], ['02/03', 4], ['03/03', 0], ['04/03', 0]]);
 });
 
-test('daily activity of a past period ends on its last day', () => {
-  const days = ListenView.recentDays({
-    from: '2026-02-01T00:00:00Z', to: '2026-03-01T00:00:00Z', daily: []
-  }, new Date('2026-03-05T12:00:00Z'));
-  assert.equal(days.length, 14);
-  assert.equal(days[13].date, '2026-02-28');
+test('yearly and all-time activity adds up by month', () => {
+  const daily = [{ date: '2025-11-30', listen_count: 1 }, { date: '2026-01-02', listen_count: 2 },
+    { date: '2026-01-20', listen_count: 3 }];
+  const all = ListenView.activity({ period: 'all_time', from: null, to: null, daily },
+    new Date('2026-02-05T00:00:00Z'));
+  assert.deepEqual(all.map((month) => [month.key, month.count]),
+    [['2025-11', 1], ['2025-12', 0], ['2026-01', 5], ['2026-02', 0]]);
+  assert.deepEqual(ListenView.activity({ period: 'all_time', daily: [] }, new Date()), []);
 });
 
 // Doble mínimo del DOM: solo lo que usa el formulario de conexión.

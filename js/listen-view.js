@@ -8,21 +8,37 @@
       ' por el servidor. Se conservan y se reintentan al volver a conectar.';
   }
 
-  // Últimos 14 días naturales del periodo, incluidos los días sin escuchas.
-  function recentDays(summary, now) {
-    var byDate = {};
-    summary.daily.forEach(function (day) { byDate[day.date] = day; });
+  var MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  // Barras del periodo (en UTC), incluidos los huecos sin escuchas:
+  // por días en semanas y meses, por meses en años y en todo el historial.
+  function activity(summary, now) {
+    var monthly = /year|all_time/.test(summary.period);
+    var size = monthly ? 7 : 10;
+    var totals = {};
+    summary.daily.forEach(function (day) {
+      var key = day.date.slice(0, size);
+      totals[key] = (totals[key] || 0) + day.listen_count;
+    });
     var end = now.getTime();
     if (summary.to) end = Math.min(end, Date.parse(summary.to) - 1);
-    var start = summary.from ? Date.parse(summary.from) : null;
-    var days = [];
-    for (var offset = 13; offset >= 0; offset -= 1) {
-      var time = end - offset * DAY_MS;
-      var date = new Date(time).toISOString().slice(0, 10);
-      if (start !== null && date < new Date(start).toISOString().slice(0, 10)) continue;
-      days.push(byDate[date] || { date: date, listen_count: 0, listened_seconds: 0 });
+    var first = summary.from || (summary.daily[0] && summary.daily[0].date);
+    if (!first) return [];
+    var cursor = new Date(Date.parse(first));
+    if (monthly) cursor.setUTCDate(1);
+    var buckets = [];
+    while (cursor.getTime() <= end) {
+      var key = cursor.toISOString().slice(0, size);
+      buckets.push({
+        key: key,
+        label: monthly ? MONTHS[cursor.getUTCMonth()] : key.slice(8) + '/' + key.slice(5, 7),
+        count: totals[key] || 0
+      });
+      if (monthly) cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+      else cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
-    return days;
+    // En historiales largos se muestran los dos últimos años.
+    return buckets.slice(monthly ? -24 : -31);
   }
 
   function create(options) {
@@ -49,14 +65,19 @@
 
     function listenSettings(status) {
       var section = listenNode('section', 'listen-settings');
-      section.appendChild(listenNode('h2', '', 'Sonaris Listen'));
+      var panel = listenNode('details', 'listen-connection');
+      panel.open = !SonarisListen.isConfigured() || Boolean(unsavedAccount) ||
+        Boolean(status && (status.error || status.rejected));
+      panel.appendChild(listenNode('summary', '', SonarisListen.isConfigured()
+        ? 'Conexión con Sonaris Listen' : 'Conectar con Sonaris Listen'));
+      section.appendChild(panel);
       var description = listenNode('p', 'listen-description',
         'En tu servidor ejecuta «sonaris-listen pair» y escribe aquí la dirección y el código que muestra. La contraseña de Navidrome no se envía a este servicio.');
-      section.appendChild(description);
+      panel.appendChild(description);
       var connected = listenNode('p', 'listen-connected',
         'Conectado a ' + SonarisListen.getEndpoint());
       connected.hidden = !SonarisListen.isConfigured();
-      section.appendChild(connected);
+      panel.appendChild(connected);
       var form = listenNode('form', 'listen-config-form');
       var endpointLabel = listenNode('label', '', 'Dirección del servidor');
       var endpoint = listenNode('input', '');
@@ -103,7 +124,7 @@
       forgetButton.type = 'button';
       forgetButton.hidden = !SonarisListen.isConfigured();
       form.appendChild(forgetButton);
-      section.appendChild(form);
+      panel.appendChild(form);
       function showToken(visible) {
         tokenLabel.hidden = !visible;
         codeLabel.hidden = visible;
@@ -118,17 +139,17 @@
           '). Copia y guarda el token ahora; no se puede recuperar.';
       }
       var pending = status && status.pending ? status.pending : 0;
-      section.appendChild(listenNode('p', 'listen-pending',
+      panel.appendChild(listenNode('p', 'listen-pending',
         pending + (pending === 1 ? ' escucha pendiente de sincronización.' :
           ' escuchas pendientes de sincronización.')));
       var syncError = listenNode('p', 'listen-sync-error', status && status.error || '');
       syncError.setAttribute('role', 'status');
       syncError.hidden = !(status && status.error);
-      section.appendChild(syncError);
+      panel.appendChild(syncError);
       var rejected = status && status.rejected ? status.rejected : 0;
       var rejectedNote = listenNode('p', 'listen-rejected', rejectedText(rejected));
       rejectedNote.hidden = !rejected;
-      section.appendChild(rejectedNote);
+      panel.appendChild(rejectedNote);
       forgetButton.addEventListener('click', function () {
         if (SonarisListen.forget()) {
           error.textContent = 'No se pudo borrar el token guardado en este dispositivo.';
@@ -213,36 +234,40 @@
       return section;
     }
 
-    function listenPeriodSelect(selectedPeriod, onChange) {
-      var select = listenNode('select', 'listen-period-select');
+    function listenPeriodTabs(selectedPeriod, onChange) {
+      var tabs = listenNode('div', 'listen-periods');
       [
-        ['this_week', 'Esta semana'],
+        ['this_week', 'Semana'],
+        ['this_month', 'Mes'],
+        ['this_year', 'Año'],
+        ['all_time', 'Todo'],
         ['last_week', 'Semana pasada'],
-        ['this_month', 'Este mes'],
         ['last_month', 'Mes pasado'],
-        ['this_year', 'Este año'],
-        ['last_year', 'Año pasado'],
-        ['all_time', 'Todo el tiempo']
-      ].forEach(function (optionValue) {
-        var option = listenNode('option', '', optionValue[1]);
-        option.value = optionValue[0];
-        option.selected = optionValue[0] === selectedPeriod;
-        select.appendChild(option);
+        ['last_year', 'Año pasado']
+      ].forEach(function (value) {
+        var active = value[0] === selectedPeriod;
+        var button = listenNode('button', 'listen-period' + (active ? ' is-active' : ''), value[1]);
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(active));
+        button.addEventListener('click', function () { onChange(value[0]); });
+        tabs.appendChild(button);
       });
-      select.addEventListener('change', function () { onChange(select.value); });
-      return select;
+      return tabs;
     }
 
     function listenRanking(titleText, values, kind) {
       var section = listenNode('section', 'listen-data-card');
       section.appendChild(listenNode('h2', '', titleText));
       var list = listenNode('ol', 'listen-ranking');
+      var top = values.reduce(function (max, item) { return Math.max(max, item.listen_count); }, 1);
       values.forEach(function (item) {
         var label = kind === 'tracks' ? item.title + ' · ' + item.artist :
           kind === 'albums' ? item.name + ' · ' + item.artist : item.name;
         var row = listenNode('li', '');
         row.appendChild(listenNode('span', 'listen-ranking-name', label));
-        row.appendChild(listenNode('span', 'listen-ranking-count', item.listen_count + ' escuchas'));
+        row.appendChild(listenNode('span', 'listen-ranking-count', item.listen_count + (item.listen_count === 1 ? ' escucha' : ' escuchas')));
+        // Barra proporcional al más escuchado.
+        row.style.backgroundSize = Math.round(item.listen_count / top * 100) + '% 100%';
         list.appendChild(row);
       });
       if (!values.length) list.appendChild(listenNode('li', 'listen-empty', 'Sin datos en este periodo.'));
@@ -275,7 +300,7 @@
       function add(node) { items.insertBefore(node, settings); }
       var toolbar = listenNode('section', 'listen-toolbar');
       toolbar.appendChild(listenNode('h2', '', 'Estadísticas'));
-      toolbar.appendChild(listenPeriodSelect(listenPeriod, function (period) {
+      toolbar.appendChild(listenPeriodTabs(listenPeriod, function (period) {
         listenPeriod = period;
         refreshData(settings);
       }));
@@ -325,28 +350,29 @@
       }
       add(recent);
 
-      var activity = listenNode('section', 'listen-data-card listen-activity');
-      activity.appendChild(listenNode('h2', '', 'Actividad diaria (últimos 14 días del periodo, UTC)'));
-      var days = recentDays(summary, new Date());
-      var maxCount = days.reduce(function (maximum, day) {
-        return Math.max(maximum, day.listen_count);
+      var activityCard = listenNode('section', 'listen-data-card listen-activity');
+      activityCard.appendChild(listenNode('h2', '', /year|all_time/.test(summary.period)
+        ? 'Escuchas por mes' : 'Escuchas por día'));
+      var buckets = activity(summary, new Date());
+      var maxCount = buckets.reduce(function (maximum, bucket) {
+        return Math.max(maximum, bucket.count);
       }, 1);
       var chart = listenNode('ol', 'listen-chart');
-      days.forEach(function (day) {
+      buckets.forEach(function (bucket) {
         var column = listenNode('li', 'listen-chart-day');
         var bar = listenNode('span', 'listen-chart-bar');
-        bar.style.height = Math.max(4, day.listen_count / maxCount * 100) + '%';
-        bar.title = day.listen_count + ' escuchas';
+        bar.style.height = Math.max(2, bucket.count / maxCount * 80) + '%';
+        bar.title = bucket.label + ': ' + bucket.count + ' escuchas';
         bar.setAttribute('role', 'img');
-        bar.setAttribute('aria-label', day.date + ': ' + day.listen_count + ' escuchas');
-        var date = listenNode('span', 'listen-chart-date', day.date.slice(5));
+        bar.setAttribute('aria-label', bucket.key + ': ' + bucket.count + ' escuchas');
         column.appendChild(bar);
-        column.appendChild(date);
+        column.appendChild(listenNode('span', 'listen-chart-date', bucket.label));
         chart.appendChild(column);
       });
-      if (!summary.daily.length) activity.appendChild(listenNode('p', 'listen-empty', 'Aún no hay actividad.'));
-      else activity.appendChild(chart);
-      add(activity);
+      if (!summary.daily.length) activityCard.appendChild(listenNode('p', 'listen-empty', 'Aún no hay actividad.'));
+      else activityCard.appendChild(chart);
+      // La gráfica va antes de las clasificaciones, como resumen del periodo.
+      items.insertBefore(activityCard, rankings);
     }
 
     function formatListenTime(seconds) {
@@ -526,6 +552,6 @@
     };
   }
 
-  root.SonarisListenView = { create: create, recentDays: recentDays };
+  root.SonarisListenView = { create: create, activity: activity };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisListenView;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
