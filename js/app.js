@@ -2674,6 +2674,8 @@
       currentRoute = { type: 'section', section: section };
     }
     activeSection = section;
+    // Cada sección tiene su color en la hoja de estilos.
+    appShell.setAttribute('data-section', section);
     activePlaylist = null;
     libraryHeading.hidden = section === 'home';
     backButton.hidden = true;

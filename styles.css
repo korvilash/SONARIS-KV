@@ -3888,3 +3888,123 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .app:not(.is-connect-screen) .playlist-card .playlist-quick { opacity: 1; }
 }
 
+/* ===== Color por sección y acabado visual ===== */
+.app { --tone: 244, 162, 97; }
+.app[data-section="home"] { --tone: 244, 162, 97; }
+.app[data-section="albums"] { --tone: 240, 118, 146; }
+.app[data-section="artists"] { --tone: 165, 148, 255; }
+.app[data-section="playlists"] { --tone: 88, 205, 172; }
+.app[data-section="discover"] { --tone: 96, 178, 248; }
+.app[data-section="ritmo"] { --tone: 255, 126, 92; }
+.app[data-section="social"] { --tone: 116, 214, 144; }
+.app[data-section="listen"] { --tone: 236, 200, 100; }
+.app[data-section="wrapped"] { --tone: 218, 128, 242; }
+.app[data-section="now-playing"] { --tone: 244, 162, 97; }
+.app .tab[data-section="home"].is-active { box-shadow: inset 3px 0 0 rgb(244, 162, 97); background: linear-gradient(90deg, rgba(244, 162, 97, .22), rgba(244, 162, 97, .04)); }
+.app .tab[data-section="albums"].is-active { box-shadow: inset 3px 0 0 rgb(240, 118, 146); background: linear-gradient(90deg, rgba(240, 118, 146, .22), rgba(240, 118, 146, .04)); }
+.app .tab[data-section="artists"].is-active { box-shadow: inset 3px 0 0 rgb(165, 148, 255); background: linear-gradient(90deg, rgba(165, 148, 255, .22), rgba(165, 148, 255, .04)); }
+.app .tab[data-section="playlists"].is-active { box-shadow: inset 3px 0 0 rgb(88, 205, 172); background: linear-gradient(90deg, rgba(88, 205, 172, .22), rgba(88, 205, 172, .04)); }
+.app .tab[data-section="discover"].is-active { box-shadow: inset 3px 0 0 rgb(96, 178, 248); background: linear-gradient(90deg, rgba(96, 178, 248, .22), rgba(96, 178, 248, .04)); }
+.app .tab[data-section="ritmo"].is-active { box-shadow: inset 3px 0 0 rgb(255, 126, 92); background: linear-gradient(90deg, rgba(255, 126, 92, .22), rgba(255, 126, 92, .04)); }
+.app .tab[data-section="social"].is-active { box-shadow: inset 3px 0 0 rgb(116, 214, 144); background: linear-gradient(90deg, rgba(116, 214, 144, .22), rgba(116, 214, 144, .04)); }
+.app .tab[data-section="listen"].is-active { box-shadow: inset 3px 0 0 rgb(236, 200, 100); background: linear-gradient(90deg, rgba(236, 200, 100, .22), rgba(236, 200, 100, .04)); }
+.app .tab[data-section="wrapped"].is-active { box-shadow: inset 3px 0 0 rgb(218, 128, 242); background: linear-gradient(90deg, rgba(218, 128, 242, .22), rgba(218, 128, 242, .04)); }
+.app .tab[data-section="now-playing"].is-active { box-shadow: inset 3px 0 0 rgb(244, 162, 97); background: linear-gradient(90deg, rgba(244, 162, 97, .22), rgba(244, 162, 97, .04)); }
+
+.app[data-section] .library-content {
+  background: radial-gradient(ellipse 75% 340px at 50% 0, rgba(var(--tone), .2), transparent 100%) no-repeat;
+}
+.app[data-section] .library-heading h1 {
+  padding-bottom: .5rem;
+  color: #fff;
+  background:
+    linear-gradient(90deg, transparent, rgb(var(--tone)), transparent) center bottom / 100% 3px no-repeat;
+  text-shadow: 0 4px 28px rgba(var(--tone), .55);
+}
+
+/* Cabeceras de apartado con barra de color. */
+.app[data-section] .home-section-heading h2,
+.app[data-section] .discovery-section-heading h2,
+.app[data-section] .lists-subsection-title,
+.app[data-section] .listen-data-card h2 {
+  padding-left: .75rem;
+  border-left: 4px solid rgb(var(--tone));
+  line-height: 1.15;
+}
+
+/* Tarjetas y filas. */
+.app[data-section] .library-card,
+.app[data-section] .home-shortcut,
+.app[data-section] .track-row {
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.app[data-section] .library-card .cover,
+.app[data-section] .artist-image { box-shadow: 0 10px 24px rgba(0, 0, 0, .45); transition: transform .25s ease, box-shadow .25s ease; }
+.app[data-section] .library-items .library-card:hover,
+.app[data-section] .home-row > .library-card:hover {
+  box-shadow: 0 16px 36px rgba(var(--tone), .2), 0 0 0 1px rgba(var(--tone), .45);
+}
+.app[data-section] .library-card:hover .cover,
+.app[data-section] .artist-card:hover .artist-image { box-shadow: 0 14px 32px rgba(var(--tone), .32); }
+.app[data-section] .track-row:hover { border-color: rgba(var(--tone), .4); box-shadow: inset 3px 0 0 rgb(var(--tone)); }
+.app[data-section] .home-shortcut:hover { box-shadow: 0 10px 28px rgba(var(--tone), .22); transform: translateY(-2px); }
+
+/* Géneros de Descubrir: mosaico de colores. */
+.app[data-section] .discovery-genre { border: 0; color: #fff; background: linear-gradient(135deg, #5a67d8, #2b2f77); }
+.app[data-section] .discovery-genre:nth-child(5n+2) { background: linear-gradient(135deg, #d9567a, #6e1f3c); }
+.app[data-section] .discovery-genre:nth-child(5n+3) { background: linear-gradient(135deg, #2f9e86, #10493d); }
+.app[data-section] .discovery-genre:nth-child(5n+4) { background: linear-gradient(135deg, #d9822f, #6f3a0c); }
+.app[data-section] .discovery-genre:nth-child(5n) { background: linear-gradient(135deg, #8d56c9, #3d1d66); }
+.app[data-section] .discovery-genre:hover { filter: brightness(1.18); transform: translateY(-3px); }
+.app[data-section] .discovery-genre .discovery-genre-count { color: rgba(255, 255, 255, .82); }
+
+/* Paneles de Ritmo, Social, Listen, Wrapped y la canción actual. */
+.app[data-section] .ritmo-card,
+.app[data-section] .social-section,
+.app[data-section] .social-profile-hero,
+.app[data-section] .listen-settings,
+.app[data-section] .listen-data-card,
+.app[data-section] .listen-stat-card,
+.app[data-section] .listen-toolbar,
+.app[data-section] .now-playing-track-panel {
+  border: 1px solid rgba(var(--tone), .24);
+  background-image: linear-gradient(155deg, rgba(var(--tone), .13), rgba(var(--tone), .02) 55%);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .32);
+}
+.app[data-section] .listen-stat-card { border-top: 3px solid rgb(var(--tone)); }
+.app[data-section] .listen-stat-value { color: rgb(var(--tone)); }
+.app[data-section] .listen-chart-bar { background: linear-gradient(180deg, rgb(var(--tone)), rgba(var(--tone), .25)); }
+.app[data-section] .lists-chip.is-active { border-color: rgb(var(--tone)); background: rgb(var(--tone)); }
+.app[data-section] .detail-header {
+  border-color: rgba(var(--tone), .3);
+  box-shadow: 0 22px 55px rgba(var(--tone), .14);
+}
+
+/* Reproductor y ventanas. */
+.app .player-bar {
+  border-top: 1px solid rgba(var(--tone), .5);
+  box-shadow: 0 -12px 40px rgba(var(--tone), .13);
+}
+.app .player-cover { box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+.app .player-bar #play-toggle:hover { box-shadow: 0 0 0 6px rgba(244, 162, 97, .22); }
+.app .player-bar input[type="range"]:hover { filter: brightness(1.2); }
+.overlay-panel .overlay-card {
+  border: 1px solid rgba(244, 162, 97, .28);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 60px rgba(244, 162, 97, .1);
+}
+.full-player-cover { box-shadow: 0 24px 60px rgba(244, 162, 97, .24); }
+
+/* Entrada suave al cambiar de sección. */
+@keyframes aparecer {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.app[data-section="home"] .library-items > *,
+.app[data-section="albums"] .library-items > *,
+.app[data-section="artists"] .library-items > *,
+.app[data-section="playlists"] .library-items > *,
+.app[data-section="discover"] .library-items > * { animation: aparecer .4s ease backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app[data-section] .library-items > * { animation: none; }
+}
