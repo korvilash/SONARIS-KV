@@ -4012,5 +4012,5 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 :root[data-section="now-playing"] { --tone: 244, 162, 97; --accent: rgb(var(--tone)); --accent-strong: color-mix(in srgb, rgb(var(--tone)) 68%, white); }
 
 /* Algo de aire entre las secciones de la barra lateral. */
-.app:not(.is-connect-screen) .tabs { gap: 8px; }
-.app:not(.is-connect-screen) .tab { min-height: 48px; }
+.app:not(.is-connect-screen) .tabs { gap: 12px; }
+.app:not(.is-connect-screen) .tab { min-height: 46px; }
