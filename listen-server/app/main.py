@@ -150,6 +150,28 @@ def history(connection, user_id, period, before, limit, cursor) -> list:
     return [listen_json(row) for row in rows]
 
 
+def wrapped_unlocked(connection) -> bool:
+    """Bloqueado mientras un administrador no lo abra."""
+    row = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
+    return row is not None and row[0] == "1"
+
+
+def wrapped_state(connection, user) -> dict:
+    return {"unlocked": wrapped_unlocked(connection), "admin": bool(user["is_admin"])}
+
+
+def set_wrapped_lock(connection, user, payload) -> dict:
+    if not user["is_admin"]:
+        raise HttpError(403, "Solo un administrador puede cambiar el Wrapped.")
+    if not isinstance(payload.get("unlocked"), bool):
+        raise HttpError(422, "unlocked must be a boolean")
+    connection.execute(
+        "INSERT OR REPLACE INTO settings (name, value) VALUES ('wrapped_unlocked', ?)",
+        ("1" if payload["unlocked"] else "0",),
+    )
+    return wrapped_state(connection, user)
+
+
 def read(connection, user, route, query):
     """Consultas GET; todas se limitan al usuario del token."""
     user_id = user["id"]
@@ -157,7 +179,11 @@ def read(connection, user, route, query):
         account = {name: user[name] for name in ("id", "navidrome_server", "navidrome_username")}
         account["navidrome_aliases"] = accounts.aliases(connection, user_id)
         return account
+    if route == "/api/v1/wrapped":
+        return wrapped_state(connection, user)
     if route.startswith("/api/v1/me/wrapped/"):
+        if not wrapped_unlocked(connection):
+            raise HttpError(403, "El Wrapped todavía está bloqueado.")
         year = bounded_integer(route.rsplit("/", 1)[1], 2000, datetime.now(timezone.utc).year, "Wrapped year")
         return stats.wrapped(connection, user_id, year)
     if route == "/api/v1/me/activity":
@@ -198,14 +224,18 @@ class Api:
             return 200, {"status": "ok", "service": "sonaris-listen", "api_version": "v1"}, {}
         if method == "POST" and route == "/api/v1/register":
             return self.register(headers, body, peer)
-        if not (route in ("/api/v1/scrobbles", "/api/v1/me") or route.startswith("/api/v1/me/")):
+        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped")
+        if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
-        if method != ("POST" if route == "/api/v1/scrobbles" else "GET"):
+        allowed = {"/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST")}.get(route, ("GET",))
+        if method not in allowed:
             raise HttpError(405, "Method Not Allowed")
         with db.connect(self.path) as connection:
             user = current_user(connection, headers)
             if route == "/api/v1/scrobbles":
                 return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
+            if method == "POST":
+                return 200, set_wrapped_lock(connection, user, parse_body(headers, body)), {}
             return 200, read(connection, user, route, query), {}
 
     def register(self, headers, body, peer):

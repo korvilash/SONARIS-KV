@@ -169,6 +169,20 @@ def administer(connection, args):
         except (ValueError, accounts.AccountError) as error:
             raise SystemExit(str(error)) from error
         print(f"URL añadida a la cuenta: {server}")
+    elif args.command == "admin":
+        if args.user_id:
+            rows = connection.execute("SELECT id FROM users WHERE id = ?", (args.user_id,)).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT id FROM users WHERE navidrome_username = ?", (args.username,)
+            ).fetchall()
+        if len(rows) != 1:
+            raise SystemExit(
+                "No hay exactamente una cuenta así; conecta primero la app o usa --user-id (míralo en 'devices')."
+            )
+        connection.execute("UPDATE users SET is_admin = ? WHERE id = ?", (0 if args.remove else 1, rows[0][0]))
+        print("Permiso de administrador retirado." if args.remove
+              else "Cuenta marcada como administradora: ya puede desbloquear el Wrapped desde la app.")
     elif args.command == "create-token":
         if connection.execute("SELECT 1 FROM users WHERE id = ?", (args.user_id,)).fetchone() is None:
             raise SystemExit(f"No existe el usuario {args.user_id}.")
@@ -204,6 +218,11 @@ def main(argv=None):
     owner = add_url.add_mutually_exclusive_group(required=True)
     owner.add_argument("--username")
     owner.add_argument("--user-id")
+    admin = commands.add_parser("admin", help="Permitir que una cuenta desbloquee el Wrapped")
+    who = admin.add_mutually_exclusive_group(required=True)
+    who.add_argument("--username")
+    who.add_argument("--user-id")
+    admin.add_argument("--remove", action="store_true")
     token = commands.add_parser("create-token", help="Emitir un token para un usuario")
     token.add_argument("--user-id", required=True)
     token.add_argument("--label", required=True)

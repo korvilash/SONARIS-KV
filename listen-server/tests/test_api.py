@@ -133,6 +133,10 @@ class ApiTest(unittest.TestCase):
             "album": "Album", "name": "Album", "artist": "Artist",
             "listen_count": 2, "listened_seconds": 300,
         })
+        self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="alice")[0], 403)
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
         wrapped = get("wrapped/2025")
         self.assertEqual(wrapped["listen_count"], 2)
         self.assertEqual(wrapped["monthly"][2], {"month": 3, "listen_count": 2, "listened_seconds": 300})
@@ -148,6 +152,21 @@ class ApiTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.call("/api/v1/me/" + path, user="alice")[0], status)
+
+    def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
+        def state(user):
+            return self.call("/api/v1/wrapped", user=user)[1]
+
+        self.assertEqual(state("bob"), {"unlocked": False, "admin": False})
+        self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "bob")[0], 403)
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": "yes"}, "alice")[0], 422)
+        self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
+        self.assertEqual(state("bob"), {"unlocked": True, "admin": False})
+        self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="bob")[0], 200)
+        self.call("/api/v1/wrapped", {"unlocked": False}, "alice")
+        self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="bob")[0], 403)
 
     def test_invite_creates_an_isolated_account_only_once(self):
         code = self.code("invite")

@@ -521,6 +521,14 @@
     getActivity: function (limit) {
       return query('/api/v1/me/activity', { limit: limit || 20 });
     },
+    getWrappedState: function () {
+      return request('/api/v1/wrapped');
+    },
+    setWrappedUnlocked: function (unlocked) {
+      return verifyIdentity(config).then(function () {
+        return apiRequest(config, '/api/v1/wrapped', { unlocked: Boolean(unlocked) });
+      });
+    },
     getWrapped: function (year) {
       return request('/api/v1/me/wrapped/' + encodeURIComponent(year));
     }

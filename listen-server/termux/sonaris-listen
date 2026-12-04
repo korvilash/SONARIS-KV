@@ -43,7 +43,7 @@ case "$command" in
     ;;
   update) exec sh "$TERMUX_DIR/update.sh" ;;
   tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;
-  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token|add-url)
+  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token|add-url|admin)
     exec python -m app.cli "$command" "$@"
     ;;
   *)
@@ -61,6 +61,8 @@ Uso: sonaris-listen COMANDO
             Otra dirección del mismo Navidrome
   revoke-token --token-id ID
   invite    Invitación para otra persona
+  admin --username USUARIO
+            Quien puede desbloquear el Wrapped (--remove lo quita)
   tunnel    Activar el túnel de Cloudflare
 EOF
     ;;

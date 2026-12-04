@@ -41,6 +41,8 @@
     return buckets.slice(monthly ? -24 : -31);
   }
 
+  var LOCKED_YEAR = 2027;
+
   function create(options) {
     var items = options.items;
     var title = options.title;
@@ -424,21 +426,93 @@
       });
     }
 
-    function loadWrapped(generation) {
-      var requestGeneration = ++wrappedRequestGeneration;
-      title.textContent = 'Wrapped ' + wrappedYear;
+    function isCurrent(generation, requestGeneration) {
+      return generation === navigation() && requestGeneration === wrappedRequestGeneration;
+    }
+
+    // Pantalla de espera: portadas al azar del servidor en movimiento.
+    function showLocked(generation, requestGeneration, state, note) {
       clearItems();
+      title.textContent = 'Wrapped';
+      setMessage('');
+      var screen = listenNode('section', 'wrapped-locked');
+      var wall = listenNode('div', 'wrapped-wall');
+      wall.setAttribute('aria-hidden', 'true');
+      screen.appendChild(wall);
+      var copy = listenNode('div', 'wrapped-locked-copy');
+      copy.appendChild(listenNode('h2', '', 'Wrapped ' + LOCKED_YEAR + ' en camino'));
+      copy.appendChild(listenNode('p', 'wrapped-locked-tagline', 'Lo bueno se hace esperar.'));
+      if (note) copy.appendChild(listenNode('p', 'wrapped-locked-note', note));
+      if (state && state.admin) copy.appendChild(lockButton(true, 'Desbloquear Wrapped para todos'));
+      screen.appendChild(copy);
+      items.appendChild(screen);
+      if (options.covers) {
+        options.covers().then(function (covers) {
+          if (!isCurrent(generation, requestGeneration)) return;
+          covers.forEach(function (cover, index) {
+            cover.style.animationDelay = (index % 7) * -1.3 + 's';
+            wall.appendChild(cover);
+          });
+        }).catch(function () { /* Sin portadas la pantalla sigue valiendo. */ });
+      }
+      // Quien esté esperando ve el desbloqueo sin salir de la sección.
+      if (state && !state.admin && root.setTimeout) {
+        var timer = root.setTimeout(function () {
+          if (!isCurrent(generation, requestGeneration)) return;
+          SonarisListen.getWrappedState().then(function (next) {
+            if (!isCurrent(generation, requestGeneration)) return;
+            loadWrapped(generation, next.unlocked ? undefined : next);
+          }).catch(function () { loadWrapped(generation); });
+        }, 30000);
+        if (timer && timer.unref) timer.unref();
+      }
+    }
+
+    function lockButton(unlock, label) {
+      var button = listenNode('button', unlock ? 'primary-button' : 'secondary-button', label);
+      button.type = 'button';
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        SonarisListen.setWrappedUnlocked(unlock).then(function () {
+          return loadWrapped(navigation());
+        }).catch(function (error) {
+          button.disabled = false;
+          setMessage('No se pudo cambiar el Wrapped: ' + error.message);
+        });
+      });
+      return button;
+    }
+
+    function loadWrapped(generation, knownState) {
+      var requestGeneration = ++wrappedRequestGeneration;
       items.classList.add('is-listen');
       if (!SonarisListen.isConfigured()) {
-        setMessage('Conecta Sonaris Listen para generar un Wrapped con tus escuchas reales.');
+        showLocked(generation, requestGeneration, null,
+          'Conecta Sonaris Listen en la sección Listen para que tus escuchas cuenten.');
         return Promise.resolve();
       }
+      var stateRequest = knownState ? Promise.resolve(knownState) : SonarisListen.getWrappedState();
+      return stateRequest.then(function (state) {
+        if (!isCurrent(generation, requestGeneration)) return;
+        if (!state.unlocked) return showLocked(generation, requestGeneration, state);
+        return showWrapped(generation, requestGeneration, state);
+      }, function (error) {
+        if (!isCurrent(generation, requestGeneration)) return;
+        showLocked(generation, requestGeneration, null, error.status === 404
+          ? 'Actualiza Sonaris Listen en el servidor con «sonaris-listen update».'
+          : error.message);
+      });
+    }
+
+    function showWrapped(generation, requestGeneration, state) {
+      title.textContent = 'Wrapped ' + wrappedYear;
+      clearItems();
       loaderMessage('Calculando tu Wrapped con el historial guardado…');
       return Promise.all([
         SonarisListen.getWrapped(wrappedYear),
         wrappedYear > 2000 ? SonarisListen.getWrapped(wrappedYear - 1) : Promise.resolve(null)
       ]).then(function (results) {
-        if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
+        if (!isCurrent(generation, requestGeneration)) return;
         var wrapped = results[0];
         var previous = results[1];
         var hero = document.createElement('section');
@@ -492,6 +566,7 @@
         });
         period.appendChild(previousYear);
         period.appendChild(nextYear);
+        if (state.admin) period.appendChild(lockButton(false, 'Volver a bloquear para todos'));
         items.appendChild(period);
         var highlights = listenNode('div', 'listen-rankings wrapped-rankings');
         highlights.appendChild(listenRanking('Canciones favoritas', wrapped.top_tracks, 'tracks'));

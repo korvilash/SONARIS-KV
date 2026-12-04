@@ -78,8 +78,20 @@
     title: title,
     clearItems: clearItems,
     setMessage: setMessage,
-    navigation: function () { return navigationGeneration; }
+    navigation: function () { return navigationGeneration; },
+    covers: function () { return randomCovers(); }
   });
+  // Portadas al azar para la pantalla de Wrapped bloqueado.
+  function randomCovers() {
+    return api.getAlbumList('random').then(function (albums) {
+      return albums.filter(function (album) { return album.coverArt; }).slice(0, 28).map(function (album) {
+        var image = document.createElement('img');
+        image.className = 'wrapped-wall-cover';
+        setCover(image, album.coverArt, 300);
+        return image;
+      });
+    });
+  }
 
   function createIcon(name, className) {
     var image = document.createElement('img');

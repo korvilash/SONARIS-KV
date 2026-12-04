@@ -56,7 +56,7 @@ class MigrationTest(unittest.TestCase):
         db.migrate(self.path)
         db.migrate(self.path)
         self.assertEqual(self.query("SELECT kind FROM registration_invites"), [("invite",)])
-        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0004_identity_aliases",)])
+        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0005_wrapped_lock",)])
 
     def test_complete_legacy_schema_without_revision_row_keeps_its_data(self):
         self.old_schema(1)
@@ -64,7 +64,7 @@ class MigrationTest(unittest.TestCase):
                    "'2025-01-01 00:00:00')")
         self.cli("migrate")
         self.assertEqual(self.query("SELECT navidrome_username FROM users"), [("existing",)])
-        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0004_identity_aliases",)])
+        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0005_wrapped_lock",)])
 
     def test_unsafe_or_newer_schemas_are_left_untouched(self):
         self.query("CREATE TABLE users (id TEXT)")

@@ -77,6 +77,13 @@ MIGRATIONS = (
             PRIMARY KEY (user_id, navidrome_server)
         )""",
     )),
+    ("0005_wrapped_lock", (
+        "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
+        """CREATE TABLE settings (
+            name VARCHAR(40) NOT NULL PRIMARY KEY,
+            value VARCHAR(255) NOT NULL
+        )""",
+    )),
 )
 
 
