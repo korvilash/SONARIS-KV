@@ -24,6 +24,7 @@ historial de escuchas.
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |
 | `js/listen-view.js` | Vistas Listen y Wrapped (`SonarisListenView`) |
 | `js/playlists-view.js` | Pestañas y filtro de la sección Listas (`SonarisPlaylistsView`) |
+| `js/tabs-reveal.js` | Barra de secciones al desplazarse (`SonarisTabsReveal`) |
 | `js/ritmo.js` | Escucha compartida (`SonarisKVRitmo`) |
 | `js/social.js` | Perfiles y amigos (`SonarisKVSocial`) |
 | `js/login-storage.js` | Recordar servidor y usuario (`SonarisLoginStorage`) |

@@ -4051,3 +4051,11 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .wrapped-wall-cover { animation: none; }
 }
+
+/* La barra de secciones acompaña al desplazamiento. */
+.app:not(.is-connect-screen) .tabs { position: sticky; z-index: 9; top: 0; transition: transform .22s ease; }
+.app:not(.is-connect-screen) .tabs.is-stuck { background: rgba(18, 18, 18, .96); box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.app:not(.is-connect-screen) .tabs.is-away:not(:focus-within) { transform: translateY(-110%); }
+@media (prefers-reduced-motion: reduce) {
+  .app:not(.is-connect-screen) .tabs { transition: none; }
+}
