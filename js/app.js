@@ -72,6 +72,7 @@
   var nowPlayingNodes = null;
   var nowPlayingTrackId = null;
   var appToastTimer = null;
+  var playlistsView = SonarisPlaylistsView.create({ items: document.getElementById('library-items') });
   var listenView = SonarisListenView.create({
     items: items,
     title: title,
@@ -742,7 +743,10 @@
         track.starred = isStarred ? new Date().toISOString() : null;
         updateFavoriteButton();
         setMessage(isStarred ? 'Añadida a favoritos' : 'Quitada de favoritos');
-        if (!isStarred && activeSection === 'playlists') row.remove();
+        if (!isStarred && activeSection === 'playlists') {
+          row.remove();
+          playlistsView.refresh();
+        }
       }).catch(showError).then(function () {
         favorite.disabled = false;
       });
@@ -863,7 +867,7 @@
         var rename = document.createElement('button');
         rename.type = 'button';
         rename.className = 'detail-action';
-        rename.textContent = 'Editar nombre';
+        rename.textContent = 'Editar';
         rename.addEventListener('click', function () { renamePlaylist(playlist); });
         var remove = document.createElement('button');
         remove.type = 'button';
@@ -1076,20 +1080,36 @@
     open.appendChild(summary);
     open.addEventListener('click', function () { openPlaylist(playlist.id); });
     card.appendChild(open);
-    if (!readOnly && isOwnedPlaylist(playlist)) {
-      var edit = document.createElement('button');
-      edit.type = 'button';
-      edit.className = 'playlist-manage';
-      edit.textContent = 'Editar nombre';
-      edit.addEventListener('click', function () { renamePlaylist(playlist); });
-      var remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'playlist-manage';
-      remove.textContent = 'Eliminar';
-      remove.addEventListener('click', function () { deletePlaylist(playlist); });
-      card.appendChild(edit);
-      card.appendChild(remove);
+    var actions = document.createElement('div');
+    actions.className = 'playlist-card-actions';
+    function addAction(className, icon, label, run) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      setIcon(button, icon);
+      button.title = label;
+      button.setAttribute('aria-label', label + ' ' + (playlist.name || 'playlist'));
+      button.addEventListener('click', run);
+      actions.appendChild(button);
+      return button;
     }
+    var play = addAction('playlist-quick playlist-quick-play', 'play', 'Reproducir', function () {
+      var generation = navigationGeneration;
+      play.disabled = true;
+      api.getPlaylist(playlist.id).then(function (full) {
+        var tracks = [].concat(full.entry || full.song || []);
+        // Si ya se cambió de vista, no arrancar música por sorpresa.
+        if (generation === navigationGeneration && tracks.length) queueTracksOrSuggest(tracks, 0, false);
+      }).catch(function (error) {
+        showToast('No se pudo reproducir la playlist: ' + error.message);
+      }).then(function () { play.disabled = false; });
+    });
+    play.disabled = !playlist.songCount;
+    if (!readOnly && isOwnedPlaylist(playlist)) {
+      addAction('playlist-manage playlist-quick', 'edit', 'Editar', function () { renamePlaylist(playlist); });
+      addAction('playlist-manage playlist-quick', 'trash', 'Eliminar', function () { deletePlaylist(playlist); });
+    }
+    card.appendChild(actions);
     contentTarget(target).appendChild(card);
   }
 
@@ -2727,66 +2747,32 @@
         var starred = results[1] || { song: [], album: [] };
         var communityPlaylists = results[2] || [];
 
-        var playlistSection = document.createElement('section');
-        playlistSection.className = 'lists-subsection lists-playlists';
-        playlistSection.id = 'lists-playlists-subsection';
-        var playlistHeading = document.createElement('h2');
-        playlistHeading.className = 'lists-subsection-title';
-        playlistHeading.textContent = 'Mis playlists';
-        playlistSection.appendChild(playlistHeading);
-        var playlistGrid = document.createElement('div');
-        playlistGrid.className = 'library-items-list-grid';
-        playlistSection.appendChild(playlistGrid);
-        playlists.forEach(function (playlist) { playlistCard(playlist, playlistGrid); });
-        if (!playlists.length) appendHomeEmpty(playlistGrid, 'No hay playlists creadas.');
-        items.appendChild(playlistSection);
-
-        var communitySection = document.createElement('section');
-        communitySection.className = 'lists-subsection lists-community-playlists';
-        communitySection.id = 'lists-community-playlists-subsection';
-        var communityHeading = document.createElement('h2');
-        communityHeading.className = 'lists-subsection-title';
-        communityHeading.textContent = 'Playlists de la comunidad';
-        communitySection.appendChild(communityHeading);
-        var communityGrid = document.createElement('div');
-        communityGrid.className = 'library-items-list-grid';
-        communitySection.appendChild(communityGrid);
-        communityPlaylists.forEach(function (playlist) {
-          playlistCard(playlist, communityGrid, false, true);
-        });
-        if (!communityPlaylists.length) {
-          appendHomeEmpty(communityGrid, 'No hay playlists musicales de otros usuarios.');
-        }
-        items.appendChild(communitySection);
-
-        var songSection = document.createElement('section');
-        songSection.className = 'lists-subsection lists-favorite-songs';
-        songSection.id = 'lists-favorite-songs-subsection';
-        var songHeading = document.createElement('h2');
-        songHeading.className = 'lists-subsection-title';
-        songHeading.textContent = 'Canciones favoritas';
-        songSection.appendChild(songHeading);
-        var songs = starred.song || [];
-        var songGrid = document.createElement('div');
-        songGrid.className = 'lists-favorite-songs-grid';
-        songSection.appendChild(songGrid);
-        songs.forEach(function (song, index) { trackRow(song, '', songs, index, null, songGrid); });
-        if (!songs.length) appendHomeEmpty(songGrid, 'Aún no tienes canciones favoritas.');
-        items.appendChild(songSection);
-
-        var albumSection = document.createElement('section');
-        albumSection.className = 'lists-subsection lists-favorite-albums';
-        albumSection.id = 'lists-favorite-albums-subsection';
-        var albumHeading = document.createElement('h2');
-        albumHeading.className = 'lists-subsection-title';
-        albumHeading.textContent = 'Álbumes favoritos';
-        albumSection.appendChild(albumHeading);
-        var albumGrid = document.createElement('div');
-        albumGrid.className = 'library-items-card-grid';
-        albumSection.appendChild(albumGrid);
-        (starred.album || []).forEach(function (album) { albumCard(album, albumGrid); });
-        if (!(starred.album || []).length) appendHomeEmpty(albumGrid, 'Aún no tienes álbumes favoritos.');
-        items.appendChild(albumSection);
+        playlistsView.render([{
+          key: 'playlists', label: 'Mis playlists', title: 'Mis playlists',
+          listClass: 'library-items-list-grid', emptyText: 'No hay playlists creadas.',
+          fill: function (list) {
+            playlists.forEach(function (playlist) { playlistCard(playlist, list); });
+          }
+        }, {
+          key: 'community-playlists', label: 'Comunidad', title: 'Playlists de la comunidad',
+          listClass: 'library-items-list-grid', emptyText: 'No hay playlists musicales de otros usuarios.',
+          fill: function (list) {
+            communityPlaylists.forEach(function (playlist) { playlistCard(playlist, list, false, true); });
+          }
+        }, {
+          key: 'favorite-songs', label: 'Canciones favoritas', title: 'Canciones favoritas',
+          listClass: 'lists-favorite-songs-grid', emptyText: 'Aún no tienes canciones favoritas.',
+          fill: function (list) {
+            var songs = starred.song || [];
+            songs.forEach(function (song, index) { trackRow(song, '', songs, index, null, list); });
+          }
+        }, {
+          key: 'favorite-albums', label: 'Álbumes favoritos', title: 'Álbumes favoritos',
+          listClass: 'library-items-card-grid', emptyText: 'Aún no tienes álbumes favoritos.',
+          fill: function (list) {
+            (starred.album || []).forEach(function (album) { albumCard(album, list); });
+          }
+        }]);
 
         var returnButton = null;
         Array.prototype.some.call(items.querySelectorAll('.playlist-open'), function (button) {
@@ -3224,6 +3210,7 @@
     SonarisKVPlayer.stop();
     SonarisListen.setIdentity(null, null);
     listenView.reset();
+    playlistsView.reset();
     api = null;
     connectForm.reset();
     connectForm.hidden = false;
