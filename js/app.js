@@ -84,7 +84,7 @@
   function createIcon(name, className) {
     var image = document.createElement('img');
     image.className = 'ui-icon' + (className ? ' ' + className : '');
-    image.src = 'assets/icons/' + name + '.svg?v=2';
+    image.src = 'assets/icons/' + name + '.svg?v=3';
     image.alt = '';
     image.setAttribute('aria-hidden', 'true');
     return image;
@@ -2676,6 +2676,7 @@
     activeSection = section;
     // Cada sección tiene su color en la hoja de estilos.
     appShell.setAttribute('data-section', section);
+    document.documentElement.setAttribute('data-section', section);
     activePlaylist = null;
     libraryHeading.hidden = section === 'home';
     backButton.hidden = true;
@@ -2880,7 +2881,7 @@
     passwordToggle.setAttribute('aria-pressed', String(revealing));
     passwordToggle.setAttribute('aria-label', revealing ? 'Ocultar contraseña' : 'Mostrar contraseña');
     passwordToggle.querySelector('.connect-password-eye').src =
-      'assets/icons/' + (revealing ? 'eye-off' : 'eye') + '.svg?v=2';
+      'assets/icons/' + (revealing ? 'eye-off' : 'eye') + '.svg?v=3';
   });
 
   rememberSessionButton.addEventListener('click', function () {
@@ -3222,11 +3223,13 @@
     passwordInput.type = 'password';
     passwordToggle.setAttribute('aria-pressed', 'false');
     passwordToggle.setAttribute('aria-label', 'Mostrar contraseña');
-    passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg?v=2';
+    passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg?v=3';
     if (sessionCredentials) applyLoginCredentials(sessionCredentials);
     libraryView.hidden = true;
     connectView.hidden = false;
     appShell.classList.add('is-connect-screen');
+    appShell.removeAttribute('data-section');
+    document.documentElement.removeAttribute('data-section');
     setStatus('Sin conexión');
     startWelcomeGallery(localWelcomeGalleryItems);
     document.getElementById('server-url').focus();
