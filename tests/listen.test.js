@@ -187,3 +187,44 @@ test('registration uses the active Navidrome identity and persists the issued to
     label: 'Sonaris KV'
   });
 });
+
+test('a rejected listen is set aside so later listens still sync', async () => {
+  const sent = [];
+  const fixture = createListen({
+    fetch(url, init) {
+      let status = 200;
+      if (url.endsWith('/api/v1/scrobbles')) {
+        const id = JSON.parse(init.body).event_id;
+        sent.push(id);
+        if (id === 'bad') status = 422;
+      }
+      return Promise.resolve({
+        ok: status === 200,
+        status,
+        json: () => Promise.resolve({
+          navidrome_server: 'https://music.example.test',
+          navidrome_username: 'listener'
+        })
+      });
+    }
+  });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener');
+  await fixture.listen.submit({ event_id: 'bad' });
+  await fixture.listen.submit({ event_id: 'good' });
+  const status = await fixture.listen.configure('https://listen.example.test', 'token', false);
+
+  assert.equal(sent.includes('good'), true);
+  assert.equal(fixture.entries.has('good'), false);
+  assert.equal(fixture.entries.get('bad').rejected, 422);
+  assert.equal(status.pending, 0);
+  assert.equal(status.rejected, 1);
+});
+
+test('forgetting the connection removes the stored token', async () => {
+  const fixture = createListen();
+  await fixture.listen.configure('https://listen.example.test', 'token', true);
+  assert.equal(fixture.listen.getEndpoint(), 'https://listen.example.test');
+  assert.equal(fixture.listen.forget(), null);
+  assert.equal(fixture.listen.isConfigured(), false);
+  assert.equal(fixture.values['sonaris-kv.listen-config.v1'], undefined);
+});

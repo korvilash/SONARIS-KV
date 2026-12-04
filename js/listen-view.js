@@ -1,0 +1,498 @@
+(function (root) {
+  'use strict';
+
+  var DAY_MS = 24 * 60 * 60 * 1000;
+
+  function rejectedText(count) {
+    return count + (count === 1 ? ' escucha rechazada' : ' escuchas rechazadas') +
+      ' por el servidor. Se conservan y se reintentan al volver a conectar.';
+  }
+
+  // Últimos 14 días naturales del periodo, incluidos los días sin escuchas.
+  function recentDays(summary, now) {
+    var byDate = {};
+    summary.daily.forEach(function (day) { byDate[day.date] = day; });
+    var end = now.getTime();
+    if (summary.to) end = Math.min(end, Date.parse(summary.to) - 1);
+    var start = summary.from ? Date.parse(summary.from) : null;
+    var days = [];
+    for (var offset = 13; offset >= 0; offset -= 1) {
+      var time = end - offset * DAY_MS;
+      var date = new Date(time).toISOString().slice(0, 10);
+      if (start !== null && date < new Date(start).toISOString().slice(0, 10)) continue;
+      days.push(byDate[date] || { date: date, listen_count: 0, listened_seconds: 0 });
+    }
+    return days;
+  }
+
+  function create(options) {
+    var items = options.items;
+    var title = options.title;
+    var clearItems = options.clearItems;
+    var setMessage = options.setMessage;
+    var navigation = options.navigation;
+    var SonarisListen = root.SonarisListen;
+    var listenPeriod = 'this_month';
+    var listenRequestGeneration = 0;
+    var wrappedYear = new Date().getFullYear();
+    var wrappedRequestGeneration = 0;
+    var unsavedAccount = null;
+
+    function loaderMessage(text) { setMessage(text); }
+
+    function listenNode(tag, className, value) {
+      var element = document.createElement(tag);
+      element.className = className || '';
+      if (value !== undefined) element.textContent = value;
+      return element;
+    }
+
+    function listenSettings(status) {
+      var section = listenNode('section', 'listen-settings');
+      section.appendChild(listenNode('h2', '', 'Sonaris Listen'));
+      var description = listenNode('p', 'listen-description',
+        'Conecta con la URL de tu API (HTTPS; HTTP solo en una red local de confianza) y tu token. Si tienes una invitación, crea tu cuenta desde aquí; la contraseña de Navidrome no se envía a este servicio.');
+      section.appendChild(description);
+      var form = listenNode('form', 'listen-config-form');
+      var endpointLabel = listenNode('label', '', 'URL de la API');
+      var endpoint = listenNode('input', '');
+      endpoint.type = 'url';
+      endpoint.required = true;
+      endpoint.placeholder = 'https://listen.example.net';
+      endpoint.autocomplete = 'url';
+      endpoint.value = SonarisListen.getEndpoint();
+      endpointLabel.appendChild(endpoint);
+      form.appendChild(endpointLabel);
+      var tokenLabel = listenNode('label', '', 'Token de Sonaris Listen');
+      var token = listenNode('input', '');
+      token.type = 'password';
+      token.autocomplete = 'off';
+      tokenLabel.appendChild(token);
+      form.appendChild(tokenLabel);
+      var inviteLabel = listenNode('label', '', 'Código de invitación (para crear una cuenta)');
+      var inviteCode = listenNode('input', '');
+      inviteCode.type = 'text';
+      inviteCode.autocomplete = 'off';
+      inviteLabel.appendChild(inviteCode);
+      form.appendChild(inviteLabel);
+      var rememberLabel = listenNode('label', 'listen-remember-token');
+      var remember = listenNode('input', '');
+      remember.type = 'checkbox';
+      rememberLabel.appendChild(remember);
+      rememberLabel.appendChild(document.createTextNode('Guardar el token en este dispositivo (almacenamiento local sin cifrar)'));
+      form.appendChild(rememberLabel);
+      var submit = listenNode('button', 'primary-button', 'Probar y conectar');
+      submit.type = 'submit';
+      form.appendChild(submit);
+      var registerButton = listenNode('button', 'secondary-button', 'Crear cuenta con invitación');
+      registerButton.type = 'button';
+      form.appendChild(registerButton);
+      var error = listenNode('p', 'listen-config-error');
+      error.setAttribute('role', 'status');
+      form.appendChild(error);
+      var forgetButton = listenNode('button', 'secondary-button', 'Desconectar y olvidar el token');
+      forgetButton.type = 'button';
+      forgetButton.hidden = !SonarisListen.isConfigured();
+      form.appendChild(forgetButton);
+      section.appendChild(form);
+      if (unsavedAccount) {
+        token.value = unsavedAccount.token;
+        token.type = 'text';
+        error.textContent = 'Cuenta creada (' + unsavedAccount.userId +
+          '). Copia y guarda el token ahora; no se puede recuperar.';
+      }
+      var pending = status && status.pending ? status.pending : 0;
+      section.appendChild(listenNode('p', 'listen-pending',
+        pending + (pending === 1 ? ' escucha pendiente de sincronización.' :
+          ' escuchas pendientes de sincronización.')));
+      var syncError = listenNode('p', 'listen-sync-error', status && status.error || '');
+      syncError.setAttribute('role', 'status');
+      syncError.hidden = !(status && status.error);
+      section.appendChild(syncError);
+      var rejected = status && status.rejected ? status.rejected : 0;
+      var rejectedNote = listenNode('p', 'listen-rejected', rejectedText(rejected));
+      rejectedNote.hidden = !rejected;
+      section.appendChild(rejectedNote);
+      forgetButton.addEventListener('click', function () {
+        if (SonarisListen.forget()) {
+          error.textContent = 'No se pudo borrar el token guardado en este dispositivo.';
+          return;
+        }
+        unsavedAccount = null;
+        loadListen(navigation());
+      });
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submit.disabled = true;
+        error.textContent = '';
+        SonarisListen.configure(endpoint.value, token.value, remember.checked).then(function (result) {
+          unsavedAccount = null;
+          forgetButton.hidden = false;
+          if (result.error) {
+            error.textContent = 'API conectada; quedan escuchas pendientes: ' + result.pending +
+              '. ' + result.error;
+            submit.disabled = false;
+            refreshData(section);
+            return;
+          }
+          error.textContent = 'Conexión verificada. Las escuchas pendientes se sincronizarán automáticamente.';
+          token.value = '';
+          token.type = 'password';
+          submit.disabled = false;
+          refreshData(section);
+        }).catch(function (configurationError) {
+          error.textContent = configurationError.message;
+          submit.disabled = false;
+        });
+      });
+      registerButton.addEventListener('click', function () {
+        registerButton.disabled = true;
+        error.textContent = '';
+        SonarisListen.register(endpoint.value, inviteCode.value, remember.checked).then(function (result) {
+          unsavedAccount = remember.checked ? null : { token: result.token, userId: result.userId };
+          forgetButton.hidden = false;
+          token.value = remember.checked ? '' : result.token;
+          token.type = remember.checked ? 'password' : 'text';
+          inviteCode.value = '';
+          error.textContent = remember.checked
+            ? 'Cuenta creada (' + result.userId + ') y token guardado en este dispositivo. Las escuchas se sincronizarán automáticamente.'
+            : 'Cuenta creada (' + result.userId + '). Copia y guarda el token ahora; no se puede recuperar.';
+          if (result.status.error) error.textContent += ' ' + result.status.error;
+          registerButton.disabled = false;
+          refreshData(section);
+        }).catch(function (registrationError) {
+          if (registrationError.registrationToken) {
+            unsavedAccount = {
+              token: registrationError.registrationToken,
+              userId: registrationError.registrationUserId
+            };
+            token.value = registrationError.registrationToken;
+            token.type = 'text';
+            error.textContent = registrationError.message + ' La cuenta se creó (' +
+              registrationError.registrationUserId + '); guarda este token ahora.';
+          } else {
+            error.textContent = registrationError.message;
+          }
+          registerButton.disabled = false;
+        });
+      });
+      items.appendChild(section);
+      return section;
+    }
+
+    function listenPeriodSelect(selectedPeriod, onChange) {
+      var select = listenNode('select', 'listen-period-select');
+      [
+        ['this_week', 'Esta semana'],
+        ['last_week', 'Semana pasada'],
+        ['this_month', 'Este mes'],
+        ['last_month', 'Mes pasado'],
+        ['this_year', 'Este año'],
+        ['last_year', 'Año pasado'],
+        ['all_time', 'Todo el tiempo']
+      ].forEach(function (optionValue) {
+        var option = listenNode('option', '', optionValue[1]);
+        option.value = optionValue[0];
+        option.selected = optionValue[0] === selectedPeriod;
+        select.appendChild(option);
+      });
+      select.addEventListener('change', function () { onChange(select.value); });
+      return select;
+    }
+
+    function listenRanking(titleText, values, kind) {
+      var section = listenNode('section', 'listen-data-card');
+      section.appendChild(listenNode('h2', '', titleText));
+      var list = listenNode('ol', 'listen-ranking');
+      values.forEach(function (item) {
+        var label = kind === 'tracks' ? item.title + ' · ' + item.artist :
+          kind === 'albums' ? item.name + ' · ' + item.artist : item.name;
+        var row = listenNode('li', '');
+        row.appendChild(listenNode('span', 'listen-ranking-name', label));
+        row.appendChild(listenNode('span', 'listen-ranking-count', item.listen_count + ' escuchas'));
+        list.appendChild(row);
+      });
+      if (!values.length) list.appendChild(listenNode('li', 'listen-empty', 'Sin datos en este periodo.'));
+      section.appendChild(list);
+      return section;
+    }
+
+    function listenHistoryRow(listen) {
+      var row = listenNode('li', 'listen-history-row');
+      var copy = listenNode('div', 'listen-history-copy');
+      copy.appendChild(listenNode('strong', '', listen.title));
+      copy.appendChild(listenNode('span', '',
+        listen.artist + (listen.album ? ' · ' + listen.album : '')));
+      var time = listenNode('time', 'listen-history-time');
+      time.dateTime = listen.started_at;
+      time.textContent = new Date(listen.started_at).toLocaleString();
+      row.appendChild(copy);
+      row.appendChild(time);
+      return row;
+    }
+
+    function clearData(settings) {
+      while (items.firstChild && items.firstChild !== settings) items.removeChild(items.firstChild);
+    }
+
+    function renderListenData(generation, result, settings) {
+      if (generation !== navigation()) return;
+      var summary = result[0];
+      clearData(settings);
+      function add(node) { items.insertBefore(node, settings); }
+      var toolbar = listenNode('section', 'listen-toolbar');
+      toolbar.appendChild(listenNode('h2', '', 'Estadísticas'));
+      toolbar.appendChild(listenPeriodSelect(listenPeriod, function (period) {
+        listenPeriod = period;
+        refreshData(settings);
+      }));
+      add(toolbar);
+
+      var summaryGrid = listenNode('section', 'listen-summary-grid');
+      [
+        ['Escuchas', summary.listen_count],
+        ['Tiempo escuchado', formatListenTime(summary.listened_seconds)],
+        ['Canciones distintas', summary.unique_tracks]
+      ].forEach(function (stat) {
+        var card = listenNode('div', 'listen-stat-card');
+        card.appendChild(listenNode('span', 'listen-stat-label', stat[0]));
+        card.appendChild(listenNode('strong', 'listen-stat-value', String(stat[1])));
+        summaryGrid.appendChild(card);
+      });
+      add(summaryGrid);
+
+      var rankings = listenNode('div', 'listen-rankings');
+      rankings.appendChild(listenRanking('Artistas más escuchados', result[1].items, 'artists'));
+      rankings.appendChild(listenRanking('Álbumes más escuchados', result[2].items, 'albums'));
+      rankings.appendChild(listenRanking('Canciones más escuchadas', result[3].items, 'tracks'));
+      add(rankings);
+
+      var recent = listenNode('section', 'listen-data-card listen-history');
+      recent.appendChild(listenNode('h2', '', 'Historial reciente'));
+      var history = listenNode('ol', 'listen-history-list');
+      result[4].forEach(function (listen) { history.appendChild(listenHistoryRow(listen)); });
+      if (!result[4].length) history.appendChild(listenNode('li', 'listen-empty', 'No hay escuchas registradas todavía.'));
+      recent.appendChild(history);
+      var period = listenPeriod;
+      var nextCursor = result[4].length === 50 ? result[4][result[4].length - 1].id : null;
+      if (nextCursor) {
+        var more = listenNode('button', 'secondary-button listen-more', 'Cargar más historial');
+        more.type = 'button';
+        more.addEventListener('click', function () {
+          more.disabled = true;
+          SonarisListen.getHistory(period, null, 50, nextCursor).then(function (page) {
+            page.forEach(function (listen) { history.appendChild(listenHistoryRow(listen)); });
+            nextCursor = page.length === 50 ? page[page.length - 1].id : null;
+            if (!nextCursor) more.hidden = true;
+          }).catch(function (error) {
+            setMessage('No se pudo cargar más historial: ' + error.message);
+          }).then(function () { more.disabled = false; });
+        });
+        recent.appendChild(more);
+      }
+      add(recent);
+
+      var activity = listenNode('section', 'listen-data-card listen-activity');
+      activity.appendChild(listenNode('h2', '', 'Actividad diaria (últimos 14 días del periodo, UTC)'));
+      var days = recentDays(summary, new Date());
+      var maxCount = days.reduce(function (maximum, day) {
+        return Math.max(maximum, day.listen_count);
+      }, 1);
+      var chart = listenNode('ol', 'listen-chart');
+      days.forEach(function (day) {
+        var column = listenNode('li', 'listen-chart-day');
+        var bar = listenNode('span', 'listen-chart-bar');
+        bar.style.height = Math.max(4, day.listen_count / maxCount * 100) + '%';
+        bar.title = day.listen_count + ' escuchas';
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', day.date + ': ' + day.listen_count + ' escuchas');
+        var date = listenNode('span', 'listen-chart-date', day.date.slice(5));
+        column.appendChild(bar);
+        column.appendChild(date);
+        chart.appendChild(column);
+      });
+      if (!summary.daily.length) activity.appendChild(listenNode('p', 'listen-empty', 'Aún no hay actividad.'));
+      else activity.appendChild(chart);
+      add(activity);
+    }
+
+    function formatListenTime(seconds) {
+      seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+      var minutes = Math.floor(seconds / 60);
+      var hours = Math.floor(minutes / 60);
+      if (hours) return hours + ' h ' + (minutes % 60) + ' min';
+      if (seconds > 0 && minutes === 0) return '<1 min';
+      return minutes + ' min';
+    }
+
+    function loadListen(generation) {
+      title.textContent = 'Sonaris Listen';
+      items.classList.add('is-listen');
+      clearItems();
+      setMessage('');
+      var settings = listenSettings(SonarisListen.getStatus());
+      return refreshData(settings, generation);
+    }
+
+    function refreshData(settings, generation) {
+      // Si el usuario ya cambió de vista, no se pinta nada encima de la otra.
+      if (settings.parentNode !== items) return Promise.resolve();
+      if (generation === undefined) generation = navigation();
+      var requestGeneration = ++listenRequestGeneration;
+      function isStale() {
+        return generation !== navigation() || requestGeneration !== listenRequestGeneration ||
+          settings.parentNode !== items;
+      }
+      if (!SonarisListen.isConfigured()) {
+        clearData(settings);
+        setMessage('Conecta tu API propia para consultar estadísticas y sincronizar las escuchas pendientes.');
+        return Promise.resolve();
+      }
+      setMessage('');
+      return Promise.all([
+        SonarisListen.getStats(listenPeriod),
+        SonarisListen.getTop('artists', listenPeriod, 10),
+        SonarisListen.getTop('albums', listenPeriod, 10),
+        SonarisListen.getTop('tracks', listenPeriod, 10),
+        SonarisListen.getHistory(listenPeriod, null, 50)
+      ]).then(function (result) {
+        if (isStale()) return;
+        renderListenData(generation, result, settings);
+      }).catch(function (error) {
+        if (isStale()) return;
+        clearData(settings);
+        setMessage('No se pudieron cargar las estadísticas de Listen: ' + error.message);
+      });
+    }
+
+    function loadWrapped(generation) {
+      var requestGeneration = ++wrappedRequestGeneration;
+      title.textContent = 'Wrapped ' + wrappedYear;
+      clearItems();
+      items.classList.add('is-listen');
+      if (!SonarisListen.isConfigured()) {
+        setMessage('Conecta Sonaris Listen para generar un Wrapped con tus escuchas reales.');
+        return Promise.resolve();
+      }
+      loaderMessage('Calculando tu Wrapped con el historial guardado…');
+      return Promise.all([
+        SonarisListen.getWrapped(wrappedYear),
+        wrappedYear > 2000 ? SonarisListen.getWrapped(wrappedYear - 1) : Promise.resolve(null)
+      ]).then(function (results) {
+        if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
+        var wrapped = results[0];
+        var previous = results[1];
+        var hero = document.createElement('section');
+        hero.className = 'wrapped-hero';
+        var copy = document.createElement('div');
+        copy.className = 'wrapped-copy';
+        var eyebrow = document.createElement('p');
+        eyebrow.className = 'wrapped-eyebrow';
+        eyebrow.textContent = 'SONARIS LISTEN · TU AÑO EN MÚSICA';
+        var year = document.createElement('p');
+        year.className = 'wrapped-year';
+        year.textContent = String(wrapped.year);
+        var title = document.createElement('h2');
+        title.className = 'wrapped-title';
+        title.textContent = 'WRAPPED';
+        var total = document.createElement('p');
+        total.className = 'wrapped-total';
+        total.textContent = wrapped.listen_count + ' escuchas · ' +
+          formatListenTime(wrapped.listened_seconds) + ' escuchados';
+        var comparison = document.createElement('p');
+        comparison.className = 'wrapped-comparison';
+        var currentArtist = wrapped.top_artists[0] && wrapped.top_artists[0].name;
+        var previousArtist = previous && previous.top_artists[0] && previous.top_artists[0].name;
+        comparison.textContent = previous ?
+          'Año anterior: ' + previous.listen_count + ' escuchas · ' +
+            formatListenTime(previous.listened_seconds) +
+            (currentArtist || previousArtist ? ' · Artista principal: ' +
+              (currentArtist || '—') + ' (antes: ' + (previousArtist || '—') + ')' : '') :
+          'Aún no hay un año anterior para comparar.';
+        copy.appendChild(eyebrow);
+        copy.appendChild(year);
+        copy.appendChild(title);
+        copy.appendChild(total);
+        copy.appendChild(comparison);
+        hero.appendChild(copy);
+        items.appendChild(hero);
+        var period = listenNode('section', 'wrapped-year-picker');
+        var previousYear = listenNode('button', 'secondary-button', 'Año anterior');
+        previousYear.type = 'button';
+        previousYear.disabled = wrappedYear <= 2000;
+        previousYear.addEventListener('click', function () {
+          wrappedYear -= 1;
+          loadWrapped(navigation());
+        });
+        var nextYear = listenNode('button', 'secondary-button', 'Año siguiente');
+        nextYear.type = 'button';
+        nextYear.disabled = wrappedYear >= new Date().getFullYear();
+        nextYear.addEventListener('click', function () {
+          wrappedYear += 1;
+          loadWrapped(navigation());
+        });
+        period.appendChild(previousYear);
+        period.appendChild(nextYear);
+        items.appendChild(period);
+        var highlights = listenNode('div', 'listen-rankings wrapped-rankings');
+        highlights.appendChild(listenRanking('Canciones favoritas', wrapped.top_tracks, 'tracks'));
+        highlights.appendChild(listenRanking('Artistas favoritos', wrapped.top_artists, 'artists'));
+        highlights.appendChild(listenRanking('Álbumes más reproducidos', wrapped.top_albums, 'albums'));
+        items.appendChild(highlights);
+        var monthly = listenNode('section', 'listen-data-card listen-activity');
+        monthly.appendChild(listenNode('h2', '', 'Evolución mensual'));
+        var chart = listenNode('ol', 'listen-chart');
+        var maximum = wrapped.monthly.reduce(function (max, month) {
+          return Math.max(max, month.listen_count);
+        }, 1);
+        wrapped.monthly.forEach(function (month) {
+          var column = listenNode('li', 'listen-chart-day');
+          var bar = listenNode('span', 'listen-chart-bar');
+          bar.style.height = Math.max(4, month.listen_count / maximum * 100) + '%';
+          bar.title = month.listen_count + ' escuchas';
+          bar.setAttribute('role', 'img');
+          bar.setAttribute('aria-label', month.month + ': ' + month.listen_count + ' escuchas');
+          column.appendChild(bar);
+          column.appendChild(listenNode('span', 'listen-chart-date', ('0' + month.month).slice(-2)));
+          chart.appendChild(column);
+        });
+        if (!wrapped.monthly.length) monthly.appendChild(listenNode('p', 'listen-empty', 'Sin escuchas en este año.'));
+        else monthly.appendChild(chart);
+        items.appendChild(monthly);
+        setMessage('');
+      }).catch(function (error) {
+        if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
+        setMessage('No se pudo generar el Wrapped: ' + error.message);
+      });
+    }
+
+    SonarisListen.onStatus(function (listenStatus) {
+      var pending = document.querySelector('.listen-pending');
+      var syncError = document.querySelector('.listen-sync-error');
+      var rejected = document.querySelector('.listen-rejected');
+      if (pending) {
+        pending.textContent = listenStatus.pending +
+          (listenStatus.pending === 1 ? ' escucha pendiente de sincronización.' :
+            ' escuchas pendientes de sincronización.');
+      }
+      if (syncError) {
+        syncError.textContent = listenStatus.error || '';
+        syncError.hidden = !listenStatus.error;
+      }
+      if (rejected) {
+        rejected.textContent = rejectedText(listenStatus.rejected);
+        rejected.hidden = !listenStatus.rejected;
+      }
+    });
+
+    return {
+      loadListen: loadListen,
+      loadWrapped: loadWrapped,
+      // Al cambiar de cuenta de Navidrome no debe quedar un token a la vista.
+      reset: function () { unsavedAccount = null; }
+    };
+  }
+
+  root.SonarisListenView = { create: create, recentDays: recentDays };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisListenView;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

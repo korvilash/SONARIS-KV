@@ -62,6 +62,7 @@
   var playbackGeneration = 0;
   var listenedSeconds = 0;
   var lastObservedPosition = null;
+  var pausedPosition = null;
   var lastObservedAt = 0;
   var trackHadSeek = false;
   var listenEventId = null;
@@ -351,12 +352,14 @@
   }
 
   function maybeScrobble(position, duration, completed) {
-    if (!currentTrack || scrobbled || scrobblePending || Date.now() < nextScrobbleAttempt) return;
+    if (!currentTrack) return;
     duration = duration > 0 ? duration : getDuration();
     if (completed && !trackHadSeek && duration > 0) listenedSeconds = Math.max(listenedSeconds, duration);
     if (duration <= 0 || listenedSeconds < Math.min(duration / 2, 240)) return;
 
+    // Listen y Navidrome se reintentan por separado.
     submitListenScrobble(duration);
+    if (scrobbled || scrobblePending || Date.now() < nextScrobbleAttempt) return;
 
     var trackId = currentTrack.id;
     var generation = playbackGeneration;
@@ -378,6 +381,8 @@
     trackStartedAt = Date.now();
     lastObservedPosition = Math.max(0, Number(position) || 0);
     lastObservedAt = trackStartedAt;
+    // Entrar a mitad de canción (Ritmo) no permite acreditarla entera al terminar.
+    if (lastObservedPosition > 1) trackHadSeek = true;
   }
 
   function accumulatePlayedSeconds(position) {
@@ -386,11 +391,17 @@
       nativePlayer.getState() === 'PLAYING' :
       backend === 'html-audio' && !audio.paused;
     if (!playing || !trackStartedAt) {
+      var previous = lastObservedPosition !== null ? lastObservedPosition : pausedPosition;
+      if (previous !== null) {
+        if (Math.abs(position - previous) > 3) trackHadSeek = true;
+        pausedPosition = position;
+      }
       lastObservedPosition = null;
       lastObservedAt = now;
       return;
     }
 
+    pausedPosition = null;
     if (lastObservedPosition !== null) {
       var positionDelta = position - lastObservedPosition;
       var elapsed = Math.max(0, (now - lastObservedAt) / 1000);
@@ -628,6 +639,7 @@
     trackStartedAt = 0;
     listenedSeconds = 0;
     lastObservedPosition = null;
+    pausedPosition = null;
     lastObservedAt = 0;
     trackHadSeek = false;
     listenEventId = createEventId();
@@ -902,6 +914,7 @@
 
   function seek(value) {
     if (playbackLocked) return;
+    trackHadSeek = true;
     var fraction = Math.max(0, Math.min(1000, Number(value) || 0)) / 1000;
     if (backend === 'avplay') {
       var state = nativePlayer.getState();
@@ -916,6 +929,7 @@
 
   function seekToPosition(targetSeconds) {
     if (playbackLocked || !currentTrack) return;
+    trackHadSeek = true;
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
     if (backend === 'avplay') {
       var state = nativePlayer.getState();
@@ -985,6 +999,7 @@
       notifyQueue();
     }
     if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
+      trackHadSeek = true;
       if (backend === 'avplay') {
         var duration = nativePlayer.getDuration();
         if (duration > 0) {

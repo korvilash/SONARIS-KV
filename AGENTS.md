@@ -22,6 +22,7 @@ historial de escuchas.
 | `js/subsonic-api.js` | Cliente Subsonic con MD5 propio (`SubsonicApi`) |
 | `js/lyrics.js` | Letras: Navidrome, LRCLIB, Netease (`SonarisKVLyrics`) |
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |
+| `js/listen-view.js` | Vistas Listen y Wrapped (`SonarisListenView`) |
 | `js/ritmo.js` | Escucha compartida (`SonarisKVRitmo`) |
 | `js/social.js` | Perfiles y amigos (`SonarisKVSocial`) |
 | `js/login-storage.js` | Recordar servidor y usuario (`SonarisLoginStorage`) |
@@ -53,6 +54,7 @@ python run.py
 
 ## Convenciones del frontend
 
+- `app.js` se está dividiendo por vistas (`*-view.js`); no añadirle vistas nuevas.
 - Sin bundler, transpilador ni dependencias en tiempo de ejecución. Los scripts
   se cargan con `<script>` en `index.html` y **el orden importa**.
 - `js/` usa sintaxis ES5: `var`, `function`, cadenas de promesas. No introducir

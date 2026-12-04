@@ -122,10 +122,11 @@ function createPlayer(lyricsService, localStorage) {
   context.SonarisListen = {
     submit(event) {
       listenSubmissions.push(event);
+      if (result.fail) return Promise.reject(new Error('sin almacenamiento'));
       return Promise.resolve({ pending: 0 });
     }
   };
-  return {
+  const result = {
     player: context.SonarisKVPlayer,
     native,
     streamRequests,
@@ -153,6 +154,7 @@ function createPlayer(lyricsService, localStorage) {
       if (documentListeners[name]) documentListeners[name](event);
     }
   };
+  return result;
 }
 
 test('AVPlay counts active audio time and submits once the threshold is reached', () => {
@@ -647,4 +649,37 @@ test('lyrics are loaded automatically and synchronized to AVPlay position', asyn
   fixture.listener().oncurrentplaytime(2200);
   assert.equal(fixture.element('lyrics-content').children[0].className, 'lyrics-line');
   assert.equal(fixture.element('lyrics-content').children[1].className, 'lyrics-line is-current');
+});
+
+test('skipping to the end while paused does not count as a full listen', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 10; second += 1) fixture.tick(second);
+  fixture.element('play-toggle').click();
+  fixture.tick(290);
+  fixture.element('play-toggle').click();
+  fixture.tick(291);
+  fixture.listener().onstreamcompleted();
+  assert.equal(fixture.listenSubmissions.length, 0);
+});
+
+test('joining a synchronized track near its end does not credit the whole song', () => {
+  const fixture = createPlayer();
+  fixture.player.setSynchronizedPlayback(
+    { id: 'song-1', title: 'Test song', duration: 300 },
+    { streamUrl: () => 'stream', scrobble: () => Promise.resolve() }, 290, true);
+  fixture.tick(291);
+  fixture.listener().onstreamcompleted();
+  assert.equal(fixture.listenSubmissions.length, 0);
+});
+
+test('a failed Listen save is retried after Navidrome already accepted the scrobble', async () => {
+  const fixture = createPlayer();
+  fixture.fail = true;
+  fixture.play();
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  for (let second = 151; second <= 185; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 2);
+  assert.equal(fixture.listenSubmissions[1].event_id, fixture.listenSubmissions[0].event_id);
 });

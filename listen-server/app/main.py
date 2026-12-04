@@ -52,16 +52,16 @@ def create_app(db_url: str | None = None) -> FastAPI:
     bearer = HTTPBearer(auto_error=False)
 
     def enforce_registration_rate_limit(request):
-        client_ip = request.headers.get("cf-connecting-ip")
+        peer = request.client.host if request.client is not None else None
+        # La cabecera solo es fiable si la añade cloudflared desde este mismo equipo.
+        client_ip = request.headers.get("cf-connecting-ip") if peer in {"127.0.0.1", "::1"} else None
         if client_ip:
             try:
                 client_ip = str(ipaddress.ip_address(client_ip.strip()))
             except ValueError as error:
                 raise HTTPException(status_code=400, detail="Invalid client IP") from error
-        elif request.client is not None:
-            client_ip = request.client.host
         else:
-            client_ip = "unknown"
+            client_ip = peer or "unknown"
 
         now = monotonic()
         window_seconds = 600

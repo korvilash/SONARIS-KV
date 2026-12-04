@@ -212,6 +212,16 @@ La conexión HTTP descrita aquí es solo para una red local de confianza. No
 abras/reenvíes el puerto `8765` en el router a Internet. Para ofrecer el
 servicio globalmente, usa el túnel HTTPS de la siguiente sección.
 
+### Eventos rechazados y desconexión
+
+Si la API rechaza una escucha (HTTP 400, 413 o 422), la aplicación la aparta sin
+borrarla, sigue enviando las demás y la reintenta al volver a conectar. El botón
+**Desconectar y olvidar el token** de la sección Listen borra el token del
+dispositivo; la cola pendiente se conserva.
+
+El límite de registros solo usa la cabecera `cf-connecting-ip` cuando la
+petición llega desde el propio equipo (`cloudflared`).
+
 ## Acceso global desde Termux
 
 Este despliegue publica la API mediante Cloudflare Tunnel; la API escucha solo

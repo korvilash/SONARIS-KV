@@ -11,6 +11,7 @@
   var currentIdentityUsername = null;
   var verifiedConfigKey = null;
   var pendingCount = 0;
+  var rejectedCount = 0;
   var listeners = [];
   var databasePromise = null;
   var flushPromise = null;
@@ -63,15 +64,17 @@
     return {
       configured: Boolean(config),
       pending: pendingCount,
+      rejected: rejectedCount,
       error: errorMessage
     };
   }
 
-  function countForCurrentIdentity(records) {
-    if (!currentIdentity) return 0;
-    return records.filter(function (record) {
-      return record.identity === currentIdentity;
-    }).length;
+  function updateCounts(records) {
+    var own = records.filter(function (record) {
+      return currentIdentity && record.identity === currentIdentity;
+    });
+    rejectedCount = own.filter(function (record) { return record.rejected; }).length;
+    pendingCount = own.length - rejectedCount;
   }
 
   function openDatabase() {
@@ -163,7 +166,9 @@
     }
     return root.fetch(targetConfig.endpoint + path, options).then(function (response) {
       if (!response.ok) {
-        throw new Error('La API de Sonaris Listen respondió con HTTP ' + response.status + '.');
+        var error = new Error('La API de Sonaris Listen respondió con HTTP ' + response.status + '.');
+        error.status = response.status;
+        throw error;
       }
       return response.json();
     });
@@ -185,27 +190,35 @@
     if (flushPromise) return flushPromise;
     if (!currentIdentity) {
       pendingCount = 0;
+      rejectedCount = 0;
       emitStatus();
       return Promise.resolve(getStatus());
     }
 
     flushPromise = listPending().then(function (records) {
-      pendingCount = countForCurrentIdentity(records);
+      updateCounts(records);
       emitStatus();
       if (!config) return getStatus();
       var chain = Promise.resolve();
       records.forEach(function (record) {
         chain = chain.then(function () {
-          if (record.identity !== currentIdentity) return;
-          return verifyIdentity(config).then(function () {
-            return apiRequest(config, '/api/v1/scrobbles', record.event);
-          }).then(function () {
-            return removePending(record.event_id);
+          var targetConfig = config;
+          if (!targetConfig || record.rejected || record.identity !== currentIdentity) return;
+          return verifyIdentity(targetConfig).then(function () {
+            return apiRequest(targetConfig, '/api/v1/scrobbles', record.event).then(function () {
+              return removePending(record.event_id);
+            }, function (error) {
+              // El servidor nunca aceptará este evento: se aparta sin borrarlo
+              // para que no bloquee a los siguientes.
+              if (error.status !== 400 && error.status !== 413 && error.status !== 422) throw error;
+              record.rejected = error.status;
+              return putPending(record);
+            });
           });
         });
       });
       return chain.then(listPending).then(function (remaining) {
-        pendingCount = countForCurrentIdentity(remaining);
+        updateCounts(remaining);
         errorMessage = '';
         emitStatus();
         return getStatus();
@@ -213,7 +226,7 @@
     }).catch(function (error) {
       errorMessage = error.message || 'No se pudieron sincronizar las escuchas pendientes.';
       return listPending().then(function (records) {
-        pendingCount = countForCurrentIdentity(records);
+        updateCounts(records);
         emitStatus();
         return getStatus();
       }).catch(function (storageError) {
@@ -226,6 +239,31 @@
       return status;
     });
     return flushPromise;
+  }
+
+  function retryRejected() {
+    return listPending().then(function (records) {
+      return records.reduce(function (chain, record) {
+        if (!record.rejected || record.identity !== currentIdentity) return chain;
+        delete record.rejected;
+        return chain.then(function () { return putPending(record); });
+      }, Promise.resolve());
+    }).catch(function () {
+      // Un fallo de la cola local no invalida la conexión; flush lo deja en el estado.
+    }).then(flush);
+  }
+
+  function forget() {
+    try {
+      root.localStorage.removeItem(CONFIG_KEY);
+    } catch (error) {
+      return error;
+    }
+    config = null;
+    verifiedConfigKey = null;
+    errorMessage = '';
+    emitStatus();
+    return null;
   }
 
   function configure(endpoint, token, persist) {
@@ -258,7 +296,7 @@
       verifiedConfigKey = identityKey(config.endpoint, config.token);
       errorMessage = '';
       emitStatus();
-      return flush();
+      return flush().then(retryRejected);
     });
   }
 
@@ -379,7 +417,9 @@
     setIdentity: setIdentity,
     submit: submit,
     flush: flush,
+    forget: forget,
     isConfigured: function () { return Boolean(config); },
+    getEndpoint: function () { return config ? config.endpoint : ''; },
     getStatus: getStatus,
     onStatus: setStatusListener,
     getHistory: function (period, before, limit, cursor) {
@@ -407,7 +447,7 @@
     }
   };
   listPending().then(function (records) {
-    pendingCount = countForCurrentIdentity(records);
+    updateCounts(records);
     emitStatus();
     flush();
   }).catch(function (error) {

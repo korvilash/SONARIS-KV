@@ -2778,6 +2778,8 @@ html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
 }
 .listen-config-form .listen-remember-token { display: flex; align-items: center; gap: .65rem; }
 .listen-config-error { margin: 0; }
+.listen-rejected { color: var(--muted); }
+.listen-config-form [hidden] { display: none; }
 .listen-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .listen-toolbar h2 { margin: 0; }
 .listen-period-select {

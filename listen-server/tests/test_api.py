@@ -171,6 +171,18 @@ def test_registration_limits_repeated_attempts_from_one_client(fixture):
     assert int(limited.headers["Retry-After"]) > 0
 
 
+def test_registration_limit_ignores_client_ip_header_from_remote_peers(fixture):
+    client, _ = fixture
+    payload = registration("invalid-invitation-code-that-is-long-enough")
+
+    for attempt in range(10):
+        headers = {"cf-connecting-ip": f"203.0.113.{attempt}"}
+        assert client.post("/api/v1/register", json=payload, headers=headers).status_code == 400
+
+    spoofed = {"cf-connecting-ip": "203.0.113.200"}
+    assert client.post("/api/v1/register", json=payload, headers=spoofed).status_code == 429
+
+
 def test_repeated_track_sessions_count_separately_and_rankings_use_real_listens(fixture):
     client, tokens = fixture
     client.post(
