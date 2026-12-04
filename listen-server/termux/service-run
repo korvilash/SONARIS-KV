@@ -1,4 +1,9 @@
 #!/data/data/com.termux/files/usr/bin/sh
+exec 2>&1
 . "$HOME/.config/sonaris-listen/env.sh"
+# Evita que Android suspenda el servidor con la pantalla apagada.
+if command -v termux-wake-lock >/dev/null 2>&1; then
+  termux-wake-lock
+fi
 cd "$SONARIS_LISTEN_PROJECT/listen-server" || exit 1
-exec "$HOME/sonaris-listen-venv/bin/python" run.py
+exec python run.py

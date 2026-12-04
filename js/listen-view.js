@@ -51,42 +51,51 @@
       var section = listenNode('section', 'listen-settings');
       section.appendChild(listenNode('h2', '', 'Sonaris Listen'));
       var description = listenNode('p', 'listen-description',
-        'Conecta con la URL de tu API (HTTPS; HTTP solo en una red local de confianza) y tu token. Si tienes una invitación, crea tu cuenta desde aquí; la contraseña de Navidrome no se envía a este servicio.');
+        'En tu servidor ejecuta «sonaris-listen pair» y escribe aquí la dirección y el código que muestra. La contraseña de Navidrome no se envía a este servicio.');
       section.appendChild(description);
+      var connected = listenNode('p', 'listen-connected',
+        'Conectado a ' + SonarisListen.getEndpoint());
+      connected.hidden = !SonarisListen.isConfigured();
+      section.appendChild(connected);
       var form = listenNode('form', 'listen-config-form');
-      var endpointLabel = listenNode('label', '', 'URL de la API');
+      var endpointLabel = listenNode('label', '', 'Dirección del servidor');
       var endpoint = listenNode('input', '');
-      endpoint.type = 'url';
+      // No es type="url": se admite escribir solo la IP.
+      endpoint.type = 'text';
       endpoint.required = true;
-      endpoint.placeholder = 'https://listen.example.net';
+      endpoint.placeholder = '192.168.1.25';
       endpoint.autocomplete = 'url';
+      endpoint.spellcheck = false;
       endpoint.value = SonarisListen.getEndpoint();
       endpointLabel.appendChild(endpoint);
       form.appendChild(endpointLabel);
+      var codeLabel = listenNode('label', '', 'Código de conexión o invitación');
+      var code = listenNode('input', '');
+      code.type = 'text';
+      code.placeholder = '1234-5678';
+      code.autocomplete = 'off';
+      code.spellcheck = false;
+      codeLabel.appendChild(code);
+      form.appendChild(codeLabel);
       var tokenLabel = listenNode('label', '', 'Token de Sonaris Listen');
       var token = listenNode('input', '');
       token.type = 'password';
       token.autocomplete = 'off';
       tokenLabel.appendChild(token);
+      tokenLabel.hidden = true;
       form.appendChild(tokenLabel);
-      var inviteLabel = listenNode('label', '', 'Código de invitación (para crear una cuenta)');
-      var inviteCode = listenNode('input', '');
-      inviteCode.type = 'text';
-      inviteCode.autocomplete = 'off';
-      inviteLabel.appendChild(inviteCode);
-      form.appendChild(inviteLabel);
       var rememberLabel = listenNode('label', 'listen-remember-token');
       var remember = listenNode('input', '');
       remember.type = 'checkbox';
       rememberLabel.appendChild(remember);
-      rememberLabel.appendChild(document.createTextNode('Guardar el token en este dispositivo (almacenamiento local sin cifrar)'));
+      rememberLabel.appendChild(document.createTextNode('Recordar este dispositivo (guarda el token sin cifrar)'));
       form.appendChild(rememberLabel);
-      var submit = listenNode('button', 'primary-button', 'Probar y conectar');
+      var submit = listenNode('button', 'primary-button', 'Conectar');
       submit.type = 'submit';
       form.appendChild(submit);
-      var registerButton = listenNode('button', 'secondary-button', 'Crear cuenta con invitación');
-      registerButton.type = 'button';
-      form.appendChild(registerButton);
+      var tokenToggle = listenNode('button', 'secondary-button', 'Usar un token');
+      tokenToggle.type = 'button';
+      form.appendChild(tokenToggle);
       var error = listenNode('p', 'listen-config-error');
       error.setAttribute('role', 'status');
       form.appendChild(error);
@@ -95,7 +104,14 @@
       forgetButton.hidden = !SonarisListen.isConfigured();
       form.appendChild(forgetButton);
       section.appendChild(form);
+      function showToken(visible) {
+        tokenLabel.hidden = !visible;
+        codeLabel.hidden = visible;
+        tokenToggle.textContent = visible ? 'Usar un código' : 'Usar un token';
+      }
+      tokenToggle.addEventListener('click', function () { showToken(tokenLabel.hidden); });
       if (unsavedAccount) {
+        showToken(true);
         token.value = unsavedAccount.token;
         token.type = 'text';
         error.textContent = 'Cuenta creada (' + unsavedAccount.userId +
@@ -121,60 +137,77 @@
         unsavedAccount = null;
         loadListen(navigation());
       });
-      form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        submit.disabled = true;
-        error.textContent = '';
+      function showConnected(result) {
+        connected.textContent = 'Conectado a ' + SonarisListen.getEndpoint();
+        connected.hidden = false;
+        endpoint.value = SonarisListen.getEndpoint();
+        forgetButton.hidden = false;
+        submit.disabled = false;
+        if (result.error) {
+          error.textContent = 'Conectado; quedan escuchas pendientes: ' + result.pending +
+            '. ' + result.error;
+        }
+        refreshData(section);
+      }
+
+      function connectWithToken() {
         SonarisListen.configure(endpoint.value, token.value, remember.checked).then(function (result) {
           unsavedAccount = null;
-          forgetButton.hidden = false;
-          if (result.error) {
-            error.textContent = 'API conectada; quedan escuchas pendientes: ' + result.pending +
-              '. ' + result.error;
-            submit.disabled = false;
-            refreshData(section);
-            return;
-          }
-          error.textContent = 'Conexión verificada. Las escuchas pendientes se sincronizarán automáticamente.';
           token.value = '';
           token.type = 'password';
-          submit.disabled = false;
-          refreshData(section);
+          error.textContent = 'Conexión verificada. Las escuchas pendientes se sincronizarán automáticamente.';
+          showConnected(result);
         }).catch(function (configurationError) {
           error.textContent = configurationError.message;
           submit.disabled = false;
         });
-      });
-      registerButton.addEventListener('click', function () {
-        registerButton.disabled = true;
-        error.textContent = '';
-        SonarisListen.register(endpoint.value, inviteCode.value, remember.checked).then(function (result) {
-          unsavedAccount = remember.checked ? null : { token: result.token, userId: result.userId };
-          forgetButton.hidden = false;
-          token.value = remember.checked ? '' : result.token;
-          token.type = remember.checked ? 'password' : 'text';
-          inviteCode.value = '';
-          error.textContent = remember.checked
-            ? 'Cuenta creada (' + result.userId + ') y token guardado en este dispositivo. Las escuchas se sincronizarán automáticamente.'
-            : 'Cuenta creada (' + result.userId + '). Copia y guarda el token ahora; no se puede recuperar.';
-          if (result.status.error) error.textContent += ' ' + result.status.error;
-          registerButton.disabled = false;
-          refreshData(section);
+      }
+
+      // Una invitación crea una cuenta cuyo token solo se puede recuperar aquí;
+      // con un código de emparejamiento basta pedir otro.
+      function keepToken(account) {
+        showToken(true);
+        token.value = account.token;
+        token.type = 'text';
+        unsavedAccount = account;
+      }
+
+      function connectWithCode() {
+        SonarisListen.register(endpoint.value, code.value, remember.checked).then(function (result) {
+          unsavedAccount = null;
+          code.value = '';
+          if (result.kind === 'pair') {
+            error.textContent = remember.checked
+              ? 'Dispositivo conectado y recordado.'
+              : 'Dispositivo conectado hasta cerrar la aplicación.';
+          } else if (remember.checked) {
+            error.textContent = 'Cuenta creada (' + result.userId + ') y token guardado en este dispositivo.';
+          } else {
+            keepToken({ token: result.token, userId: result.userId });
+            error.textContent = 'Cuenta creada (' + result.userId +
+              '). Copia y guarda el token ahora; no se puede recuperar.';
+          }
+          showConnected(result.status);
         }).catch(function (registrationError) {
-          if (registrationError.registrationToken) {
-            unsavedAccount = {
+          error.textContent = registrationError.message;
+          if (registrationError.registrationToken && registrationError.registrationKind !== 'pair') {
+            keepToken({
               token: registrationError.registrationToken,
               userId: registrationError.registrationUserId
-            };
-            token.value = registrationError.registrationToken;
-            token.type = 'text';
-            error.textContent = registrationError.message + ' La cuenta se creó (' +
-              registrationError.registrationUserId + '); guarda este token ahora.';
-          } else {
-            error.textContent = registrationError.message;
+            });
+            error.textContent += ' La cuenta se creó (' + registrationError.registrationUserId +
+              '); guarda este token ahora.';
           }
-          registerButton.disabled = false;
+          submit.disabled = false;
         });
+      }
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submit.disabled = true;
+        error.textContent = '';
+        if (tokenLabel.hidden) connectWithCode();
+        else connectWithToken();
       });
       items.appendChild(section);
       return section;

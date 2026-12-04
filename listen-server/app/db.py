@@ -1,57 +1,156 @@
+from contextlib import contextmanager
 from datetime import datetime, timezone
+import sqlite3
 
-from sqlalchemy import DateTime, create_engine, event
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.types import TypeDecorator
-from starlette.requests import Request
+# El formato de fecha y la tabla alembic_version son los de las versiones
+# anteriores (SQLAlchemy + Alembic): las bases existentes se usan tal cual.
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
+
+LEGACY_COLUMNS = {
+    "users": {"id", "navidrome_server", "navidrome_username", "created_at"},
+    "api_tokens": {"id", "user_id", "label", "token_hash", "created_at", "revoked_at"},
+    "listens": {
+        "id", "user_id", "event_id", "track_id", "title", "artist", "album",
+        "artist_id", "album_id", "version", "duration_seconds", "listened_seconds",
+        "started_at", "scrobbled_at",
+    },
+}
+
+# Cada cambio de esquema es una entrada nueva al final; no editar las publicadas.
+MIGRATIONS = (
+    ("0001_initial", (
+        """CREATE TABLE users (
+            id VARCHAR(36) NOT NULL PRIMARY KEY,
+            navidrome_server VARCHAR(2048) NOT NULL,
+            navidrome_username VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL,
+            CONSTRAINT uq_user_navidrome_identity UNIQUE (navidrome_server, navidrome_username)
+        )""",
+        """CREATE TABLE api_tokens (
+            id VARCHAR(36) NOT NULL PRIMARY KEY,
+            user_id VARCHAR(36) NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            label VARCHAR(120) NOT NULL,
+            token_hash VARCHAR(64) NOT NULL UNIQUE,
+            created_at DATETIME NOT NULL,
+            revoked_at DATETIME
+        )""",
+        """CREATE TABLE listens (
+            id VARCHAR(36) NOT NULL PRIMARY KEY,
+            user_id VARCHAR(36) NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+            event_id VARCHAR(36) NOT NULL,
+            track_id VARCHAR(512) NOT NULL,
+            title VARCHAR(512) NOT NULL,
+            artist VARCHAR(512) NOT NULL,
+            album VARCHAR(512) NOT NULL,
+            artist_id VARCHAR(512),
+            album_id VARCHAR(512),
+            version VARCHAR(512),
+            duration_seconds INTEGER NOT NULL,
+            listened_seconds INTEGER NOT NULL,
+            started_at DATETIME NOT NULL,
+            scrobbled_at DATETIME NOT NULL,
+            CONSTRAINT uq_listen_user_event UNIQUE (user_id, event_id)
+        )""",
+        "CREATE INDEX ix_listens_user_started ON listens (user_id, started_at)",
+        "CREATE INDEX ix_listens_user_track ON listens (user_id, track_id)",
+        "CREATE INDEX ix_listens_user_artist ON listens (user_id, artist)",
+        "CREATE INDEX ix_listens_user_album ON listens (user_id, album, artist)",
+    )),
+    ("0002_registration_invites", (
+        """CREATE TABLE registration_invites (
+            id VARCHAR(36) NOT NULL PRIMARY KEY,
+            code_hash VARCHAR(64) NOT NULL UNIQUE,
+            created_at DATETIME NOT NULL,
+            expires_at DATETIME NOT NULL,
+            consumed_at DATETIME,
+            revoked_at DATETIME
+        )""",
+    )),
+    ("0003_pairing_codes", (
+        "ALTER TABLE registration_invites ADD COLUMN kind VARCHAR(8) NOT NULL DEFAULT 'invite'",
+    )),
+)
 
 
-class Base(DeclarativeBase):
-    pass
+def to_db(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime(TIME_FORMAT)
 
 
-class UTCDateTime(TypeDecorator):
-    impl = DateTime
-    cache_ok = True
-
-    def process_bind_param(self, value, _dialect):
-        if value is None:
-            return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("timestamps must include a UTC offset")
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-
-    def process_result_value(self, value, _dialect):
-        if value is None:
-            return None
-        return value.replace(tzinfo=timezone.utc)
+def from_db(value: str) -> datetime:
+    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
-def make_engine(url: str):
-    engine = create_engine(
-        url,
-        connect_args={"check_same_thread": False, "timeout": 30},
-        pool_pre_ping=True,
-    )
-
-    @event.listens_for(engine, "connect")
-    def configure_sqlite(connection, _record):
-        cursor = connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA busy_timeout=30000")
-        cursor.execute("PRAGMA synchronous=FULL")
-        cursor.close()
-
-    with engine.connect() as connection:
-        connection.exec_driver_sql("PRAGMA journal_mode=WAL")
-    return engine
+def now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def make_session_factory(engine):
-    return sessionmaker(bind=engine, class_=Session, expire_on_commit=False)
+@contextmanager
+def connect(path):
+    """Conexión de un solo uso: confirma al salir y revierte si hay un error."""
+    connection = sqlite3.connect(str(path), timeout=30)
+    try:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=30000")
+        connection.execute("PRAGMA synchronous=FULL")
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 
-def get_session(request: Request):
-    factory = request.app.state.session_factory
-    with factory() as session:
-        yield session
+def _current_revision(connection):
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    existing = tables & set(LEGACY_COLUMNS)
+    if "alembic_version" not in tables:
+        if existing:
+            raise SystemExit(
+                "La base contiene tablas Listen sin tabla de versiones; "
+                "no se modificó para evitar una migración insegura."
+            )
+        return None
+    rows = connection.execute("SELECT version_num FROM alembic_version").fetchall()
+    if rows:
+        return rows[0][0]
+    if not existing:
+        return None
+    if not set(LEGACY_COLUMNS).issubset(tables):
+        raise SystemExit(
+            "La base contiene un esquema Listen incompleto sin versión; "
+            "no se modificó para evitar una pérdida de datos."
+        )
+    for table, columns in LEGACY_COLUMNS.items():
+        actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if not columns.issubset(actual):
+            raise SystemExit(f"La tabla {table} no coincide con el esquema inicial; no se modificó la base.")
+    return "0001_initial"
+
+
+def migrate(path):
+    connection = sqlite3.connect(str(path), timeout=30, isolation_level=None)
+    try:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=FULL")
+        # La transacción exclusiva evita que el servicio y la CLI migren a la vez.
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            current = _current_revision(connection)
+            revisions = [revision for revision, _statements in MIGRATIONS]
+            if current is not None and current not in revisions:
+                raise SystemExit(
+                    f"La base usa la versión {current}, más nueva que este servidor. Actualiza Sonaris Listen."
+                )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
+            )
+            for revision, statements in MIGRATIONS[revisions.index(current) + 1 if current else 0:]:
+                for statement in statements:
+                    connection.execute(statement)
+            connection.execute("DELETE FROM alembic_version")
+            connection.execute("INSERT INTO alembic_version (version_num) VALUES (?)", (revisions[-1],))
+            connection.execute("COMMIT")
+        except BaseException:
+            connection.execute("ROLLBACK")
+            raise
+    finally:
+        connection.close()

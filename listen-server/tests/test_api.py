@@ -1,44 +1,25 @@
-from datetime import datetime, timedelta, timezone
-from hashlib import sha256
+from datetime import timedelta
+import json
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from urllib.error import HTTPError
+from urllib.request import ProxyHandler, Request, build_opener
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import select
+from app import accounts, db
+from app.main import Handler, Server
 
-from app.db import Base
-from app.main import create_app
-from app.models import ApiToken, RegistrationInvite, User
-
-
-@pytest.fixture
-def fixture(tmp_path):
-    app = create_app(f"sqlite:///{tmp_path / 'test.sqlite3'}")
-    engine = app.state.engine
-    Base.metadata.create_all(engine)
-    factory = app.state.session_factory
-    tokens = {"alice": "alice-token", "bob": "bob-token"}
-    with factory() as session:
-        for username, raw_token in (("alice", tokens["alice"]), ("bob", tokens["bob"])):
-            user = User(
-                id=username,
-                navidrome_server="https://music.example.test",
-                navidrome_username=username,
-                created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-            )
-            session.add(user)
-            session.add(ApiToken(
-                id=f"{username}-token-id",
-                user_id=username,
-                label="test",
-                token_hash=sha256(raw_token.encode()).hexdigest(),
-                created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-            ))
-        session.commit()
-    with TestClient(app) as client:
-        yield client, tokens
+OPENER = build_opener(ProxyHandler({}))
+SERVER = "https://music.example.test"
 
 
-def event(event_id, **changes):
+class QuietHandler(Handler):
+    def log_message(self, *_args):
+        pass
+
+
+def event(event_id="9eec1ec1-59f9-4c64-853a-5e1f3a5c8c0d", **changes):
     body = {
         "event_id": event_id,
         "track_id": "navidrome-song-1",
@@ -50,192 +31,206 @@ def event(event_id, **changes):
         "version": "Live",
         "duration_seconds": 300,
         "listened_seconds": 150,
-        "started_at": "2025-03-01T10:00:00Z",
+        "started_at": "2025-03-01T10:00:00.250Z",
         "scrobbled_at": "2025-03-01T10:02:30Z",
     }
     body.update(changes)
     return body
 
 
-def auth(token):
-    return {"Authorization": f"Bearer {token}"}
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "test.sqlite3"
+        self.server = Server(("127.0.0.1", 0), self.path, origins=["null"])
+        self.server.RequestHandlerClass = QuietHandler
+        thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.tokens = {}
+        with db.connect(self.path) as connection:
+            for name in ("alice", "bob"):
+                user_id = accounts.create_user(connection, SERVER, name)
+                self.tokens[name] = accounts.issue_token(connection, user_id, "test")[1]
 
+    def call(self, path, body=None, user=None, token=None, headers=None, method=None):
+        headers = dict(headers or {})
+        token = token or self.tokens.get(user)
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        data = None
+        if body is not None:
+            headers.setdefault("Content-Type", "application/json")
+            data = json.dumps(body).encode()
+        request = Request(f"http://127.0.0.1:{self.server.server_port}{path}", data, headers, method=method)
+        try:
+            response = OPENER.open(request, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            raw = response.read()
+            return response.getcode(), json.loads(raw) if raw else None, response.headers
 
-def add_invite(client, code, expires_at=None):
-    now = datetime.now(timezone.utc)
-    with client.app.state.session_factory() as session:
-        session.add(RegistrationInvite(
-            id="invite-" + code[:8],
-            code_hash=sha256(code.encode()).hexdigest(),
-            created_at=now,
-            expires_at=expires_at or now + timedelta(days=1),
-        ))
-        session.commit()
+    def code(self, kind="pair", lifetime=timedelta(minutes=5)):
+        with db.connect(self.path) as connection:
+            return accounts.create_code(connection, kind, lifetime)[1]
 
+    def register(self, code, username="new-listener", server=SERVER, **kwargs):
+        return self.call("/api/v1/register", {
+            "invite_code": code, "navidrome_server": server,
+            "navidrome_username": username, "label": "browser",
+        }, **kwargs)
 
-def registration(code, username="new-listener"):
-    return {
-        "invite_code": code,
-        "navidrome_server": "https://music.example.test",
-        "navidrome_username": username,
-        "label": "browser",
-    }
+    def test_scrobble_is_idempotent_and_private_to_authenticated_user(self):
+        self.assertEqual(self.call("/api/v1/scrobbles", event(), "alice")[0], 201)
+        status, duplicate, _ = self.call("/api/v1/scrobbles", event(), "alice")
+        self.assertEqual((status, duplicate["duplicate"]), (200, True))
+        history = self.call("/api/v1/me/history", user="alice")[1]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["started_at"], "2025-03-01T10:00:00.250000Z")
+        self.assertEqual(self.call("/api/v1/me/history?user_id=alice", user="bob")[1], [])
+        self.assertEqual(self.call("/api/v1/me/history")[0], 401)
+        self.assertEqual(self.call("/api/v1/me", token="unknown")[0], 401)
 
+    def test_revoked_token_stops_working(self):
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE api_tokens SET revoked_at = ?", (db.to_db(db.now()),))
+        self.assertEqual(self.call("/api/v1/me", user="alice")[0], 401)
 
-def test_scrobble_is_idempotent_and_private_to_authenticated_user(fixture):
-    client, tokens = fixture
-    body = event("9eec1ec1-59f9-4c64-853a-5e1f3a5c8c0d")
+    def test_scrobble_rejects_invalid_events(self):
+        for changes in (
+            {"listened_seconds": 149},
+            {"started_at": "2025-03-01T10:00:00"},
+            {"title": "   "},
+            {"event_id": "not-a-uuid"},
+            {"duration_seconds": "300"},
+            {"scrobbled_at": "2024-01-01T00:00:00Z"},
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.call("/api/v1/scrobbles", event(**changes), "alice")[0], 422)
+        self.assertEqual(self.call("/api/v1/scrobbles", ["list"], "alice")[0], 422)
+        self.assertEqual(self.call("/api/v1/scrobbles", {"title": "x" * 70000}, "alice")[0], 413)
 
-    created = client.post("/api/v1/scrobbles", json=body, headers=auth(tokens["alice"]))
-    duplicate = client.post("/api/v1/scrobbles", json=body, headers=auth(tokens["alice"]))
-    assert created.status_code == 201
-    assert duplicate.status_code == 200
-    assert duplicate.json()["duplicate"] is True
+    def test_rankings_wrapped_and_pagination_use_real_listens(self):
+        self.call("/api/v1/scrobbles", event(), "alice")
+        self.call("/api/v1/scrobbles", event(
+            "a01d1411-a41e-43c2-9260-5d4cb97caa44",
+            started_at="2025-03-02T10:00:00Z", scrobbled_at="2025-03-02T10:02:30Z",
+        ), "alice")
 
-    alice = client.get("/api/v1/me/history", headers=auth(tokens["alice"]))
-    bob = client.get(
-        "/api/v1/me/history?user_id=alice",
-        headers=auth(tokens["bob"]),
-    )
-    assert len(alice.json()) == 1
-    assert alice.json()[0]["started_at"].endswith("Z")
-    assert bob.json() == []
-    assert client.get("/api/v1/me/history").status_code == 401
+        def get(path):
+            status, body, _ = self.call("/api/v1/me/" + path, user="alice")
+            self.assertEqual(status, 200, body)
+            return body
 
+        summary = get("stats?period=all_time")
+        self.assertEqual((summary["listen_count"], summary["listened_seconds"], summary["unique_tracks"]), (2, 300, 1))
+        self.assertEqual(get("top/tracks")["items"][0]["listen_count"], 2)
+        self.assertEqual(get("top/artists")["items"][0]["name"], "Artist")
+        self.assertEqual(get("top/albums")["items"][0], {
+            "album": "Album", "name": "Album", "artist": "Artist",
+            "listen_count": 2, "listened_seconds": 300,
+        })
+        wrapped = get("wrapped/2025")
+        self.assertEqual(wrapped["listen_count"], 2)
+        self.assertEqual(wrapped["monthly"][2], {"month": 3, "listen_count": 2, "listened_seconds": 300})
+        self.assertEqual(len(wrapped["monthly"]), 12)
+        first = get("history?limit=1")
+        second = get("history?limit=1&cursor=" + first[0]["id"])
+        self.assertLess(second[0]["started_at"], first[0]["started_at"])
+        self.assertEqual(len(get("history?before=2025-03-02T00:00:00Z")), 1)
+        self.assertEqual(len(get("activity?limit=5")), 2)
+        for path, status in (
+            ("history?limit=0", 422), ("stats?period=never", 422), ("wrapped/1999", 422),
+            ("top/genres", 404), ("history?cursor=none", 400),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("/api/v1/me/" + path, user="alice")[0], status)
 
-def test_registration_consumes_invite_and_returns_an_isolated_token(fixture):
-    client, _ = fixture
-    code = "one-time-registration-code-that-is-long-enough"
-    add_invite(client, code)
+    def test_invite_creates_an_isolated_account_only_once(self):
+        code = self.code("invite")
+        status, body, headers = self.register(code)
+        self.assertEqual((status, body["kind"]), (201, "invite"))
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        account = self.call("/api/v1/me", token=body["token"])[1]
+        self.assertEqual(account["id"], body["user_id"])
+        self.assertEqual(self.call("/api/v1/me/history", token=body["token"])[1], [])
+        self.assertEqual(self.register(code, "another")[0], 400)
+        with db.connect(self.path) as connection:
+            stored = [row[0] for row in connection.execute("SELECT token_hash FROM api_tokens")]
+        self.assertNotIn(body["token"], stored)
+        self.assertIn(accounts.digest(body["token"]), stored)
 
-    response = client.post("/api/v1/register", json=registration(code))
-    assert response.status_code == 201
-    assert response.headers["Cache-Control"] == "no-store"
-    body = response.json()
-    assert body["navidrome_username"] == "new-listener"
-    account = client.get("/api/v1/me", headers=auth(body["token"]))
-    assert account.status_code == 200
-    assert account.json()["id"] == body["user_id"]
-    assert account.json()["navidrome_server"] == "https://music.example.test"
-    assert account.json()["navidrome_username"] == "new-listener"
+    def test_invite_cannot_take_over_an_existing_identity_and_is_not_consumed(self):
+        code = self.code("invite")
+        self.assertEqual(self.register(code, "alice")[0], 409)
+        # Cambiar mayúsculas del host no debe saltarse la comprobación.
+        self.assertEqual(self.register(code, "alice", "https://MUSIC.example.test:443/")[0], 409)
+        self.assertEqual(self.register(code)[0], 201)
 
-    with client.app.state.session_factory() as session:
-        user = session.scalar(select(User).where(User.navidrome_username == "new-listener"))
-        token = session.scalar(select(ApiToken).where(ApiToken.user_id == user.id))
-        invite = session.scalar(
-            select(RegistrationInvite).where(
-                RegistrationInvite.code_hash == sha256(code.encode()).hexdigest()
-            )
+    def test_pairing_code_adds_a_device_to_the_existing_account(self):
+        code = self.code()
+        self.assertRegex(code, r"^[0-9]{8}$")
+        status, body, _ = self.register(f" {code[:4]}-{code[4:]} ", "alice", "https://Music.example.test/")
+        self.assertEqual((status, body["kind"]), (201, "pair"))
+        self.assertEqual(body["navidrome_server"], SERVER)
+        self.assertEqual(
+            self.call("/api/v1/me", token=body["token"])[1]["id"],
+            self.call("/api/v1/me", user="alice")[1]["id"],
         )
-        assert token.token_hash == sha256(body["token"].encode()).hexdigest()
-        assert token.token_hash != body["token"]
-        assert invite.consumed_at is not None
+        self.assertEqual(self.register(code, "alice")[0], 400)
 
-    reused = client.post("/api/v1/register", json=registration(code, "another-listener"))
-    assert reused.status_code == 400
-    assert client.get("/api/v1/me/history", headers=auth(body["token"])).json() == []
+    def test_only_the_latest_pairing_code_works_and_expired_codes_fail(self):
+        first, second = self.code(), self.code()
+        self.assertEqual(self.register(first)[0], 400)
+        self.assertEqual(self.register(second)[0], 201)
+        expired = self.code("invite", timedelta(seconds=-1))
+        self.assertEqual(self.register(expired, "late")[0], 400)
 
+    def test_registration_limits_attempts_and_ignores_headers_without_a_local_proxy(self):
+        # Desde 127.0.0.1 (cloudflared) cada IP declarada tiene su propio límite.
+        for _ in range(10):
+            self.assertEqual(self.register("wrong-code")[0], 400)
+        status, _body, headers = self.register("wrong-code")
+        self.assertEqual(status, 429)
+        self.assertGreater(int(headers["Retry-After"]), 0)
+        self.assertEqual(self.register("wrong-code", headers={"cf-connecting-ip": "203.0.113.1"})[0], 400)
+        remote = self.server.api
+        for _ in range(10):
+            with self.assertRaisesRegex(Exception, "no es válido"):
+                remote.register(*self.raw_attempt("203.0.113.9"))
+        with self.assertRaisesRegex(Exception, "Demasiados"):
+            remote.register(*self.raw_attempt("203.0.113.200"))
 
-def test_registration_rejects_expired_invites_without_creating_users(fixture):
-    client, _ = fixture
-    code = "expired-registration-code-that-is-long-enough"
-    add_invite(client, code, datetime.now(timezone.utc) - timedelta(seconds=1))
+    @staticmethod
+    def raw_attempt(spoofed):
+        body = json.dumps({
+            "invite_code": "wrong-code", "navidrome_server": SERVER, "navidrome_username": "x",
+        }).encode()
+        return {"content-type": "application/json", "cf-connecting-ip": spoofed}, body, "198.51.100.7"
 
-    response = client.post("/api/v1/register", json=registration(code))
+    def test_total_failures_are_capped_across_clients(self):
+        for index in range(100):
+            headers = {"cf-connecting-ip": f"203.0.113.{index}"}
+            self.assertEqual(self.register("wrong-code", headers=headers)[0], 400)
+        self.assertEqual(self.register(self.code(), headers={"cf-connecting-ip": "198.51.100.1"})[0], 429)
 
-    assert response.status_code == 400
-    with client.app.state.session_factory() as session:
-        assert session.scalar(select(User.id).where(User.navidrome_username == "new-listener")) is None
+    def test_cors_only_allows_configured_origins(self):
+        status, _body, headers = self.call("/api/v1/me", method="OPTIONS", headers={"Origin": "null"})
+        self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (204, "null"))
+        self.assertIn("Authorization", headers["Access-Control-Allow-Headers"])
+        status, _body, headers = self.call("/api/v1/me", method="OPTIONS", headers={"Origin": "https://evil.test"})
+        self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (400, None))
+        status, _body, headers = self.call("/api/v1/me", user="alice", headers={"Origin": "null"})
+        self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, "null"))
 
-
-def test_registration_does_not_consume_invite_for_an_existing_identity(fixture):
-    client, _ = fixture
-    code = "existing-identity-invite-code-is-long-enough"
-    add_invite(client, code)
-
-    conflict = client.post("/api/v1/register", json=registration(code, "alice"))
-    assert conflict.status_code == 409
-    registered = client.post("/api/v1/register", json=registration(code, "new-listener"))
-    assert registered.status_code == 201
-
-
-def test_registration_limits_repeated_attempts_from_one_client(fixture):
-    client, _ = fixture
-    payload = registration("invalid-invitation-code-that-is-long-enough")
-
-    for _ in range(10):
-        assert client.post("/api/v1/register", json=payload).status_code == 400
-
-    limited = client.post("/api/v1/register", json=payload)
-    assert limited.status_code == 429
-    assert int(limited.headers["Retry-After"]) > 0
-
-
-def test_registration_limit_ignores_client_ip_header_from_remote_peers(fixture):
-    client, _ = fixture
-    payload = registration("invalid-invitation-code-that-is-long-enough")
-
-    for attempt in range(10):
-        headers = {"cf-connecting-ip": f"203.0.113.{attempt}"}
-        assert client.post("/api/v1/register", json=payload, headers=headers).status_code == 400
-
-    spoofed = {"cf-connecting-ip": "203.0.113.200"}
-    assert client.post("/api/v1/register", json=payload, headers=spoofed).status_code == 429
+    def test_health_and_unknown_routes(self):
+        self.assertEqual(self.call("/healthz")[1]["status"], "ok")
+        self.assertEqual(self.call("/nope")[0], 404)
+        self.assertEqual(self.call("/api/v1/scrobbles", user="alice")[0], 405)
 
 
-def test_repeated_track_sessions_count_separately_and_rankings_use_real_listens(fixture):
-    client, tokens = fixture
-    client.post(
-        "/api/v1/scrobbles",
-        json=event("9eec1ec1-59f9-4c64-853a-5e1f3a5c8c0d"),
-        headers=auth(tokens["alice"]),
-    )
-    second = event(
-        "a01d1411-a41e-43c2-9260-5d4cb97caa44",
-        started_at="2025-03-02T10:00:00Z",
-        scrobbled_at="2025-03-02T10:02:30Z",
-    )
-    client.post("/api/v1/scrobbles", json=second, headers=auth(tokens["alice"]))
-
-    summary = client.get("/api/v1/me/stats?period=all_time", headers=auth(tokens["alice"])).json()
-    top = client.get("/api/v1/me/top/tracks?period=all_time", headers=auth(tokens["alice"])).json()
-    artists = client.get("/api/v1/me/top/artists?period=all_time", headers=auth(tokens["alice"])).json()
-    albums = client.get("/api/v1/me/top/albums?period=all_time", headers=auth(tokens["alice"])).json()
-    wrapped = client.get("/api/v1/me/wrapped/2025", headers=auth(tokens["alice"])).json()
-    first_page = client.get(
-        "/api/v1/me/history?limit=1",
-        headers=auth(tokens["alice"]),
-    ).json()
-    second_page = client.get(
-        "/api/v1/me/history?limit=1&cursor=" + first_page[0]["id"],
-        headers=auth(tokens["alice"]),
-    ).json()
-
-    assert summary["listen_count"] == 2
-    assert summary["listened_seconds"] == 300
-    assert top["items"][0]["listen_count"] == 2
-    assert artists["items"][0]["listen_count"] == 2
-    assert albums["items"][0]["listen_count"] == 2
-    assert wrapped["listen_count"] == 2
-    assert wrapped["top_artists"][0]["listen_count"] == 2
-    assert len(wrapped["monthly"]) == 12
-    assert wrapped["monthly"][2] == {"month": 3, "listen_count": 2, "listened_seconds": 300}
-    assert len(second_page) == 1
-    assert second_page[0]["started_at"] < first_page[0]["started_at"]
-
-
-def test_scrobble_rejects_short_play_and_invalid_timestamps(fixture):
-    client, tokens = fixture
-    too_short = event(
-        "9eec1ec1-59f9-4c64-853a-5e1f3a5c8c0d",
-        listened_seconds=149,
-    )
-    result = client.post("/api/v1/scrobbles", json=too_short, headers=auth(tokens["alice"]))
-    assert result.status_code == 422
-
-    naive_timestamp = event(
-        "a01d1411-a41e-43c2-9260-5d4cb97caa44",
-        started_at="2025-03-01T10:00:00",
-    )
-    result = client.post("/api/v1/scrobbles", json=naive_timestamp, headers=auth(tokens["alice"]))
-    assert result.status_code == 422
+if __name__ == "__main__":
+    unittest.main()

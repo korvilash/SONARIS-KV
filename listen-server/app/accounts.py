@@ -1,0 +1,115 @@
+"""Usuarios, tokens y códigos. Solo se guardan hashes de tokens y códigos."""
+from datetime import timedelta
+from hashlib import sha256
+import re
+import secrets
+import sqlite3
+from uuid import uuid4
+
+from .db import now, to_db
+from .identity import identity_key
+
+PAIR_MINUTES = 15
+
+
+class AccountError(Exception):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def digest(secret: str) -> str:
+    return sha256(secret.encode("utf-8")).hexdigest()
+
+
+def normalize_code(code: str) -> str:
+    """Los códigos numéricos se pueden escribir con espacios o guiones."""
+    code = code.strip()
+    compact = re.sub(r"[\s-]", "", code)
+    return compact if re.fullmatch(r"[0-9]{8}", compact) else code
+
+
+def find_user(connection, server: str, username: str):
+    wanted = identity_key(server, username)
+    for row in connection.execute("SELECT * FROM users ORDER BY created_at, id"):
+        try:
+            if identity_key(row["navidrome_server"], row["navidrome_username"]) == wanted:
+                return row
+        except ValueError:
+            continue
+    return None
+
+
+def create_user(connection, server: str, username: str) -> str:
+    user_id = str(uuid4())
+    connection.execute(
+        "INSERT INTO users (id, navidrome_server, navidrome_username, created_at) VALUES (?, ?, ?, ?)",
+        (user_id, server, username, to_db(now())),
+    )
+    return user_id
+
+
+def issue_token(connection, user_id: str, label: str):
+    raw_token = secrets.token_urlsafe(48)
+    token_id = str(uuid4())
+    connection.execute(
+        "INSERT INTO api_tokens (id, user_id, label, token_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+        (token_id, user_id, label, digest(raw_token), to_db(now())),
+    )
+    return token_id, raw_token
+
+
+def create_code(connection, kind: str, lifetime: timedelta):
+    """kind="pair": dispositivo propio, puede unirse a una cuenta existente.
+    kind="invite": otra persona, solo puede crear una cuenta nueva."""
+    current = now()
+    if kind == "pair":
+        # Solo queda activo el último código de emparejamiento.
+        connection.execute("DELETE FROM registration_invites WHERE kind = 'pair'")
+    while True:
+        code = f"{secrets.randbelow(10 ** 8):08d}" if kind == "pair" else secrets.token_urlsafe(32)
+        code_id = str(uuid4())
+        expires_at = current + lifetime
+        try:
+            connection.execute(
+                "INSERT INTO registration_invites (id, code_hash, created_at, expires_at, kind) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (code_id, digest(code), to_db(current), to_db(expires_at), kind),
+            )
+        except sqlite3.IntegrityError:
+            continue
+        return code_id, code, expires_at
+
+
+def redeem_code(connection, code: str, server: str, username: str, label: str) -> dict:
+    current = to_db(now())
+    code_hash = digest(normalize_code(code))
+    # El UPDATE es lo primero: toma el bloqueo de escritura y consume el código
+    # de forma atómica. Cualquier error posterior lo revierte.
+    consumed = connection.execute(
+        "UPDATE registration_invites SET consumed_at = ? WHERE code_hash = ? "
+        "AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+        (current, code_hash, current),
+    )
+    if consumed.rowcount != 1:
+        raise AccountError(400, "El código no es válido o ha caducado.")
+    kind = connection.execute(
+        "SELECT kind FROM registration_invites WHERE code_hash = ?", (code_hash,)
+    ).fetchone()[0]
+    user = find_user(connection, server, username)
+    if user is not None and kind != "pair":
+        raise AccountError(409, "Esta identidad ya tiene una cuenta Listen.")
+    if user is None:
+        user_id = create_user(connection, server, username)
+    else:
+        user_id = user["id"]
+        server, username = user["navidrome_server"], user["navidrome_username"]
+    _token_id, raw_token = issue_token(connection, user_id, label)
+    return {
+        "user_id": user_id,
+        "token": raw_token,
+        "navidrome_server": server,
+        "navidrome_username": username,
+        "kind": kind,
+    }

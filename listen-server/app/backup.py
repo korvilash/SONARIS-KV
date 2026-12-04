@@ -9,15 +9,23 @@ import sys
 from urllib.parse import quote
 from uuid import uuid4
 
-from .config import database_url
+from .config import database_path
 
 
-def live_database_path() -> Path:
-    prefix = "sqlite:///"
-    url = database_url()
-    if not url.startswith(prefix):
-        raise SystemExit("El servicio está configurado con una URL de DB no SQLite.")
-    return Path(url[len(prefix):]).resolve()
+def default_destination() -> Path:
+    # Sin termux-setup-storage no existe el almacenamiento compartido.
+    shared = Path.home() / "storage" / "shared"
+    if shared.is_dir():
+        folder = shared / "SonarisListen" / "backups"
+    else:
+        folder = database_path().parent / "backups"
+        print(
+            "Aviso: sin almacenamiento compartido; la copia queda en la zona privada de Termux "
+            "y se pierde al desinstalarlo. Ejecuta termux-setup-storage.",
+            file=sys.stderr,
+        )
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    return folder / f"listen-{timestamp}.sqlite3"
 
 
 def check_integrity(path: Path):
@@ -29,7 +37,7 @@ def check_integrity(path: Path):
 
 
 def backup_database(destination: Path):
-    source_path = live_database_path()
+    source_path = database_path()
     if not source_path.is_file():
         raise SystemExit(f"No existe la base de datos: {source_path}")
     destination = destination.expanduser().resolve()
@@ -66,7 +74,7 @@ def backup_database(destination: Path):
 
 
 def restore_database(source_path: Path):
-    live_path = live_database_path()
+    live_path = database_path()
     source_path = source_path.expanduser().resolve()
     if source_path == live_path or not source_path.is_file():
         raise SystemExit("Indica un archivo de backup existente y distinto de la DB activa.")
@@ -97,12 +105,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "create":
-        if args.output:
-            destination = args.output
-        else:
-            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            destination = Path.home() / "storage" / "shared" / "SonarisListen" / "backups" / \
-                f"listen-{timestamp}.sqlite3"
+        destination = args.output or default_destination()
         backup_database(destination)
     elif args.command == "verify":
         check_integrity(args.path.expanduser().resolve())

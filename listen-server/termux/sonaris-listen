@@ -1,0 +1,65 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Comando de administración; install.sh lo copia a $PREFIX/bin.
+set -eu
+
+ENV_FILE="$HOME/.config/sonaris-listen/env.sh"
+if [ ! -f "$ENV_FILE" ]; then
+  printf "Sonaris Listen no está instalado (falta %s).\n" "$ENV_FILE" >&2
+  exit 1
+fi
+. "$ENV_FILE"
+export SVDIR="$PREFIX/var/service"
+export LOGDIR="$PREFIX/var/log"
+TERMUX_DIR="$SONARIS_LISTEN_PROJECT/listen-server/termux"
+cd "$SONARIS_LISTEN_PROJECT/listen-server"
+
+services() {
+  for name in sonaris-listen sonaris-listen-backup sonaris-listen-tunnel; do
+    if [ -x "$SVDIR/$name/run" ]; then
+      sv "$1" "$name"
+    fi
+  done
+}
+
+command=${1:-help}
+[ "$#" -eq 0 ] || shift
+case "$command" in
+  start)
+    service-daemon start >/dev/null 2>&1 || true
+    services up
+    ;;
+  stop) services down ;;
+  restart) services down; services up ;;
+  logs) tail -n "${1:-50}" "$LOGDIR/sv/sonaris-listen/current" ;;
+  backup) exec python -m app.backup create "$@" ;;
+  restore)
+    [ "$#" -eq 1 ] || { printf "Uso: sonaris-listen restore RUTA_DEL_BACKUP\n" >&2; exit 2; }
+    case "$1" in /*) source=$1 ;; *) source="$OLDPWD/$1" ;; esac
+    sv down sonaris-listen-backup
+    sv down sonaris-listen
+    python -m app.backup restore "$source" --confirm
+    sv up sonaris-listen
+    sv up sonaris-listen-backup
+    ;;
+  update) exec sh "$TERMUX_DIR/update.sh" ;;
+  tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;
+  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token)
+    exec python -m app.cli "$command" "$@"
+    ;;
+  *)
+    cat <<'EOF'
+Uso: sonaris-listen COMANDO
+
+  pair      Código para conectar un dispositivo tuyo
+  status    Estado y dirección del servidor
+  start | stop | restart | logs
+  update    Descargar la última versión (con copia previa)
+  backup    Copia de seguridad ahora
+  restore RUTA
+  devices   Dispositivos conectados
+  revoke-token --token-id ID
+  invite    Invitación para otra persona
+  tunnel    Activar el túnel de Cloudflare
+EOF
+    ;;
+esac

@@ -151,12 +151,12 @@ AVPlay codecs or remote behavior on a physical TV.
 
 ## Sonaris Listen API
 
-The independent Python/SQLite service, API reference, Termux installation,
-steps to connect Sonaris KV to the Termux server, backup/restore, and Docker
-instructions are in
+The independent Python/SQLite service uses only the standard library. On Termux
+one installer sets it up, and `sonaris-listen pair` prints the address and the
+one-time code to type in the app's Listen section. Installation, API reference,
+backup/restore, and Docker instructions are in
 [`listen-server/README.md`](./listen-server/README.md). The API stores only
-hashed Listen tokens and never receives Navidrome passwords. Configure a
-separate Listen user/token for every Navidrome identity.
+hashes of tokens and codes and never receives Navidrome passwords.
 
 ## Windows desktop app
 
@@ -169,7 +169,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.13-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.14-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if

@@ -1,182 +1,213 @@
 import argparse
-from datetime import datetime, timedelta, timezone
-from hashlib import sha256
-import secrets
-from uuid import uuid4
+from datetime import timedelta
+import json
+import socket
+import sys
+from urllib.request import ProxyHandler, build_opener
 
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import inspect, select, text
-
-from .config import database_url
-from .db import make_engine, make_session_factory
+from . import accounts, db
+from .config import database_path, listen_host, listen_port, public_url
 from .identity import normalize_navidrome_identity
-from .models import ApiToken, RegistrationInvite, User
 
 
-def migration_config() -> Config:
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", database_url().replace("%", "%%"))
-    return config
+def local_addresses() -> list:
+    """IP de la red local sin depender de herramientas que Android restringe."""
+    found = []
+    # Conectar un socket UDP no envía nada: solo elige la interfaz de salida.
+    for target in ("192.168.0.1", "10.255.255.255", "8.8.8.8"):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect((target, 80))
+                address = probe.getsockname()[0]
+            except OSError:
+                continue
+        if not address.startswith(("127.", "0.")) and address not in found:
+            found.append(address)
+    return found
 
 
-def issue_token(session, user_id: str, label: str):
-    user = session.get(User, user_id)
-    if user is None:
-        raise SystemExit(f"No existe el usuario {user_id}.")
-    raw_token = secrets.token_urlsafe(48)
-    token = ApiToken(
-        id=str(uuid4()),
-        user_id=user.id,
-        label=label,
-        token_hash=sha256(raw_token.encode("utf-8")).hexdigest(),
-        created_at=datetime.now(timezone.utc),
-    )
-    session.add(token)
-    session.commit()
-    print(f"Token ID: {token.id}")
+def app_addresses() -> list:
+    """Lo que hay que escribir en la app; añade http:// y el puerto 8765 sola."""
+    if public_url():
+        return [public_url()]
+    host, port = listen_host(), listen_port()
+    if host in ("127.0.0.1", "localhost"):
+        hosts = ["127.0.0.1"]
+    elif host in ("0.0.0.0", ""):
+        hosts = local_addresses()
+    else:
+        hosts = [host]
+    return [value if port == 8765 else f"{value}:{port}" for value in hosts]
+
+
+def server_running() -> bool:
+    host = listen_host()
+    if host in ("0.0.0.0", ""):
+        host = "127.0.0.1"
+    try:
+        with build_opener(ProxyHandler({})).open(f"http://{host}:{listen_port()}/healthz", timeout=3) as response:
+            return json.load(response).get("service") == "sonaris-listen"
+    except (OSError, ValueError):
+        return False
+
+
+def print_addresses():
+    addresses = app_addresses()
+    if not addresses:
+        print("  (no se detectó la IP: mírala en los ajustes Wi-Fi del teléfono)")
+    for address in addresses:
+        print(f"  {address}")
+
+
+def pair():
+    with db.connect(database_path()) as connection:
+        _code_id, code, _expires = accounts.create_code(
+            connection, "pair", timedelta(minutes=accounts.PAIR_MINUTES)
+        )
+    print("\nEn Sonaris KV inicia sesión, abre Listen y escribe:\n")
+    print("Dirección del servidor:")
+    print_addresses()
+    print(f"\nCódigo:  {code[:4]}-{code[4:]}\n")
+    print(f"Vale para un solo dispositivo y caduca en {accounts.PAIR_MINUTES} minutos.")
+    print("Es solo para tus dispositivos; para otras personas usa 'invite'.")
+    if not server_running():
+        print("\nAviso: el servidor no responde todavía. Arráncalo antes de conectar.", file=sys.stderr)
+
+
+def status():
+    print(f"Servidor: {'en marcha' if server_running() else 'parado'}")
+    print("Direcciones para la app:")
+    print_addresses()
+    print(f"Base de datos: {database_path()}")
+    with db.connect(database_path()) as connection:
+        users = connection.execute("SELECT count(*) FROM users").fetchone()[0]
+        listens = connection.execute("SELECT count(*) FROM listens").fetchone()[0]
+    print(f"Usuarios: {users}\nEscuchas: {listens}")
+
+
+def devices():
+    with db.connect(database_path()) as connection:
+        rows = connection.execute(
+            "SELECT api_tokens.id, label, navidrome_username, user_id, api_tokens.created_at, revoked_at "
+            "FROM api_tokens JOIN users ON users.id = user_id ORDER BY api_tokens.created_at"
+        ).fetchall()
+    for row in rows:
+        state = "revocado" if row["revoked_at"] else "activo"
+        print(f"Token {row['id']} ({state})\n  {row['navidrome_username']} · {row['label']} · "
+              f"{row['created_at'][:16]} UTC · usuario {row['user_id']}")
+    if not rows:
+        print("Todavía no hay dispositivos conectados.")
+
+
+def serve():
+    from .main import Server
+
+    host, port = listen_host(), listen_port()
+    try:
+        server = Server((host, port), database_path())
+    except OSError as error:
+        raise SystemExit(f"No se pudo escuchar en {host}:{port}: {error}") from None
+    print(f"Sonaris Listen escuchando en {host}:{port}", file=sys.stderr, flush=True)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+def print_token(connection, user_id: str, label: str):
+    token_id, raw_token = accounts.issue_token(connection, user_id, label)
+    print(f"Token ID: {token_id}")
     print(f"Token (mostrar y guardar ahora; no se puede recuperar): {raw_token}")
 
 
-def stamp_unversioned_initial_schema(config: Config):
-    expected_columns = {
-        "users": {"id", "navidrome_server", "navidrome_username", "created_at"},
-        "api_tokens": {"id", "user_id", "label", "token_hash", "created_at", "revoked_at"},
-        "listens": {
-            "id", "user_id", "event_id", "track_id", "title", "artist", "album",
-            "artist_id", "album_id", "version", "duration_seconds", "listened_seconds",
-            "started_at", "scrobbled_at",
-        },
-    }
-    engine = make_engine(database_url())
-    should_stamp = False
-    try:
-        inspector = inspect(engine)
-        tables = set(inspector.get_table_names())
-        legacy_tables = set(expected_columns)
-        existing_legacy_tables = tables & legacy_tables
-        if "alembic_version" not in tables:
-            if existing_legacy_tables:
-                raise SystemExit(
-                    "La base contiene tablas Listen sin tabla de versiones; "
-                    "no se modificó para evitar una migración insegura."
-                )
-            return
-        with engine.connect() as connection:
-            revisions = connection.execute(
-                text("SELECT version_num FROM alembic_version")
-            ).scalars().all()
-        if revisions or not existing_legacy_tables:
-            return
-        if not legacy_tables.issubset(tables):
-            raise SystemExit(
-                "La base contiene un esquema Listen incompleto sin versión; "
-                "no se modificó para evitar una pérdida de datos."
-            )
-        for table, columns in expected_columns.items():
-            actual_columns = {column["name"] for column in inspector.get_columns(table)}
-            if not columns.issubset(actual_columns):
-                raise SystemExit(
-                    f"La tabla {table} no coincide con el esquema inicial; "
-                    "no se modificó la base."
-                )
-        should_stamp = True
-    finally:
-        engine.dispose()
-
-    if should_stamp:
-        command.stamp(config, "0001_initial")
-        print("Esquema inicial existente reconocido; versión 0001 marcada sin alterar los datos.")
+def administer(connection, args):
+    if args.command == "create-user":
+        try:
+            server, username = normalize_navidrome_identity(args.navidrome_server, args.username)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
+        if accounts.find_user(connection, server, username):
+            raise SystemExit("Esta identidad de Navidrome ya está registrada.")
+        user_id = accounts.create_user(connection, server, username)
+        print(f"Usuario Sonaris Listen: {user_id}")
+        print_token(connection, user_id, args.label)
+    elif args.command in ("create-invite", "invite"):
+        invite_id, code, expires_at = accounts.create_code(
+            connection, "invite", timedelta(days=args.expires_in_days)
+        )
+        print(f"Invitación ID: {invite_id}")
+        print(f"Código de invitación (mostrar y guardar ahora): {code}")
+        print(f"Caduca: {expires_at.isoformat()}")
+        print("Dirección del servidor:")
+        print_addresses()
+    elif args.command == "revoke-invite":
+        row = connection.execute(
+            "SELECT consumed_at FROM registration_invites WHERE id = ?", (args.invite_id,)
+        ).fetchone()
+        if row is None:
+            raise SystemExit(f"No existe la invitación {args.invite_id}.")
+        if row["consumed_at"] is not None:
+            raise SystemExit("La invitación ya fue utilizada.")
+        connection.execute(
+            "UPDATE registration_invites SET revoked_at = coalesce(revoked_at, ?) WHERE id = ?",
+            (db.to_db(db.now()), args.invite_id),
+        )
+        print("Invitación revocada.")
+    elif args.command == "create-token":
+        if connection.execute("SELECT 1 FROM users WHERE id = ?", (args.user_id,)).fetchone() is None:
+            raise SystemExit(f"No existe el usuario {args.user_id}.")
+        print_token(connection, args.user_id, args.label)
+    elif args.command == "revoke-token":
+        updated = connection.execute(
+            "UPDATE api_tokens SET revoked_at = coalesce(revoked_at, ?) WHERE id = ?",
+            (db.to_db(db.now()), args.token_id),
+        )
+        if updated.rowcount != 1:
+            raise SystemExit(f"No existe el token {args.token_id}.")
+        print("Token revocado.")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(prog="sonaris-listen")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("migrate", help="Apply database migrations")
-    create = commands.add_parser("create-user", help="Create a Listen identity")
+    commands.add_parser("serve", help="Arrancar la API")
+    commands.add_parser("pair", help="Código para conectar un dispositivo propio")
+    commands.add_parser("status", help="Estado y direcciones")
+    commands.add_parser("devices", help="Dispositivos y tokens emitidos")
+    commands.add_parser("migrate", help="Aplicar migraciones de la base")
+    create = commands.add_parser("create-user", help="Crear una identidad y su token a mano")
     create.add_argument("--navidrome-server", required=True)
     create.add_argument("--username", required=True)
     create.add_argument("--label", default="initial-device")
-    invite = commands.add_parser("create-invite", help="Create a one-use registration invite")
+    invite = commands.add_parser("create-invite", aliases=["invite"], help="Invitar a otra persona")
     invite.add_argument("--expires-in-days", type=int, default=7)
-    revoke_invite = commands.add_parser("revoke-invite", help="Revoke an unused registration invite")
+    revoke_invite = commands.add_parser("revoke-invite", help="Revocar una invitación sin usar")
     revoke_invite.add_argument("--invite-id", required=True)
-    token = commands.add_parser("create-token", help="Issue a token for an existing user")
+    token = commands.add_parser("create-token", help="Emitir un token para un usuario")
     token.add_argument("--user-id", required=True)
     token.add_argument("--label", required=True)
-    revoke = commands.add_parser("revoke-token", help="Revoke an API token")
+    revoke = commands.add_parser("revoke-token", help="Revocar un token")
     revoke.add_argument("--token-id", required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    if args.command == "migrate":
-        config = migration_config()
-        stamp_unversioned_initial_schema(config)
-        command.upgrade(config, "head")
-        print("Database migrations applied.")
-        return
-
-    if args.command == "create-invite" and not 1 <= args.expires_in_days <= 30:
+    if args.command in ("create-invite", "invite") and not 1 <= args.expires_in_days <= 30:
         parser.error("--expires-in-days debe estar entre 1 y 30.")
-
-    engine = make_engine(database_url())
-    factory = make_session_factory(engine)
-    with factory() as session:
-        if args.command == "create-user":
-            try:
-                server, username = normalize_navidrome_identity(
-                    args.navidrome_server, args.username
-                )
-            except ValueError as error:
-                raise SystemExit(str(error)) from error
-            if session.scalar(select(User.id).where(
-                User.navidrome_server == server, User.navidrome_username == username
-            )):
-                raise SystemExit("Esta identidad de Navidrome ya está registrada.")
-            user = User(
-                id=str(uuid4()),
-                navidrome_server=server,
-                navidrome_username=username,
-                created_at=datetime.now(timezone.utc),
-            )
-            session.add(user)
-            session.commit()
-            print(f"Usuario Sonaris Listen: {user.id}")
-            issue_token(session, user.id, args.label)
-        elif args.command == "create-invite":
-            raw_code = secrets.token_urlsafe(32)
-            now = datetime.now(timezone.utc)
-            invite = RegistrationInvite(
-                id=str(uuid4()),
-                code_hash=sha256(raw_code.encode("utf-8")).hexdigest(),
-                created_at=now,
-                expires_at=now + timedelta(days=args.expires_in_days),
-            )
-            session.add(invite)
-            session.commit()
-            print(f"Invitación ID: {invite.id}")
-            print(f"Código de invitación (mostrar y guardar ahora): {raw_code}")
-            print(f"Caduca: {invite.expires_at.isoformat()}")
-        elif args.command == "revoke-invite":
-            invite = session.get(RegistrationInvite, args.invite_id)
-            if invite is None:
-                raise SystemExit(f"No existe la invitación {args.invite_id}.")
-            if invite.consumed_at is not None:
-                raise SystemExit("La invitación ya fue utilizada.")
-            if invite.revoked_at is None:
-                invite.revoked_at = datetime.now(timezone.utc)
-                session.commit()
-            print("Invitación revocada.")
-        elif args.command == "create-token":
-            issue_token(session, args.user_id, args.label)
-        elif args.command == "revoke-token":
-            token = session.get(ApiToken, args.token_id)
-            if token is None:
-                raise SystemExit(f"No existe el token {args.token_id}.")
-            if token.revoked_at is None:
-                token.revoked_at = datetime.now(timezone.utc)
-                session.commit()
-            print("Token revocado.")
-    engine.dispose()
+    if args.command == "serve":
+        serve()
+        return
+    db.migrate(database_path())
+    if args.command == "migrate":
+        print("Database migrations applied.")
+    elif args.command == "pair":
+        pair()
+    elif args.command == "status":
+        status()
+    elif args.command == "devices":
+        devices()
+    else:
+        with db.connect(database_path()) as connection:
+            administer(connection, args)
 
 
 if __name__ == "__main__":

@@ -1,17 +1,15 @@
 #!/data/data/com.termux/files/usr/bin/sh
-set -eu
-
+exec 2>&1
 . "$HOME/.config/sonaris-listen/env.sh"
 cd "$SONARIS_LISTEN_PROJECT/listen-server" || exit 1
-PYTHON="$HOME/sonaris-listen-venv/bin/python"
 INTERVAL="${SONARIS_LISTEN_BACKUP_INTERVAL:-86400}"
 
 while :
 do
-  if "$PYTHON" -m app.backup create; then
+  if python -m app.backup create; then
     sleep "$INTERVAL"
   else
-    printf "Sonaris Listen backup failed; retrying in one hour.\n" >&2
+    printf "Sonaris Listen backup failed; retrying in one hour.\n"
     sleep 3600
   fi
 done

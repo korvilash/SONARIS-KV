@@ -1,83 +1,89 @@
 from datetime import datetime, timezone
-from typing import Literal
+import re
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
-
-
-class ScrobbleCreate(BaseModel):
-    event_id: UUID
-    track_id: str = Field(min_length=1, max_length=512)
-    title: str = Field(min_length=1, max_length=512)
-    artist: str = Field(min_length=1, max_length=512)
-    album: str = Field(default="", max_length=512)
-    artist_id: str | None = Field(default=None, max_length=512)
-    album_id: str | None = Field(default=None, max_length=512)
-    version: str | None = Field(default=None, max_length=512)
-    duration_seconds: int = Field(gt=0, le=86400)
-    listened_seconds: int = Field(ge=0, le=86400)
-    started_at: datetime
-    scrobbled_at: datetime
-
-    @field_validator("started_at", "scrobbled_at")
-    @classmethod
-    def require_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("timestamps must include a UTC offset")
-        return value.astimezone(timezone.utc)
-
-    @field_validator("track_id", "title", "artist", "album", "artist_id", "album_id", "version")
-    @classmethod
-    def trim_text(cls, value, info: ValidationInfo):
-        if value is None:
-            return value
-        value = value.strip()
-        if not value and info.field_name != "album":
-            return None
-        return value
-
-    @model_validator(mode="after")
-    def require_track_identity(self):
-        if not self.track_id or not self.title or not self.artist:
-            raise ValueError("track_id, title, and artist must not be blank")
-        return self
-
-    @model_validator(mode="after")
-    def require_scrobble_threshold(self):
-        threshold = min(self.duration_seconds / 2, 240)
-        if self.listened_seconds < threshold:
-            raise ValueError("listened_seconds does not meet the scrobble threshold")
-        if self.scrobbled_at < self.started_at:
-            raise ValueError("scrobbled_at must not precede started_at")
-        return self
-
-
-class RegistrationCreate(BaseModel):
-    invite_code: str = Field(min_length=32, max_length=128)
-    navidrome_server: str = Field(min_length=1, max_length=2048)
-    navidrome_username: str = Field(min_length=1, max_length=255)
-    label: str = Field(default="Sonaris KV", min_length=1, max_length=120)
-
-
-class ListenRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    event_id: str
-    track_id: str
-    title: str
-    artist: str
-    album: str
-    artist_id: str | None
-    album_id: str | None
-    version: str | None
-    duration_seconds: int
-    listened_seconds: int
-    started_at: datetime
-    scrobbled_at: datetime
-
-
-Period = Literal[
+PERIODS = (
     "this_week", "last_week", "this_month", "last_month",
     "this_year", "last_year", "all_time",
-]
+)
+
+
+class ValidationError(ValueError):
+    pass
+
+
+def parse_datetime(value, name: str) -> datetime:
+    if not isinstance(value, str):
+        raise ValidationError(f"{name} must be an ISO 8601 date")
+    text = value.strip()
+    if text[-1:] in ("Z", "z"):
+        text = text[:-1] + "+00:00"
+    # Python < 3.11 solo admite 3 o 6 decimales.
+    text = re.sub(r"\.([0-9]+)", lambda match: "." + match.group(1)[:6].ljust(6, "0"), text)
+    try:
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValidationError(f"{name} must include a UTC offset")
+        return parsed.astimezone(timezone.utc)
+    except ValidationError:
+        raise
+    except (ValueError, OverflowError):
+        raise ValidationError(f"{name} must be an ISO 8601 date") from None
+
+
+def format_datetime(value):
+    return None if value is None else value.isoformat().replace("+00:00", "Z")
+
+
+def _text(body, name, minimum=0, maximum=512, default=None) -> str:
+    value = body.get(name, default)
+    if not isinstance(value, str) or not minimum <= len(value) <= maximum:
+        raise ValidationError(f"{name} must be a string of {minimum} to {maximum} characters")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValidationError(f"{name} is not valid Unicode") from None
+    return value
+
+
+def _integer(body, name, minimum, maximum) -> int:
+    value = body.get(name)
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValidationError(f"{name} must be an integer between {minimum} and {maximum}")
+    return value
+
+
+def scrobble(body: dict) -> dict:
+    try:
+        event_id = str(UUID(_text(body, "event_id", 1, 64)))
+    except ValueError:
+        raise ValidationError("event_id must be a UUID") from None
+    result = {"event_id": event_id}
+    for name in ("track_id", "title", "artist"):
+        result[name] = _text(body, name, 1).strip()
+        if not result[name]:
+            raise ValidationError("track_id, title, and artist must not be blank")
+    result["album"] = _text(body, "album", default="").strip()
+    for name in ("artist_id", "album_id", "version"):
+        result[name] = None if body.get(name) is None else (_text(body, name).strip() or None)
+    result["duration_seconds"] = _integer(body, "duration_seconds", 1, 86400)
+    result["listened_seconds"] = _integer(body, "listened_seconds", 0, 86400)
+    result["started_at"] = parse_datetime(body.get("started_at"), "started_at")
+    result["scrobbled_at"] = parse_datetime(body.get("scrobbled_at"), "scrobbled_at")
+    if result["listened_seconds"] < min(result["duration_seconds"] / 2, 240):
+        raise ValidationError("listened_seconds does not meet the scrobble threshold")
+    if result["scrobbled_at"] < result["started_at"]:
+        raise ValidationError("scrobbled_at must not precede started_at")
+    return result
+
+
+def registration(body: dict) -> dict:
+    # "invite_code" admite tanto invitaciones como códigos de emparejamiento.
+    return {
+        "code": _text(body, "invite_code", 8, 128),
+        "server": _text(body, "navidrome_server", 1, 2048),
+        "username": _text(body, "navidrome_username", 1, 255),
+        "label": _text(body, "label", 1, 120, default="Sonaris KV").strip() or "Sonaris KV",
+    }

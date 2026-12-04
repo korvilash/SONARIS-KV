@@ -1,0 +1,5 @@
+#!/data/data/com.termux/files/usr/bin/sh
+termux-wake-lock
+export SVDIR="$PREFIX/var/service"
+export LOGDIR="$PREFIX/var/log"
+service-daemon start

@@ -29,5 +29,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+      # El servidor y sus tests usan solo la biblioteca estándar.
+      - run: python -m unittest -v
+      - run: for script in termux/*; do sh -n "$script"; done

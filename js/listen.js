@@ -4,6 +4,8 @@
   var CONFIG_KEY = 'sonaris-kv.listen-config.v1';
   var DATABASE_NAME = 'sonaris-kv-listen';
   var STORE_NAME = 'outbox';
+  var DEFAULT_PORT = '8765';
+  var REQUEST_TIMEOUT_MS = 15000;
   var errorMessage = '';
   var config = readConfig();
   var currentIdentity = null;
@@ -15,6 +17,7 @@
   var listeners = [];
   var databasePromise = null;
   var flushPromise = null;
+  var flushAgain = false;
 
   function readConfig() {
     try {
@@ -46,6 +49,57 @@
     } catch (error) {
       return false;
     }
+  }
+
+  // Red local o privada (incluye Tailscale): ahí se admite HTTP.
+  function isPrivateHost(hostname) {
+    var host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+      var parts = host.split('.').map(Number);
+      return parts[0] === 10 || parts[0] === 127 ||
+        (parts[0] === 192 && parts[1] === 168) ||
+        (parts[0] === 169 && parts[1] === 254) ||
+        (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+        (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127);
+    }
+    if (host.indexOf(':') !== -1) return host === '::1' || /^f[cde]/.test(host);
+    return Boolean(host) && (host.indexOf('.') === -1 || /\.(local|lan|home\.arpa)$/.test(host));
+  }
+
+  // Permite escribir solo "192.168.1.25": completa el esquema y, en la red
+  // local, el puerto por defecto. Una URL completa se respeta.
+  function normalizeEndpoint(value) {
+    var text = String(value || '').trim().replace(/\/+$/, '');
+    if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text;
+    try {
+      var parsed = new root.URL('http://' + text);
+      if (!isPrivateHost(parsed.hostname)) return 'https://' + text;
+      var slash = text.indexOf('/');
+      var authority = slash === -1 ? text : text.slice(0, slash);
+      var path = slash === -1 ? '' : text.slice(slash);
+      if (!/:\d+$/.test(authority)) authority += ':' + DEFAULT_PORT;
+      return 'http://' + authority + path;
+    } catch (error) {
+      return text;
+    }
+  }
+
+  // Sin límite, un teléfono dormido dejaría la sincronización colgada.
+  function send(url, options) {
+    return new Promise(function (resolve, reject) {
+      var timer = root.setTimeout && root.setTimeout(function () {
+        reject(new Error('Sonaris Listen no respondió a tiempo. Comprueba que el servidor está encendido.'));
+      }, REQUEST_TIMEOUT_MS);
+      function done() { if (timer) root.clearTimeout(timer); }
+      root.fetch(url, options).then(function (response) {
+        done();
+        resolve(response);
+      }, function () {
+        done();
+        reject(new Error('No se pudo conectar con Sonaris Listen. Comprueba la dirección, ' +
+          'que el servidor está en marcha y que ambos están en la misma red.'));
+      });
+    });
   }
 
   function identityKey(server, username) {
@@ -164,9 +218,11 @@
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
-    return root.fetch(targetConfig.endpoint + path, options).then(function (response) {
+    return send(targetConfig.endpoint + path, options).then(function (response) {
       if (!response.ok) {
-        var error = new Error('La API de Sonaris Listen respondió con HTTP ' + response.status + '.');
+        var error = new Error(response.status === 401
+          ? 'Este dispositivo ya no está autorizado. Vuelve a conectarlo con un código nuevo.'
+          : 'La API de Sonaris Listen respondió con HTTP ' + response.status + '.');
         error.status = response.status;
         throw error;
       }
@@ -187,7 +243,10 @@
   }
 
   function flush() {
-    if (flushPromise) return flushPromise;
+    if (flushPromise) {
+      flushAgain = true;
+      return flushPromise;
+    }
     if (!currentIdentity) {
       pendingCount = 0;
       rejectedCount = 0;
@@ -236,7 +295,9 @@
       });
     }).then(function (status) {
       flushPromise = null;
-      return status;
+      var again = flushAgain && !errorMessage;
+      flushAgain = false;
+      return again ? flush() : status;
     });
     return flushPromise;
   }
@@ -267,10 +328,10 @@
   }
 
   function configure(endpoint, token, persist) {
-    endpoint = String(endpoint || '').trim().replace(/\/+$/, '');
+    endpoint = normalizeEndpoint(endpoint);
     token = String(token || '').trim();
     if (!validEndpoint(endpoint)) {
-      return Promise.reject(new Error('Escribe una URL HTTP(S) válida para Sonaris Listen.'));
+      return Promise.reject(new Error('Escribe la dirección de tu servidor Sonaris Listen.'));
     }
     if (!token) return Promise.reject(new Error('El token de Sonaris Listen es obligatorio.'));
     var nextConfig = { endpoint: endpoint, token: token };
@@ -301,21 +362,25 @@
   }
 
   function register(endpoint, inviteCode, persist) {
-    endpoint = String(endpoint || '').trim().replace(/\/+$/, '');
+    endpoint = normalizeEndpoint(endpoint);
     inviteCode = String(inviteCode || '').trim();
+    // El código de emparejamiento se puede escribir con espacios o guiones.
+    var digits = inviteCode.replace(/[\s-]/g, '');
+    if (/^\d{8}$/.test(digits)) inviteCode = digits;
     if (!validEndpoint(endpoint)) {
-      return Promise.reject(new Error('Escribe una URL HTTPS válida para Sonaris Listen.'));
+      return Promise.reject(new Error('Escribe la dirección de tu servidor Sonaris Listen.'));
     }
-    if (new root.URL(endpoint).protocol !== 'https:') {
-      return Promise.reject(new Error('El registro global requiere una API HTTPS.'));
+    var target = new root.URL(endpoint);
+    if (target.protocol !== 'https:' && !isPrivateHost(target.hostname)) {
+      return Promise.reject(new Error('Fuera de la red local, la dirección debe usar HTTPS.'));
     }
     if (!inviteCode) {
-      return Promise.reject(new Error('Escribe el código de invitación.'));
+      return Promise.reject(new Error('Escribe el código que muestra el servidor.'));
     }
     if (!currentIdentityServer || !currentIdentityUsername) {
-      return Promise.reject(new Error('Inicia sesión en Navidrome antes de crear tu cuenta Listen.'));
+      return Promise.reject(new Error('Inicia sesión en Navidrome antes de conectar Sonaris Listen.'));
     }
-    return root.fetch(endpoint + '/api/v1/register', {
+    return send(endpoint + '/api/v1/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -337,10 +402,12 @@
         throw new Error('La API no devolvió un token de Sonaris Listen válido.');
       }
       return configure(endpoint, registration.token, persist).then(function (status) {
-        return { token: registration.token, userId: registration.user_id, status: status };
+        return { token: registration.token, userId: registration.user_id,
+          kind: registration.kind, status: status };
       }, function (error) {
         error.registrationToken = registration.token;
         error.registrationUserId = registration.user_id;
+        error.registrationKind = registration.kind;
         throw error;
       });
     });

@@ -228,3 +228,54 @@ test('forgetting the connection removes the stored token', async () => {
   assert.equal(fixture.listen.isConfigured(), false);
   assert.equal(fixture.values['sonaris-kv.listen-config.v1'], undefined);
 });
+
+test('a bare LAN address and a spaced pairing code are enough to connect', async () => {
+  const fixture = createListen({
+    fetch(url) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          user_id: 'user', token: 'paired-token', kind: 'pair',
+          navidrome_server: 'https://music.example.test',
+          navidrome_username: 'listener'
+        })
+      });
+    }
+  });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener');
+  const result = await fixture.listen.register('192.168.1.25', ' 1234-5678 ', false);
+
+  assert.equal(result.kind, 'pair');
+  assert.equal(fixture.requests[0].url, 'http://192.168.1.25:8765/api/v1/register');
+  assert.equal(JSON.parse(fixture.requests[0].init.body).invite_code, '12345678');
+  assert.equal(fixture.listen.getEndpoint(), 'http://192.168.1.25:8765');
+  assert.equal(fixture.values['sonaris-kv.listen-config.v1'], undefined);
+});
+
+test('addresses are completed without downgrading public servers to HTTP', async () => {
+  const fixture = createListen();
+  for (const [typed, expected] of [
+    ['movil.local:9000', 'http://movil.local:9000'],
+    ['100.101.102.103', 'http://100.101.102.103:8765'],
+    ['listen.example.net', 'https://listen.example.net'],
+    ['http://192.168.1.25/', 'http://192.168.1.25']
+  ]) {
+    await fixture.listen.configure(typed, 'token', false);
+    assert.equal(fixture.listen.getEndpoint(), expected, typed);
+  }
+  await fixture.listen.setIdentity('https://music.example.test', 'listener');
+  await assert.rejects(
+    fixture.listen.register('http://listen.example.net', '12345678', false),
+    /HTTPS/
+  );
+});
+
+test('an unreachable server and a revoked token explain what to do', async () => {
+  const offline = createListen({ fetch: () => Promise.reject(new TypeError('Failed to fetch')) });
+  await assert.rejects(offline.listen.configure('192.168.1.25', 'token', false), /misma red/);
+  const revoked = createListen({
+    fetch: () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) })
+  });
+  await assert.rejects(revoked.listen.configure('192.168.1.25', 'token', false), /código nuevo/);
+});

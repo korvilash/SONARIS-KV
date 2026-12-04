@@ -5,3 +5,4 @@ releases/builder-debug.yml
 releases/builder-effective-config.yaml
 releases/win-unpacked/
 node_modules/
+__pycache__/

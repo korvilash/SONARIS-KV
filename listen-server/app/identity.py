@@ -23,3 +23,15 @@ def normalize_navidrome_identity(server: str, username: str) -> tuple[str, str]:
             "y el nombre de usuario es obligatorio."
         )
     return server, username
+
+
+def identity_key(server: str, username: str) -> tuple:
+    """Clave de comparación igual que la del cliente: esquema y host sin mayúsculas."""
+    parsed = urlsplit(server.strip())
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if parsed.port and parsed.port != {"http": 80, "https": 443}.get(scheme):
+        host = f"{host}:{parsed.port}"
+    return scheme, host, parsed.path.rstrip("/"), username.strip()

@@ -9,7 +9,7 @@ Guía para agentes que trabajen en Sonaris-KV. El detalle funcional está en
 Cliente de música para Navidrome (API Subsonic/OpenSubsonic) con dos destinos:
 escritorio Windows (Electron) y TV Samsung (Tizen WGT). El trabajo visual actual
 prioriza escritorio con ratón y teclado, **sin romper el soporte Tizen**.
-Aparte, `listen-server/` es un backend propio (FastAPI + SQLite) para el
+Aparte, `listen-server/` es un backend propio (Python + SQLite) para el
 historial de escuchas.
 
 ## Mapa
@@ -29,7 +29,7 @@ historial de escuchas.
 | `desktop/main.cjs` | Electron: servidor estático en `127.0.0.1:38765` |
 | `config.xml`, `scripts/package-wgt.sh` | Manifiesto y empaquetado Tizen |
 | `tests/` | Tests JS con `node:test` |
-| `listen-server/` | API (`app/`), migraciones Alembic, scripts Termux, tests pytest |
+| `listen-server/` | API (`app/`), scripts Termux, tests unittest |
 
 ## Comandos
 
@@ -46,9 +46,8 @@ py -m http.server 8000    # probar en navegador
 Servidor, desde `listen-server/`:
 
 ```sh
-pip install -r requirements-dev.txt
-python -m pytest
-python -m app.cli migrate
+python -m unittest
+python -m app.cli pair   # código para conectar un dispositivo
 python run.py
 ```
 
@@ -76,10 +75,14 @@ python run.py
 
 ## Convenciones de listen-server
 
-- Todo cambio de modelo necesita una migración nueva en `migrations/versions/`.
-  Los tests de API usan `create_all`, así que no detectan una migración que
-  falte.
-- `app/cli.py` reconoce el esquema inicial sin versionar; no romper esa ruta.
+- Solo biblioteca estándar (Python 3.9+): en Termux no debe hacer falta pip ni
+  compilar nada.
+- Todo cambio de esquema es una entrada nueva al final de `MIGRATIONS` en
+  `app/db.py`. La tabla `alembic_version` y el formato de fechas vienen de las
+  bases ya desplegadas.
+- `app/db.py` reconoce el esquema inicial sin versionar; no romper esa ruta.
+- Un código `pair` puede añadir un dispositivo a una cuenta existente; una
+  invitación nunca. No mezclarlos.
 - El usuario se deduce siempre del token; nunca aceptar `user_id` del cliente
   en las rutas de la API.
 - Solo se guardan hashes de tokens e invitaciones.

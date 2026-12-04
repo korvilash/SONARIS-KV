@@ -1,128 +1,79 @@
+from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import tempfile
+import unittest
 
+from app import db
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 
 
-def test_cli_migrations_and_user_provisioning_store_only_token_hashes(tmp_path):
-    database_path = tmp_path / "persistent.sqlite3"
-    environment = os.environ.copy()
-    environment["SONARIS_LISTEN_DB"] = str(database_path)
+class MigrationTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "persistent.sqlite3"
 
-    subprocess.run(
-        [sys.executable, "-m", "app.cli", "migrate"],
-        cwd=SERVER_DIR,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    output = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "app.cli",
-            "create-user",
-            "--navidrome-server",
-            "https://music.example.test",
-            "--username",
-            "listener",
-        ],
-        cwd=SERVER_DIR,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    raw_token = output.split("Token (mostrar y guardar ahora; no se puede recuperar): ", 1)[1].strip()
+    def cli(self, *arguments):
+        return subprocess.run(
+            [sys.executable, "-m", "app.cli", *arguments], cwd=SERVER_DIR,
+            env=dict(os.environ, SONARIS_LISTEN_DB=str(self.path), SONARIS_LISTEN_PORT="1",
+                     PYTHONIOENCODING="utf-8"),
+            check=True, capture_output=True, encoding="utf-8",
+        ).stdout
 
-    with sqlite3.connect(database_path) as database:
-        token_hash = database.execute("SELECT token_hash FROM api_tokens").fetchone()[0]
-        identity = database.execute(
-            "SELECT navidrome_server, navidrome_username FROM users"
-        ).fetchone()
-    assert len(token_hash) == 64
-    assert token_hash != raw_token
-    assert identity == ("https://music.example.test", "listener")
+    def query(self, statement):
+        with closing(sqlite3.connect(self.path)) as database, database:
+            return database.execute(statement).fetchall()
 
-    invite_output = subprocess.run(
-        [sys.executable, "-m", "app.cli", "create-invite", "--expires-in-days", "2"],
-        cwd=SERVER_DIR,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    invite_code = invite_output.split(
-        "Código de invitación (mostrar y guardar ahora): ", 1
-    )[1].splitlines()[0]
-    with sqlite3.connect(database_path) as database:
-        invite_hash = database.execute(
-            "SELECT code_hash FROM registration_invites"
-        ).fetchone()[0]
-    assert len(invite_hash) == 64
-    assert invite_hash != invite_code
+    def old_schema(self, revisions):
+        with closing(sqlite3.connect(self.path)) as database, database:
+            for _revision, statements in db.MIGRATIONS[:revisions]:
+                for statement in statements:
+                    database.execute(statement)
+            database.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)")
 
+    def test_cli_stores_only_hashes_and_prints_a_pairing_code(self):
+        output = self.cli("create-user", "--navidrome-server", "https://music.example.test",
+                          "--username", "listener")
+        token = output.split("no se puede recuperar): ", 1)[1].strip()
+        self.assertNotEqual(self.query("SELECT token_hash FROM api_tokens")[0][0], token)
+        code = self.cli("create-invite").split("guardar ahora): ", 1)[1].splitlines()[0]
+        self.assertNotEqual(self.query("SELECT code_hash FROM registration_invites")[0][0], code)
+        paired = self.cli("pair")
+        self.assertRegex(paired, r"Código:  [0-9]{4}-[0-9]{4}")
+        self.assertEqual(sorted(self.query("SELECT kind FROM registration_invites")), [("invite",), ("pair",)])
 
-def test_migrate_recovers_complete_legacy_schema_without_revision_row(tmp_path):
-    database_path = tmp_path / "legacy.sqlite3"
-    environment = os.environ.copy()
-    environment["SONARIS_LISTEN_DB"] = str(database_path)
+    def test_existing_invites_stay_invites_after_upgrading(self):
+        self.old_schema(2)
+        self.query("INSERT INTO alembic_version VALUES ('0002_registration_invites')")
+        self.query("INSERT INTO registration_invites (id, code_hash, created_at, expires_at) "
+                   "VALUES ('old', 'hash', '2025-01-01', '2025-01-02')")
+        db.migrate(self.path)
+        db.migrate(self.path)
+        self.assertEqual(self.query("SELECT kind FROM registration_invites"), [("invite",)])
+        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0003_pairing_codes",)])
 
-    subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "0001_initial"],
-        cwd=SERVER_DIR,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    with sqlite3.connect(database_path) as database:
-        database.execute("DELETE FROM alembic_version")
-        database.execute(
-            "INSERT INTO users (id, navidrome_server, navidrome_username, created_at) "
-            "VALUES (?, ?, ?, ?)",
-            ("existing-user", "https://music.example.test", "existing", "2025-01-01 00:00:00"),
-        )
-        database.execute(
-            "INSERT INTO listens "
-            "(id, user_id, event_id, track_id, title, artist, album, artist_id, album_id, "
-            "version, duration_seconds, listened_seconds, started_at, scrobbled_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                "existing-listen", "existing-user", "event-1", "track-1", "Track",
-                "Artist", "Album", None, None, None, 300, 150,
-                "2025-01-01 00:00:00", "2025-01-01 00:02:30",
-            ),
-        )
+    def test_complete_legacy_schema_without_revision_row_keeps_its_data(self):
+        self.old_schema(1)
+        self.query("INSERT INTO users VALUES ('u', 'https://music.example.test', 'existing', "
+                   "'2025-01-01 00:00:00')")
+        self.cli("migrate")
+        self.assertEqual(self.query("SELECT navidrome_username FROM users"), [("existing",)])
+        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("0003_pairing_codes",)])
 
-    subprocess.run(
-        [sys.executable, "-m", "app.cli", "migrate"],
-        cwd=SERVER_DIR,
-        env=environment,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-    with sqlite3.connect(database_path) as database:
-        username = database.execute(
-            "SELECT navidrome_username FROM users WHERE id='existing-user'"
-        ).fetchone()[0]
-        listen_count = database.execute(
-            "SELECT count(*) FROM listens WHERE id='existing-listen'"
-        ).fetchone()[0]
-        revision = database.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        tables = {
-            row[0] for row in database.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            )
-        }
-    assert username == "existing"
-    assert listen_count == 1
-    assert revision == "0002_registration_invites"
-    assert "registration_invites" in tables
+    def test_unsafe_or_newer_schemas_are_left_untouched(self):
+        self.query("CREATE TABLE users (id TEXT)")
+        with self.assertRaisesRegex(SystemExit, "sin tabla de versiones"):
+            db.migrate(self.path)
+        self.query("CREATE TABLE alembic_version (version_num VARCHAR(32))")
+        with self.assertRaisesRegex(SystemExit, "incompleto"):
+            db.migrate(self.path)
+        self.query("INSERT INTO alembic_version VALUES ('9999_future')")
+        with self.assertRaisesRegex(SystemExit, "más nueva"):
+            db.migrate(self.path)
+        self.assertEqual(self.query("SELECT version_num FROM alembic_version"), [("9999_future",)])

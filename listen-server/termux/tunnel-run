@@ -1,9 +1,11 @@
 #!/data/data/com.termux/files/usr/bin/sh
 set -eu
+exec 2>&1
 
 TOKEN_FILE="$HOME/.config/sonaris-listen/tunnel-token"
 if [ ! -s "$TOKEN_FILE" ]; then
-  printf "Falta el token de Cloudflare Tunnel: %s\n" "$TOKEN_FILE" >&2
+  printf "Falta el token de Cloudflare Tunnel: %s\n" "$TOKEN_FILE"
+  sleep 60
   exit 1
 fi
 
