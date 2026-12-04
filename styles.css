@@ -3814,3 +3814,18 @@ body { background: #121212; }
 .listen-ranking-name { flex: 1 1 auto; }
 .listen-ranking li:first-child .listen-ranking-name { color: #fff; font-weight: 700; }
 .listen-period-select option { color: #f2f4f1; background: #211e1a; }
+
+/* Respuesta al ratón y detalles de acabado. */
+.create-playlist-button:hover { background: var(--accent-strong); }
+.app:not(.is-connect-screen) .track-play:hover { background: var(--accent-strong); transform: scale(1.08); }
+.app:not(.is-connect-screen) .track-favorite:hover,
+.app:not(.is-connect-screen) .track-queue:hover { background: rgba(244, 162, 97, .16); }
+button:not(:disabled):active { transform: scale(.97); }
+.tab .tab-icon { transition: transform .16s ease; }
+.tab:hover .tab-icon { transform: scale(1.12); }
+.tab.is-active { box-shadow: inset 3px 0 0 var(--accent); }
+.playback-time,
+.listen-ranking-count,
+.listen-stat-value { font-variant-numeric: tabular-nums; }
+input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+::selection { color: #17110b; background: var(--accent); }

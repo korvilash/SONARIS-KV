@@ -83,7 +83,7 @@
   function createIcon(name, className) {
     var image = document.createElement('img');
     image.className = 'ui-icon' + (className ? ' ' + className : '');
-    image.src = 'assets/icons/' + name + '.svg';
+    image.src = 'assets/icons/' + name + '.svg?v=2';
     image.alt = '';
     image.setAttribute('aria-hidden', 'true');
     return image;
@@ -2892,7 +2892,7 @@
     passwordToggle.setAttribute('aria-pressed', String(revealing));
     passwordToggle.setAttribute('aria-label', revealing ? 'Ocultar contraseña' : 'Mostrar contraseña');
     passwordToggle.querySelector('.connect-password-eye').src =
-      'assets/icons/' + (revealing ? 'eye-off' : 'eye') + '.svg';
+      'assets/icons/' + (revealing ? 'eye-off' : 'eye') + '.svg?v=2';
   });
 
   rememberSessionButton.addEventListener('click', function () {
@@ -3233,7 +3233,7 @@
     passwordInput.type = 'password';
     passwordToggle.setAttribute('aria-pressed', 'false');
     passwordToggle.setAttribute('aria-label', 'Mostrar contraseña');
-    passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg';
+    passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg?v=2';
     if (sessionCredentials) applyLoginCredentials(sessionCredentials);
     libraryView.hidden = true;
     connectView.hidden = false;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=67">
+  <link rel="stylesheet" href="styles.css?v=68">
 </head>
 <body>
   <main id="app-shell" class="app is-connect-screen">
@@ -47,18 +47,18 @@
           <h1>Tu música, en tu escritorio.</h1>
           <p>Conéctate a tu servidor y disfruta de toda tu biblioteca.</p>
         </div>
-        <label for="server-url"><img class="connect-field-icon" src="assets/icons/server.svg" alt="" aria-hidden="true">Dirección del servidor</label>
+        <label for="server-url"><img class="connect-field-icon" src="assets/icons/server.svg?v=2" alt="" aria-hidden="true">Dirección del servidor</label>
         <input id="server-url" name="serverUrl" type="url" autocomplete="url"
                placeholder="https://music.example.com" required>
-        <label for="username"><img class="connect-field-icon" src="assets/icons/user.svg" alt="" aria-hidden="true">Usuario</label>
+        <label for="username"><img class="connect-field-icon" src="assets/icons/user.svg?v=2" alt="" aria-hidden="true">Usuario</label>
         <input id="username" name="username" type="text" autocomplete="username" required>
-        <label for="password"><img class="connect-field-icon" src="assets/icons/lock.svg" alt="" aria-hidden="true">Contraseña</label>
+        <label for="password"><img class="connect-field-icon" src="assets/icons/lock.svg?v=2" alt="" aria-hidden="true">Contraseña</label>
         <div class="connect-password-field">
           <input id="password" name="password" type="password"
                  autocomplete="current-password" required>
           <button id="password-toggle" class="connect-password-toggle" type="button"
                   aria-label="Mostrar contraseña" aria-pressed="false">
-            <img class="connect-password-eye" src="assets/icons/eye.svg" alt="" aria-hidden="true">
+            <img class="connect-password-eye" src="assets/icons/eye.svg?v=2" alt="" aria-hidden="true">
           </button>
         </div>
         <button id="remember-session" class="remember-session" type="button" aria-pressed="false">
@@ -69,7 +69,7 @@
           </span>
         </button>
         <button class="primary-button" type="submit">Conectar
-          <img class="submit-icon" src="assets/icons/arrow-right.svg" alt="" aria-hidden="true">
+          <img class="submit-icon" src="assets/icons/arrow-right.svg?v=2" alt="" aria-hidden="true">
         </button>
         <p id="connect-error" class="error-message" aria-live="polite"></p>
       </form>
@@ -100,33 +100,33 @@
         <button type="submit">Buscar</button>
       </form>
       <button id="disconnect-button" class="nav-disconnect" type="button">
-        <img src="assets/icons/disconnect.svg" alt="" aria-hidden="true">
+        <img src="assets/icons/disconnect.svg?v=2" alt="" aria-hidden="true">
         <span>Desconectar</span>
       </button>
       <nav class="tabs" aria-label="Biblioteca">
         <p class="nav-label">TU MÚSICA</p>
-        <button class="tab is-active" data-section="home"><img class="tab-icon" src="assets/icons/home.svg" alt="" aria-hidden="true">Inicio</button>
-        <button class="tab" data-section="albums"><img class="tab-icon" src="assets/icons/albums.svg" alt="" aria-hidden="true">Álbumes</button>
-        <button class="tab" data-section="artists"><img class="tab-icon" src="assets/icons/artists.svg" alt="" aria-hidden="true">Artistas</button>
-        <button class="tab" data-section="playlists"><img class="tab-icon" src="assets/icons/playlists.svg" alt="" aria-hidden="true">Listas</button>
-        <button class="tab" data-section="discover"><img class="tab-icon" src="assets/icons/discover.svg" alt="" aria-hidden="true">Descubrir</button>
-        <button class="tab" data-section="ritmo"><img class="tab-icon" src="assets/icons/ritmo.svg" alt="" aria-hidden="true">Ritmo</button>
-        <button class="tab" data-section="social"><img class="tab-icon" src="assets/icons/social.svg" alt="" aria-hidden="true">Social</button>
-        <button class="tab" data-section="listen"><img class="tab-icon" src="assets/icons/listen.svg" alt="" aria-hidden="true">Listen</button>
-        <button class="tab" data-section="wrapped"><img class="tab-icon" src="assets/icons/wrapped.svg" alt="" aria-hidden="true">Wrapped</button>
+        <button class="tab is-active" data-section="home"><img class="tab-icon" src="assets/icons/home.svg?v=2" alt="" aria-hidden="true">Inicio</button>
+        <button class="tab" data-section="albums"><img class="tab-icon" src="assets/icons/albums.svg?v=2" alt="" aria-hidden="true">Álbumes</button>
+        <button class="tab" data-section="artists"><img class="tab-icon" src="assets/icons/artists.svg?v=2" alt="" aria-hidden="true">Artistas</button>
+        <button class="tab" data-section="playlists"><img class="tab-icon" src="assets/icons/playlists.svg?v=2" alt="" aria-hidden="true">Listas</button>
+        <button class="tab" data-section="discover"><img class="tab-icon" src="assets/icons/discover.svg?v=2" alt="" aria-hidden="true">Descubrir</button>
+        <button class="tab" data-section="ritmo"><img class="tab-icon" src="assets/icons/ritmo.svg?v=2" alt="" aria-hidden="true">Ritmo</button>
+        <button class="tab" data-section="social"><img class="tab-icon" src="assets/icons/social.svg?v=2" alt="" aria-hidden="true">Social</button>
+        <button class="tab" data-section="listen"><img class="tab-icon" src="assets/icons/listen.svg?v=2" alt="" aria-hidden="true">Listen</button>
+        <button class="tab" data-section="wrapped"><img class="tab-icon" src="assets/icons/wrapped.svg?v=2" alt="" aria-hidden="true">Wrapped</button>
         <button class="tab" data-section="now-playing">
-          <img class="tab-icon" src="assets/icons/now-playing.svg" alt="" aria-hidden="true">
+          <img class="tab-icon" src="assets/icons/now-playing.svg?v=2" alt="" aria-hidden="true">
           Canción actual
         </button>
       </nav>
       <div class="library-content">
         <div class="library-heading">
           <button id="back-button" class="back-button" type="button" hidden>
-            <img class="button-icon" src="assets/icons/arrow-left.svg" alt="" aria-hidden="true">Biblioteca
+            <img class="button-icon" src="assets/icons/arrow-left.svg?v=2" alt="" aria-hidden="true">Biblioteca
           </button>
           <h1 id="library-title">Álbumes recientes</h1>
           <button id="create-playlist" class="create-playlist-button" type="button" hidden>
-            <img class="button-icon" src="assets/icons/plus.svg" alt="" aria-hidden="true">Crear playlist
+            <img class="button-icon" src="assets/icons/plus-dark.svg?v=2" alt="" aria-hidden="true">Crear playlist
           </button>
         </div>
         <section id="detail-header" class="detail-header" hidden></section>
@@ -279,6 +279,6 @@
   <script src="js/ritmo.js?v=7"></script>
   <script src="js/social.js?v=1"></script>
   <script src="js/listen-view.js?v=2"></script>
-  <script src="js/app.js?v=54"></script>
+  <script src="js/app.js?v=55"></script>
 </body>
 </html>
