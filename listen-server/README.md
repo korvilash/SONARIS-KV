@@ -21,7 +21,7 @@ arranque automático e imprime la **dirección** y un **código** para conectar.
 
 ## Conectar Sonaris KV
 
-1. Teléfono y PC/TV en la misma Wi-Fi.
+1. Teléfono y PC en la misma Wi-Fi.
 2. En Sonaris KV inicia sesión en Navidrome y abre **Listen**.
 3. Escribe la dirección (por ejemplo `192.168.1.25`; la app añade `http://` y el
    puerto `8765`) y el código de 8 dígitos. Pulsa **Conectar**.
@@ -40,9 +40,15 @@ la aplicación tendrás que emparejar de nuevo.
 > Un código de `pair` da acceso al historial de la cuenta que indique quien lo
 > use. Úsalo solo en tus dispositivos; para otras personas está `invite`.
 
-Entra a Navidrome con **la misma URL** en todos tus dispositivos: el servidor,
-junto con el usuario, identifica tu cuenta Listen. Una URL distinta (IP en uno
-y dominio en otro) crea un historial separado.
+La URL de Navidrome, junto con el usuario, identifica tu cuenta Listen. Si un
+dispositivo entra con otra dirección (IP en uno y dominio en otro), añádela:
+
+```sh
+sonaris-listen add-url --username "usuario" --navidrome-server "http://192.168.1.5:4533"
+```
+
+Los dispositivos ya emparejados con esa dirección pasan a tu cuenta si todavía
+no tenían escuchas; dos historiales con escuchas no se unen.
 
 Una escucha se envía al cumplir `min(50% de la duración, 240 segundos)` de audio
 realmente avanzado. Si el servidor no está disponible, queda en la cola del
@@ -60,6 +66,7 @@ dispositivo y se reintenta.
 | `sonaris-listen backup` | Copia de seguridad ahora |
 | `sonaris-listen restore RUTA` | Restaurar una copia |
 | `sonaris-listen devices` | Dispositivos y sus tokens |
+| `sonaris-listen add-url …` | Aceptar otra URL de tu Navidrome |
 | `sonaris-listen revoke-token --token-id ID` | Retirar el acceso a uno |
 | `sonaris-listen invite` | Invitación para otra persona |
 | `sonaris-listen tunnel` | Túnel de Cloudflare |
@@ -98,7 +105,7 @@ existe.
 - Si `/healthz` abre pero la app no conecta, y la sirves desde un origen propio,
   añádelo a `SONARIS_LISTEN_CORS_ORIGINS` en
   `~/.config/sonaris-listen/env.sh` y ejecuta `sonaris-listen restart`. Sin esa
-  variable se permiten el escritorio, `localhost:8000` y la TV. Si tu `env.sh`
+  variable se permiten el escritorio y `localhost:8000`. Si tu `env.sh`
   ya la define, se usa tal cual.
 - Si `sonaris-listen start` no arranca tras instalar, cierra Termux por completo
   y vuelve a abrirlo.
@@ -140,7 +147,7 @@ Sigue siendo posible, desde **Usar un token** en la app:
 
 ```sh
 sonaris-listen create-user --navidrome-server "https://navidrome.example.net" --username "usuario"
-sonaris-listen create-token --user-id "ID-DEL-USUARIO" --label "televisor"
+sonaris-listen create-token --user-id "ID-DEL-USUARIO" --label "portatil"
 ```
 
 El servidor nunca recibe la contraseña de Navidrome y solo guarda hashes de

@@ -1560,96 +1560,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 }
 .app:not(.is-connect-screen) ~ .overlay-panel .lyrics-line.is-current { color: var(--accent); }
 
-html.no-flex-gap .tabs { gap: 0; }
-html.no-flex-gap .tabs > * + * { margin-top: 7px; }
-html.no-flex-gap .connection-status::before { margin-right: .55rem; }
-html.no-flex-gap .search-form { gap: 0; }
-html.no-flex-gap .search-form button { margin-left: .65rem; }
-html.no-flex-gap .library-heading { gap: 0; }
-html.no-flex-gap .library-heading > * + * { margin-left: 1rem; }
-html.no-flex-gap .home-section-heading { gap: 0; }
-html.no-flex-gap .home-section-heading > * + * { margin-left: 1rem; }
-html.no-flex-gap .home-heading-actions > * + *,
-html.no-flex-gap .discovery-section-heading > * + *,
-html.no-flex-gap .home-subheading-row > * + * { margin-left: .45rem; }
-html.no-flex-gap .carousel-controls { gap: 0; }
-html.no-flex-gap .carousel-controls > * + * { margin-left: .35rem; }
-html.no-flex-gap .home-shortcut { gap: 0; }
-html.no-flex-gap .home-shortcut > * + * { margin-left: .85rem; }
-html.no-flex-gap .home-row { gap: 0; }
-html.no-flex-gap .home-row > * + * { margin-left: 1rem; }
-html.no-flex-gap .home-recent-section > * + * { margin-top: .35rem; }
-html.no-flex-gap .library-card,
-html.no-flex-gap .playlist-card { gap: 0; }
-html.no-flex-gap .library-card > * + *,
-html.no-flex-gap .playlist-card > * + * { margin-top: .8rem; }
-html.no-flex-gap .track-row { gap: 0; }
-html.no-flex-gap .track-row > * + * { margin-left: .8rem; }
-html.no-flex-gap .detail-header { gap: 0; }
-html.no-flex-gap .detail-header > * + * { margin-left: 2rem; }
-html.no-flex-gap .detail-copy { gap: 0; }
-html.no-flex-gap .detail-copy > * { margin: 0 .75rem .5rem 0; }
-html.no-flex-gap .player-track,
-html.no-flex-gap .player-controls,
-html.no-flex-gap .player-extras,
-html.no-flex-gap .player-progress { gap: 0; }
-html.no-flex-gap .player-track > * + * { margin-left: .9rem; }
-html.no-flex-gap .player-controls > * + *,
-html.no-flex-gap .player-extras > * + * { margin-left: .2rem; }
-html.no-flex-gap .player-progress > * + * { margin-left: .65rem; }
-html.no-flex-gap .overlay-heading,
-html.no-flex-gap .queue-row,
-html.no-flex-gap .full-player-controls,
-html.no-flex-gap .full-player-progress { gap: 0; }
-html.no-flex-gap .overlay-heading > * + *,
-html.no-flex-gap .queue-row > * + *,
-html.no-flex-gap .full-player-controls > * + *,
-html.no-flex-gap .full-player-progress > * + * { margin-left: .8rem; }
-html.no-flex-gap .connect-form label { gap: 0; }
-html.no-flex-gap .connect-field-icon { margin-right: .7rem; }
-html.no-flex-gap .connect-form button.remember-session { gap: 0; }
-html.no-flex-gap .remember-session-switch { margin-right: .85rem; }
-html.no-flex-gap .connect-gallery-equalizer { gap: 0; }
-html.no-flex-gap .connect-gallery-equalizer span + span { margin-left: 6px; }
-
-html.tizen-tv .connect-gallery-backdrop { filter: brightness(.55) saturate(.8); }
-html.tizen-tv .connect-view::before,
-html.tizen-tv .connect-gallery::before,
-html.tizen-tv .connect-gallery-equalizer span,
-html.tizen-tv .connect-gallery-sparkles span { animation: none; }
-html.tizen-tv .connect-gallery-sparkles span { opacity: .48; }
-html.tizen-tv .app:not(.is-connect-screen) .player-bar,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel { backdrop-filter: none; }
-html.tizen-tv .seek-bar,
-html.tizen-tv .full-player-progress input[type="range"] {
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(224, 239, 226, .22);
-  -webkit-appearance: none;
-  appearance: none;
-}
-html.tizen-tv .seek-bar::-webkit-slider-thumb,
-html.tizen-tv .full-player-progress input[type="range"]::-webkit-slider-thumb {
-  width: 18px;
-  height: 18px;
-  border: 2px solid #111813;
-  border-radius: 50%;
-  background: #f4a261;
-  -webkit-appearance: none;
-  appearance: none;
-}
-html.tizen-tv .app:not(.is-connect-screen) button:focus,
-html.tizen-tv .app:not(.is-connect-screen) input:focus,
-html.tizen-tv .app:not(.is-connect-screen) select:focus,
-html.tizen-tv .app:not(.is-connect-screen) textarea:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel button:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel input:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel select:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
-  outline: 3px solid #f4a261;
-  box-shadow: 0 0 0 7px rgba(244, 162, 97, .16);
-}
-
 @supports not (font-size: clamp(1rem, 2vw, 3rem)) {
   .app.is-connect-screen { gap: 16px; padding: 18px 4vw; }
   .connect-view { gap: 5vw; padding: 4vw; border-radius: 32px; }
@@ -1699,8 +1609,7 @@ html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
 }
 
 @media (max-width: 720px) {
-  html.no-flex-gap .library-view { gap: 0; }
-  html.no-flex-gap .library-view > * + * { margin-top: 1rem; }
+
   .connect-gallery-image { width: 28vw; min-width: 78px; max-width: 132px; height: 28vw; min-height: 78px; max-height: 132px; }
   .connect-gallery-image:nth-child(2) { width: 31vw; min-width: 88px; max-width: 152px; height: 31vw; min-height: 88px; max-height: 152px; }
   .artist-image, .artist-image-placeholder { width: 118px; height: 118px; }
@@ -2379,10 +2288,6 @@ body { background: #121212; }
   padding-inline: .85rem;
 }
 
-html.no-flex-gap .app:not(.is-connect-screen) .tabs > * { margin-top: 0; }
-html.no-flex-gap .app:not(.is-connect-screen) .tabs > * + * { margin-left: .3rem; }
-html.no-flex-gap .app:not(.is-connect-screen) .tabs > .search-form { margin-left: auto; }
-
 @media (max-width: 540px) {
   .app:not(.is-connect-screen) .library-view > .search-form { width: 100%; padding-right: 0; }
   .app:not(.is-connect-screen) .library-view > .nav-disconnect {
@@ -2709,17 +2614,6 @@ html.no-flex-gap .app:not(.is-connect-screen) .tabs > .search-form { margin-left
   outline: 3px solid #f4a261;
   outline-offset: 4px;
   box-shadow: 0 0 0 6px rgba(244, 162, 97, .16);
-}
-html.tizen-tv .app:not(.is-connect-screen) button:focus,
-html.tizen-tv .app:not(.is-connect-screen) input:focus,
-html.tizen-tv .app:not(.is-connect-screen) select:focus,
-html.tizen-tv .app:not(.is-connect-screen) textarea:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel button:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel input:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel select:focus,
-html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
-  outline: 3px solid #f4a261;
-  box-shadow: 0 0 0 6px rgba(244, 162, 97, .18);
 }
 
 @media (max-width: 720px) {
@@ -3415,7 +3309,6 @@ html.tizen-tv .app:not(.is-connect-screen) ~ .overlay-panel textarea:focus {
 .ritmo-error { color: #ff9a8b; }
 .ritmo-action:disabled { opacity: .55; }
 
-html.tizen-tv .ritmo-dashboard { box-shadow: none; }
 @media (max-width: 720px) {
   .ritmo-suggestion { align-items: stretch; flex-direction: column; }
   .ritmo-suggestion .ritmo-action { margin: 0; }
@@ -3493,8 +3386,7 @@ html.tizen-tv .ritmo-dashboard { box-shadow: none; }
 .social-search button { align-self: stretch; }
 .social-dashboard [data-social-focus]:focus-visible,
 .social-profile-setup input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-html.tizen-tv .social-dashboard,
-html.tizen-tv .social-profile-setup { box-shadow: none; }
+
 @media (max-width: 720px) {
   .social-user { align-items: stretch; flex-direction: column; }
   .social-user .social-action { width: 100%; }
@@ -3909,3 +3801,16 @@ html.tizen-tv .social-profile-setup { box-shadow: none; }
   .carousel-arrow { width: 34px; min-width: 34px; min-height: 34px; }
   .home-heading-actions { gap: .25rem; }
 }
+
+/* Acabado de Listen y Wrapped. */
+.listen-settings,
+.listen-data-card,
+.listen-toolbar,
+.listen-stat-card { box-shadow: 0 10px 30px rgba(0, 0, 0, .22); }
+.listen-stat-card { border-top: 3px solid var(--accent); }
+.listen-ranking { counter-reset: puesto; }
+.listen-ranking li:not(.listen-empty) { counter-increment: puesto; }
+.listen-ranking li:not(.listen-empty)::before { content: counter(puesto); flex: 0 0 1.8rem; margin-right: .2rem; color: var(--accent); font-weight: 800; text-align: center; }
+.listen-ranking-name { flex: 1 1 auto; }
+.listen-ranking li:first-child .listen-ranking-name { color: #fff; font-weight: 700; }
+.listen-period-select option { color: #f2f4f1; background: #211e1a; }

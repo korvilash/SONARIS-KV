@@ -154,6 +154,21 @@ def administer(connection, args):
             (db.to_db(db.now()), args.invite_id),
         )
         print("Invitación revocada.")
+    elif args.command == "add-url":
+        try:
+            server, _username = normalize_navidrome_identity(args.navidrome_server, "x")
+            user_id = args.user_id
+            if not user_id:
+                rows = connection.execute(
+                    "SELECT id FROM users WHERE navidrome_username = ?", (args.username,)
+                ).fetchall()
+                if len(rows) != 1:
+                    raise SystemExit("Indica la cuenta con --user-id (míralo en 'devices').")
+                user_id = rows[0][0]
+            accounts.add_alias(connection, user_id, server)
+        except (ValueError, accounts.AccountError) as error:
+            raise SystemExit(str(error)) from error
+        print(f"URL añadida a la cuenta: {server}")
     elif args.command == "create-token":
         if connection.execute("SELECT 1 FROM users WHERE id = ?", (args.user_id,)).fetchone() is None:
             raise SystemExit(f"No existe el usuario {args.user_id}.")
@@ -184,6 +199,11 @@ def main(argv=None):
     invite.add_argument("--expires-in-days", type=int, default=7)
     revoke_invite = commands.add_parser("revoke-invite", help="Revocar una invitación sin usar")
     revoke_invite.add_argument("--invite-id", required=True)
+    add_url = commands.add_parser("add-url", help="Aceptar otra URL de Navidrome en una cuenta")
+    add_url.add_argument("--navidrome-server", required=True)
+    owner = add_url.add_mutually_exclusive_group(required=True)
+    owner.add_argument("--username")
+    owner.add_argument("--user-id")
     token = commands.add_parser("create-token", help="Emitir un token para un usuario")
     token.add_argument("--user-id", required=True)
     token.add_argument("--label", required=True)

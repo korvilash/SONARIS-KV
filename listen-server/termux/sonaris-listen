@@ -43,7 +43,7 @@ case "$command" in
     ;;
   update) exec sh "$TERMUX_DIR/update.sh" ;;
   tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;
-  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token)
+  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token|add-url)
     exec python -m app.cli "$command" "$@"
     ;;
   *)
@@ -57,6 +57,8 @@ Uso: sonaris-listen COMANDO
   backup    Copia de seguridad ahora
   restore RUTA
   devices   Dispositivos conectados
+  add-url --username USUARIO --navidrome-server URL
+            Otra dirección del mismo Navidrome
   revoke-token --token-id ID
   invite    Invitación para otra persona
   tunnel    Activar el túnel de Cloudflare

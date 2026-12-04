@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 import sys
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -154,7 +154,9 @@ def read(connection, user, route, query):
     """Consultas GET; todas se limitan al usuario del token."""
     user_id = user["id"]
     if route == "/api/v1/me":
-        return {name: user[name] for name in ("id", "navidrome_server", "navidrome_username")}
+        account = {name: user[name] for name in ("id", "navidrome_server", "navidrome_username")}
+        account["navidrome_aliases"] = accounts.aliases(connection, user_id)
+        return account
     if route.startswith("/api/v1/me/wrapped/"):
         year = bounded_integer(route.rsplit("/", 1)[1], 2000, datetime.now(timezone.utc).year, "Wrapped year")
         return stats.wrapped(connection, user_id, year)
@@ -293,8 +295,27 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # Un hilo por conexión sin tope agotaría la memoria del teléfono.
+    max_connections = 32
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
     def __init__(self, address, path, origins=None):
+        self.slots = BoundedSemaphore(self.max_connections)
         db.migrate(path)
         self.api = Api(path)
         self.origins = set(cors_origins() if origins is None else origins)

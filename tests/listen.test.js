@@ -279,3 +279,20 @@ test('an unreachable server and a revoked token explain what to do', async () =>
   });
   await assert.rejects(revoked.listen.configure('192.168.1.25', 'token', false), /código nuevo/);
 });
+
+test('a token is accepted from any URL registered for the account', async () => {
+  const fixture = createListen({
+    fetch: () => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({
+        navidrome_server: 'https://music.example.test',
+        navidrome_aliases: ['http://192.168.1.5:4533'],
+        navidrome_username: 'listener'
+      })
+    })
+  });
+  await fixture.listen.setIdentity('http://192.168.1.5:4533/', 'listener');
+  await fixture.listen.configure('192.168.1.25', 'token', false);
+  assert.equal(fixture.listen.isConfigured(), true);
+});

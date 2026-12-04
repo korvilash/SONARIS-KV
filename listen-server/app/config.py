@@ -1,13 +1,10 @@
 import os
 from pathlib import Path
 
-# Orígenes de los clientes oficiales: escritorio (Electron), desarrollo local y
-# TV Tizen (que se presenta como "null" o "file://").
+# Orígenes de los clientes oficiales: escritorio (Electron) y desarrollo local.
 DEFAULT_CORS_ORIGINS = (
     "http://127.0.0.1:38765",
     "http://localhost:8000",
-    "null",
-    "file://",
 )
 
 

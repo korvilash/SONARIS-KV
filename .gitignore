@@ -1,4 +1,3 @@
-releases/*.wgt
 releases/*.zip
 releases/*.exe
 releases/builder-debug.yml

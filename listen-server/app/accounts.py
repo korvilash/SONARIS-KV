@@ -32,13 +32,47 @@ def normalize_code(code: str) -> str:
 
 def find_user(connection, server: str, username: str):
     wanted = identity_key(server, username)
-    for row in connection.execute("SELECT * FROM users ORDER BY created_at, id"):
+    # Primero las URL principales y después las alternativas de cada cuenta.
+    candidates = connection.execute(
+        "SELECT *, navidrome_server AS url, 0 AS alias FROM users UNION ALL "
+        "SELECT users.*, identity_aliases.navidrome_server, 1 FROM identity_aliases "
+        "JOIN users ON users.id = user_id ORDER BY alias, created_at, id"
+    ).fetchall()
+    for row in candidates:
         try:
-            if identity_key(row["navidrome_server"], row["navidrome_username"]) == wanted:
+            if identity_key(row["url"], row["navidrome_username"]) == wanted:
                 return row
         except ValueError:
             continue
     return None
+
+
+def aliases(connection, user_id: str) -> list:
+    return [row[0] for row in connection.execute(
+        "SELECT navidrome_server FROM identity_aliases WHERE user_id = ? ORDER BY navidrome_server",
+        (user_id,),
+    )]
+
+
+def add_alias(connection, user_id: str, server: str):
+    """Otra URL del mismo Navidrome para una cuenta. Nunca descarta escuchas."""
+    user = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user is None:
+        raise AccountError(404, f"No existe el usuario {user_id}.")
+    other = find_user(connection, server, user["navidrome_username"])
+    if other is not None:
+        if other["id"] == user_id:
+            return
+        listens = connection.execute("SELECT count(*) FROM listens WHERE user_id = ?", (other["id"],))
+        if listens.fetchone()[0]:
+            raise AccountError(409, "Esa URL ya tiene otra cuenta con escuchas; no se unen automáticamente.")
+        # Cuenta vacía creada al emparejar con la otra URL: sus dispositivos pasan a esta.
+        connection.execute("UPDATE api_tokens SET user_id = ? WHERE user_id = ?", (user_id, other["id"]))
+        connection.execute("DELETE FROM users WHERE id = ?", (other["id"],))
+    connection.execute(
+        "INSERT INTO identity_aliases (user_id, navidrome_server, created_at) VALUES (?, ?, ?)",
+        (user_id, server, to_db(now())),
+    )
 
 
 def create_user(connection, server: str, username: str) -> str:

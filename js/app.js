@@ -1,21 +1,6 @@
 (function () {
   'use strict';
 
-  var flexGapProbe = document.createElement('div');
-  flexGapProbe.style.cssText = 'position:absolute;visibility:hidden;display:flex;flex-direction:column;gap:1px;';
-  for (var flexGapIndex = 0; flexGapIndex < 2; flexGapIndex += 1) {
-    var flexGapChild = document.createElement('div');
-    flexGapChild.style.cssText = 'width:1px;height:1px;min-height:1px;flex:none;';
-    flexGapProbe.appendChild(flexGapChild);
-  }
-  document.body.appendChild(flexGapProbe);
-  var supportsFlexGap = flexGapProbe.scrollHeight === 3;
-  document.body.removeChild(flexGapProbe);
-  if (!supportsFlexGap) document.documentElement.classList.add('no-flex-gap');
-  if (window.tizen || (window.webapis && window.webapis.avplay)) {
-    document.documentElement.classList.add('tizen-tv');
-  }
-
   var connectForm = document.getElementById('connect-form');
   var connectView = document.getElementById('connect-view');
   var connectGallery = document.getElementById('connect-gallery');
@@ -3275,25 +3260,12 @@
     serverInput.focus();
   }
 
-  // Cada control conserva solo las flechas que usa, para poder salir con el mando.
-  function keepsArrowKey(target, direction) {
-    var horizontal = direction === 'left' || direction === 'right';
-    if (target.matches('select')) return !horizontal;
-    if (target.matches('textarea')) {
-      if (horizontal) return true;
-      return direction === 'up' ? target.selectionStart > 0 :
-        target.selectionEnd < target.value.length;
-    }
-    if (target.matches('input:not([type="checkbox"]):not([type="radio"])')) return horizontal;
-    return false;
-  }
-
   document.addEventListener('focusin', function (event) {
     if (!event.target.closest('.overlay-panel')) lastNonOverlayFocus = event.target;
   });
 
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' || event.keyCode === 10009) {
+    if (event.key === 'Escape') {
       var overlays = ['playlist-delete-confirm', 'playlist-editor', 'playlist-picker', 'queue-panel', 'full-player'];
       for (var index = 0; index < overlays.length; index++) {
         var overlay = document.getElementById(overlays[index]);
@@ -3310,53 +3282,6 @@
         }
       }
       if (!libraryView.hidden && !backButton.hidden) backButton.click();
-      return;
-    }
-
-    if ((event.key === 'Enter' || event.key === 'NumpadEnter' || event.key === 'Accept' ||
-        event.key === 'Select' || event.keyCode === 13 || event.keyCode === 65376) &&
-        document.activeElement && document.activeElement.tagName === 'BUTTON') {
-      event.preventDefault();
-      document.activeElement.click();
-      return;
-    }
-
-    var directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
-    var direction = directions[event.key];
-    if (!direction || keepsArrowKey(event.target, direction)) return;
-    var activeOverlay = document.querySelector('.overlay-panel:not([hidden])');
-    var candidateScope = activeOverlay || document;
-    var candidates = Array.prototype.slice.call(candidateScope.querySelectorAll(
-      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-    )).filter(function (element) {
-      return !element.hidden && element.getClientRects().length > 0;
-    });
-    var current = document.activeElement;
-    var currentRect = current.getBoundingClientRect();
-    var currentX = currentRect.left + currentRect.width / 2;
-    var currentY = currentRect.top + currentRect.height / 2;
-    var nearest = null;
-    var nearestScore = Infinity;
-    candidates.forEach(function (candidate) {
-      if (candidate === current) return;
-      var rect = candidate.getBoundingClientRect();
-      var x = rect.left + rect.width / 2;
-      var y = rect.top + rect.height / 2;
-      var dx = x - currentX;
-      var dy = y - currentY;
-      var primary = direction === 'left' ? -dx : direction === 'right' ? dx :
-        direction === 'up' ? -dy : dy;
-      if (primary <= 0) return;
-      var secondary = direction === 'left' || direction === 'right' ? Math.abs(dy) : Math.abs(dx);
-      var score = primary + secondary * 2.5;
-      if (score < nearestScore) {
-        nearest = candidate;
-        nearestScore = score;
-      }
-    });
-    if (nearest) {
-      event.preventDefault();
-      nearest.focus();
     }
   });
 })();

@@ -90,11 +90,26 @@ async function startApp() {
   await window.loadURL(appUrl);
 }
 
-app.whenReady().then(startApp).catch((error) => {
-  console.error('No se pudo iniciar Sonaris-KV:', error);
-  dialog.showErrorBox('No se pudo iniciar Sonaris-KV', error.message);
+// El puerto local es fijo (de él depende lo guardado y el CORS): una segunda
+// instancia solo trae al frente la ventana abierta.
+if (!app.requestSingleInstanceLock()) {
   app.quit();
-});
+} else {
+  app.on('second-instance', () => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
+  });
+  app.whenReady().then(startApp).catch((error) => {
+    console.error('No se pudo iniciar Sonaris-KV:', error);
+    const message = error.code === 'EADDRINUSE'
+      ? 'El puerto local 38765 está en uso. Cierra la otra copia de Sonaris-KV y vuelve a abrirla.'
+      : error.message;
+    dialog.showErrorBox('No se pudo iniciar Sonaris-KV', message);
+    app.quit();
+  });
+}
 
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => {

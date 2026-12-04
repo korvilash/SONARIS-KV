@@ -109,6 +109,20 @@
     return serverKey + '\n' + String(username || '').trim();
   }
 
+  // Una cuenta puede aceptar varias URL del mismo Navidrome (add-url).
+  function matchesIdentity(account) {
+    return [account.navidrome_server].concat(account.navidrome_aliases || []).some(function (server) {
+      return identityKey(server, account.navidrome_username) === currentIdentity;
+    });
+  }
+
+  // Nombre que distingue los aparatos en `sonaris-listen devices`.
+  function deviceLabel() {
+    var agent = String(root.navigator && root.navigator.userAgent || '');
+    if (/Electron/i.test(agent)) return 'Sonaris KV (Windows)';
+    return agent ? 'Sonaris KV (navegador)' : 'Sonaris KV';
+  }
+
   function emitStatus() {
     var status = getStatus();
     listeners.slice().forEach(function (listener) { listener(status); });
@@ -234,8 +248,7 @@
     var key = identityKey(targetConfig.endpoint, targetConfig.token);
     if (verifiedConfigKey === key) return Promise.resolve();
     return apiRequest(targetConfig, '/api/v1/me').then(function (account) {
-      if (currentIdentity &&
-          identityKey(account.navidrome_server, account.navidrome_username) !== currentIdentity) {
+      if (currentIdentity && !matchesIdentity(account)) {
         throw new Error('El token de Listen pertenece a otra identidad de Navidrome.');
       }
       verifiedConfigKey = key;
@@ -336,8 +349,7 @@
     if (!token) return Promise.reject(new Error('El token de Sonaris Listen es obligatorio.'));
     var nextConfig = { endpoint: endpoint, token: token };
     return apiRequest(nextConfig, '/api/v1/me').then(function (account) {
-      if (currentIdentity &&
-          identityKey(account.navidrome_server, account.navidrome_username) !== currentIdentity) {
+      if (currentIdentity && !matchesIdentity(account)) {
         throw new Error('El token de Listen pertenece a otra identidad de Navidrome.');
       }
       if (persist) {
@@ -387,7 +399,7 @@
         invite_code: inviteCode,
         navidrome_server: currentIdentityServer,
         navidrome_username: currentIdentityUsername,
-        label: 'Sonaris KV'
+        label: deviceLabel()
       })
     }).then(function (response) {
       if (response.ok) return response.json();

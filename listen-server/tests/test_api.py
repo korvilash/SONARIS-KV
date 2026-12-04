@@ -226,6 +226,27 @@ class ApiTest(unittest.TestCase):
         status, _body, headers = self.call("/api/v1/me", user="alice", headers={"Origin": "null"})
         self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, "null"))
 
+    def test_alternative_navidrome_url_shares_the_account_without_losing_listens(self):
+        other = "http://192.168.1.5:4533"
+        alice = self.call("/api/v1/me", user="alice")[1]["id"]
+        empty = self.register(self.code(), "alice", other)[1]
+        self.assertNotEqual(empty["user_id"], alice)
+        with db.connect(self.path) as connection:
+            accounts.add_alias(connection, alice, other)
+            accounts.add_alias(connection, alice, other)
+        # El dispositivo ya emparejado con la otra URL pasa a la cuenta original.
+        account = self.call("/api/v1/me", token=empty["token"])[1]
+        self.assertEqual((account["id"], account["navidrome_aliases"]), (alice, [other]))
+        self.assertEqual(self.register(self.code(), "alice", other)[1]["user_id"], alice)
+        self.assertEqual(self.register(self.code("invite"), "alice", other)[0], 409)
+
+        second = self.register(self.code(), "alice", "https://third.example.test")[1]
+        self.call("/api/v1/scrobbles", event(), token=second["token"])
+        with self.assertRaisesRegex(accounts.AccountError, "con escuchas"):
+            with db.connect(self.path) as connection:
+                accounts.add_alias(connection, alice, "https://third.example.test")
+        self.assertEqual(len(self.call("/api/v1/me/history", token=second["token"])[1]), 1)
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

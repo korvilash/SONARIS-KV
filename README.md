@@ -1,14 +1,12 @@
 # Sonaris-KV
 
-Sonaris-KV is a Navidrome music client with a desktop-first PC interface and a
-Samsung Tizen build. It uses the Subsonic/OpenSubsonic REST API; current visual
-work prioritizes desktop mouse and keyboard use while retaining the existing
-Tizen support.
+Sonaris-KV is a Navidrome music client for Windows PCs, built for mouse and
+keyboard. It uses the Subsonic/OpenSubsonic REST API.
 
 ## Current milestone
 
-The app combines Navidrome browsing and playback with a responsive,
-desktop-first interface:
+The app combines Navidrome browsing and playback with a responsive
+desktop interface:
 
 - Connects with Subsonic token authentication (`md5(password + salt)`).
 - Loads artists, recent albums, genres in Discover, and playlists.
@@ -90,29 +88,23 @@ desktop-first interface:
 - Offers recently played and frequently played albums when the corresponding
   Subsonic endpoints are available. `getTopSongs` is only queried with a
   non-empty artist, as required by Navidrome.
-- Uses large focus targets and directional remote-key navigation.
 - Keeps browser scrollbars slim and hides horizontal tracks except for a
   miniature section-navigation scrollbar; rows of albums, artists, and
   playlists show left/right buttons only when contents extend beyond view.
-- Detects Samsung Tizen at runtime, keeps focus outlines visible with the TV
-  remote, provides spacing and artwork-ratio fallbacks for older TV web engines,
-  and reduces decorative blur/animation work on the television.
 - Separates track titles, artist links, and album links into aligned metadata
-  positions while keeping the existing remote navigation and link behavior.
+  positions.
 - Replaces login welcome copy with a random, cross-fading gallery of three
   circular images at a time. Navidrome artwork is added after authentication;
   include local images to show artwork before sign-in. The optional remembered
   login saves only the Navidrome server URL and username.
 - Lets you include your own pre-login gallery images in
   [`assets/login-gallery/`](./assets/login-gallery/README.md); run
-  `npm run gallery:sync` after copying photos, or let WGT packaging sync them
-  automatically.
+  `npm run gallery:sync` after copying photos.
 - Uses a persistent left navigation rail, wide artwork-led content rows, and a
-  high-contrast focus state sized for remote control from the sofa.
+  high-contrast focus state.
 - Keeps the visual hierarchy consistent across the library, detail pages,
   playlists, queue, lyrics, connection screen, and persistent player.
-- Plays the original stream through Samsung AVPlay when the Tizen API is
-  present, or HTML audio during browser development.
+- Plays the original stream with HTML audio.
 - Retries the server stream as MP3 when the player reports an unsupported
   format; this is a compatibility fallback and is lossy.
 - Reports now-playing to Navidrome when playback starts and submits the
@@ -125,10 +117,6 @@ desktop-first interface:
   persisted and must be entered again after restarting the app.
 - Uses the tested Subsonic scrobble threshold
   (`min(50% of track duration, 4 minutes)`).
-
-The exact TV's OPUS and FLAC behavior is not yet validated. No format support
-is advertised until direct playback and the scrobble history are verified on
-the physical Q80D.
 
 ## Run locally
 
@@ -145,9 +133,7 @@ may be used, but credentials and library traffic are not encrypted; use HTTPS
 for normal use. The optional remembered-login setting stores only the server
 URL and username locally; the Navidrome password is not persisted.
 
-The Navidrome server must allow requests from the app's origin (CORS). Browser
-testing is useful for API and navigation work, but does not validate Tizen
-AVPlay codecs or remote behavior on a physical TV.
+The Navidrome server must allow requests from the app's origin (CORS).
 
 ## Sonaris Listen API
 
@@ -160,7 +146,7 @@ hashes of tokens and codes and never receives Navidrome passwords.
 
 ## Windows desktop app
 
-The project can also be opened as a Windows desktop app. To build the portable
+To build the portable
 x64 executable, install Node.js, open a terminal in the project directory, and
 run:
 
@@ -169,13 +155,11 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.14-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.15-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
-the server rejects desktop connections. The port must be available. Playback
-uses the browser audio player on PC; Samsung AVPlay is only available in the
-Tizen TV app. Windows may show a SmartScreen warning because the executable is
+the server rejects desktop connections. The port must be available. Windows may show a SmartScreen warning because the executable is
 not code-signed. The prebuilt executable is available from the
 [GitHub Releases page](https://github.com/korvilash/SONARIS-KV/releases/latest).
 
@@ -196,75 +180,10 @@ Navidrome server with separate user accounts. Ritmo's temporary public
 playlists are visible to other users on that Navidrome instance while the room
 is active and are cleaned up when it ends or its host heartbeat expires.
 
-## Samsung TV packaging
-
-`config.xml` is the Tizen Web Application manifest. A WGT must be signed with
-Tizen author and distributor certificates before a TV will accept it. Install
-Samsung Tizen Studio and its TV extension, create a certificate profile in
-Certificate Manager, and add the target TV to the Samsung distributor
-certificate when prompted. Keep the profile and private keys local.
-
-Add Tizen Studio's CLI to `PATH`, set `TIZEN_SECURITY_PROFILE` to the exact
-profile name from Certificate Manager, then run `npm run package:wgt`. This
-creates `releases/Sonaris-KV.wgt` using Tizen's packager and that signing
-profile. The previously published `Sonaris-KV-unsigned.wgt` was only a ZIP
-archive and will be rejected by the TV; do not install it.
-
-Install the newly generated WGT using Tizen Studio / TV extension and test it
-on the intended TV model. Never commit or share signing keys or profiles.
-
-## Tizen runtime and visual reference
-
-This project is a bundled Tizen Web Application (`WGT`), not an external
-website: its HTML, CSS, and JavaScript ship inside the package and run in
-Tizen's application runtime. It does not embed external pages or iframes.
-Playback uses Samsung's AVPlay TV API when available. It is therefore a
-TV-specific Tizen application, but its interface is not a C/C++ native UI.
-Samsung's TV SDK documentation describes the Tizen Studio and TV extensions
-used to build, sign, simulate, inspect, and install these TV applications.
-Rewriting this client as a different native application type is not validated
-for the target Q80D distribution path and would put the existing API, playback,
-lyrics, and playlist flows at risk; the current WGT runtime is retained.
-
-The interface takes product-level inspiration from
-[Spotify's TV redesign](https://newsroom.spotify.com/2023-11-09/find-your-favorite-audio-more-easily-with-the-redesigned-spotify-on-tv-experience/):
-shortcuts and recently played content on Home, a dedicated Now Playing view,
-and an accessible queue. Sonaris-KV applies those patterns with its own dark
-palette and soft-orange accents, persistent navigation rail, and remote-focused
-selection states; it does not copy Spotify's assets or interface.
-
-I also reviewed the TV-first approaches in
-[XTune](https://github.com/AaronHvang/XTune) (focused artwork cards and explicit
-focus handoff), [Dink](https://github.com/Kirby1997/Dink-AndroidTVInternetMusicPlayer)
-(remote-sized album cards, persistent mini-player, and strong focus rings), and
-[Sonance 3](https://github.com/MrSimmo/sonance3) (D-pad focus zones and tested
-focus paths). Their Android-native implementations are not copied; only the
-interaction ideas that fit this Tizen WGT are applied.
-
-References: [Samsung TV SDK installation](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html),
-[Tizen Web Runtime](https://samsungtizenos.com/docs/application/web/guides/concepts/web-runtime),
-[Samsung AVPlay API](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html),
-[Subsonic API](https://www.subsonic.org/pages/api.jsp#getAlbumList2), and
-[Navidrome's album-list implementation](https://github.com/navidrome/navidrome/blob/master/server/subsonic/album_lists.go).
-
-## Target test environment
-
-The target supplied for this project is a Samsung Q80D, model
-`TQ65Q80DATXXC` (2024), with Navidrome `0.64.2-SNAPSHOT (1011457)`. The Tizen
-version is not yet known. Samsung's [model support page](https://www.samsung.com/uk/support/model/TQ65Q80DATXXC/)
-and [AVPlay API reference](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html)
-identify the TV and player API; they do not prove direct OPUS/FLAC support for
-this app. That still requires playback tests on the physical TV.
-
 ## Technical reference
 
-[Sonance 3](https://github.com/MrSimmo/sonance3) separates its Subsonic API,
-auth, player, and focus/navigation concerns. Its README reports native AVPlay
-for supported formats and server-side MP3 transcoding for OPUS. This is a
-useful implementation reference, not evidence that every Samsung TV supports
-the same codecs. Sonaris-KV will validate the exact model/year and Navidrome
-stream behavior before selecting its playback path.
+[Subsonic API](https://www.subsonic.org/pages/api.jsp#getAlbumList2) and
+[Navidrome's album-list implementation](https://github.com/navidrome/navidrome/blob/master/server/subsonic/album_lists.go).
 
-Samsung's [AVPlay API reference](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html)
-documents the TV playback API; codec support still needs to be checked against
-the target model and confirmed with actual stream playback.
+The Samsung TV (Tizen) build was discontinued; commit `6d14f38` is the last one
+that includes its packaging.

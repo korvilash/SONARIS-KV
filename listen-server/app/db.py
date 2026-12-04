@@ -69,6 +69,14 @@ MIGRATIONS = (
     ("0003_pairing_codes", (
         "ALTER TABLE registration_invites ADD COLUMN kind VARCHAR(8) NOT NULL DEFAULT 'invite'",
     )),
+    ("0004_identity_aliases", (
+        """CREATE TABLE identity_aliases (
+            user_id VARCHAR(36) NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            navidrome_server VARCHAR(2048) NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, navidrome_server)
+        )""",
+    )),
 )
 
 
