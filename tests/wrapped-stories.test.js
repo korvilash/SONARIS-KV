@@ -38,3 +38,21 @@ test('a year without listens shows a single story', () => {
   assert.deepEqual(Stories.buildSlides({ year: 2025, listen_count: 0, monthly: [] }, null, new Date()),
     [{ type: 'empty' }]);
 });
+
+test('each story gets its own song and the countdown keeps its own', () => {
+  const top = ['a', 'b', 'c', 'd'].map((id) => ({ track_id: id }));
+  const slides = [
+    { type: 'intro' }, { type: 'plays' }, { type: 'countdown', song: top[0] },
+    { type: 'winner', subject: { key: 'albums' } }, { type: 'time' }
+  ];
+  assert.deepEqual(Stories.soundtrack(slides, { top_tracks: top }, ['a', 'x', 'y']), ['d', 'x', 'a', null, 'y']);
+});
+
+test('every story can be turned into an image', () => {
+  const Card = require('../js/wrapped-card.js');
+  const song = { title: 'Uno', artist: 'A', listen_count: 1 };
+  const card = Card.describe({ type: 'countdown', place: 1, song }, { year: 2026 }, [], 'Ana');
+  assert.deepEqual([card.title, card.big, card.images.length], ['Mi canción número 1', 'Uno', 1]);
+  assert.equal(Card.describe({ type: 'intro' }, { year: 2026 }, [], 'Ana').title, 'El año de Ana');
+});
+

@@ -90,6 +90,29 @@
     return slides;
   }
 
+  // Una canción por historia. `null` = la del álbum, que se busca al llegar.
+  // Las tres primeras se reservan para la cuenta atrás.
+  function soundtrack(slides, data, extra) {
+    var top = (data.top_tracks || []).map(function (track) { return track.track_id; });
+    var used = {};
+    var queue = top.slice(3).concat(extra || []).filter(function (id) {
+      if (!id || used[id] || top.slice(0, 3).indexOf(id) >= 0) return false;
+      used[id] = true;
+      return true;
+    });
+    var spare = queue.length ? queue : top;
+    var position = 0;
+    return slides.map(function (slide) {
+      if (slide.type === 'countdown') return slide.song.track_id;
+      if (slide.type === 'first') return slide.song.track_id;
+      if (slide.type === 'songstory') return slide.song.track_id;
+      if (slide.type === 'winner' && slide.subject.key === 'albums') return null;
+      if (!spare.length) return '';
+      position += 1;
+      return spare[(position - 1) % spare.length];
+    });
+  }
+
   function node(tag, className, text) {
     var element = document.createElement(tag);
     element.className = className || '';
@@ -97,7 +120,7 @@
     return element;
   }
 
-  // options: { data, previous, userName, covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
+  // options: { data, previous, userName, extraSongs(), albumSong(album), coverUrl(kind, item), covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
   function open(options) {
     var data = options.data;
     var slides = buildSlides(data, options.previous, new Date());
@@ -120,9 +143,10 @@
     var shell = document.getElementById('app-shell');
     // Si había música sonando se pausa y se retoma al cerrar.
     var resumePlayer = options.pausePlayer ? options.pausePlayer() : null;
-    var songs = (data.top_tracks || []).slice(0, 5);
-    var songIndex = 0;
-    var audio = root.Audio && options.streamUrl && resumePlayer !== false && songs.length ? new root.Audio() : null;
+    var audio = root.Audio && options.streamUrl && resumePlayer !== false ? new root.Audio() : null;
+    var playing = '';
+    var tracks = soundtrack(slides, data, []);
+    var albumSongs = {};
 
     var overlay = node('div', 'stories');
     overlay.setAttribute('role', 'dialog');
@@ -169,6 +193,11 @@
       });
       controls.appendChild(volume);
     }
+    if (root.SonarisWrappedCard) {
+      control('Descargar imagen de esta historia', '⤓', function () {
+        saveCard().catch(function () { /* Sin imagen no se interrumpe la historia. */ });
+      });
+    }
     var closeButton = control('Cerrar', '✕', close);
     var shapes = node('div', 'stories-shapes');
     shapes.setAttribute('aria-hidden', 'true');
@@ -185,20 +214,39 @@
     document.body.appendChild(overlay);
     if (shell) shell.setAttribute('inert', '');
 
-    function playSong() {
-      if (!audio) return;
-      audio.src = options.streamUrl(songs[songIndex % songs.length].track_id);
+    function play(id) {
+      if (!audio || closed || id === playing) return;
+      playing = id;
+      if (!id) {
+        audio.pause();
+        return;
+      }
+      audio.src = options.streamUrl(id);
       var started = audio.play();
       if (started && started.catch) started.catch(function () { /* Sin música se ve igual. */ });
     }
 
+    // La música de la historia actual. En la cuenta atrás suena al desvelarse.
+    function playSlide() {
+      var at = index;
+      var slide = slides[at];
+      if (tracks[at] !== null) return play(tracks[at]);
+      if (albumSongs[at]) return play(albumSongs[at]);
+      if (!options.albumSong) return play('');
+      options.albumSong(slide.item).then(function (id) {
+        albumSongs[at] = id;
+        if (index === at) play(id);
+      }).catch(function () { /* Sigue la música anterior. */ });
+    }
+
     if (audio) {
       audio.volume = VOLUME / 100;
-      audio.addEventListener('ended', function () {
-        songIndex += 1;
-        playSong();
-      });
-      playSong();
+      audio.loop = true;
+      if (options.extraSongs) {
+        options.extraSongs().then(function (ids) {
+          tracks = soundtrack(slides, data, ids);
+        }).catch(function () { /* Bastan las canciones del año. */ });
+      }
     }
 
     function toggleMute() {
@@ -306,14 +354,9 @@
     }
 
     function saveCard() {
-      var canvas = document.createElement('canvas');
-      root.SonarisWrappedInsights.drawCard(canvas, data, options.userName);
-      var link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
-      link.download = 'sonaris-wrapped-' + data.year + '.png';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      var card = root.SonarisWrappedCard.describe(slides[index], data, MONTHS, options.userName);
+      return root.SonarisWrappedCard.download(card, index, options.coverUrl,
+        'sonaris-wrapped-' + data.year + '-' + (index + 1) + '.png');
     }
 
     // Ruleta de portadas que frena y se detiene en la canción.
@@ -337,7 +380,7 @@
         text(page, 'stories-title', slide.song.title);
         text(page, 'stories-subtitle', slide.song.artist);
         text(page, 'stories-pill', plays(slide.song.listen_count));
-        if (slide.place === 1) confetti();
+        play(slide.song.track_id);
       }
 
       var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -347,6 +390,58 @@
         if (pool.length) spin.src = pool[Math.floor(Math.random() * pool.length)];
         wheel.className = 'stories-roulette is-spinning is-tone-' + (step % 4);
         timers.push(root.setTimeout(turn, 60 + Math.pow(step / steps, 3) * 320));
+      }
+      turn();
+    }
+
+    // La número uno: foco, redoble 3-2-1, destello y vinilo.
+    function grandReveal(page, slide) {
+      var stageBox = node('div', 'stories-grand');
+      var spin = node('img', 'stories-roulette-cover');
+      spin.alt = '';
+      var figure = node('div', 'stories-grand-count', '3');
+      stageBox.appendChild(spin);
+      stageBox.appendChild(figure);
+      var beams = node('div', 'stories-beams');
+      beams.setAttribute('aria-hidden', 'true');
+      stage.appendChild(beams);
+      reveal(page, stageBox);
+      var status = text(page, 'stories-subtitle', 'Redoble de tambores…');
+      play('');
+
+      function show() {
+        beams.className = 'stories-rays';
+        status.textContent = '';
+        page.textContent = '';
+        var flash = node('div', 'stories-flash');
+        flash.setAttribute('aria-hidden', 'true');
+        stage.appendChild(flash);
+        text(page, 'stories-crown', '👑');
+        text(page, 'stories-place is-gold', '#1');
+        var record = node('div', 'stories-record');
+        record.appendChild(node('span', 'stories-vinyl'));
+        record.appendChild(art('tracks', slide.song, 'is-large'));
+        reveal(page, record);
+        text(page, 'stories-title is-gold', slide.song.title);
+        text(page, 'stories-subtitle', slide.song.artist);
+        text(page, 'stories-pill', 'Tu canción del año · ' + plays(slide.song.listen_count));
+        confetti(['#ffd700', '#ffec8b', '#fff6cf', '#d4a017', '#ffffff'], 70);
+        play(slide.song.track_id);
+      }
+
+      if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
+      var step = 0;
+      var steps = 36;
+      function turn() {
+        step += 1;
+        if (step > steps) return show();
+        if (pool.length) spin.src = pool[Math.floor(Math.random() * pool.length)];
+        var left = String(3 - Math.floor((step - 1) * 3 / steps));
+        if (figure.textContent !== left) {
+          figure.textContent = left;
+        }
+        stageBox.className = 'stories-grand is-count-' + left;
+        timers.push(root.setTimeout(turn, 130));
       }
       turn();
     }
@@ -506,7 +601,8 @@
       countdown: function (parent, slide) {
         text(parent, 'stories-note', slide.place === 1 ? 'Y tu canción más escuchada es…'
           : 'Tu canción número ' + slide.place + ' es…');
-        roulette(parent, slide, parent);
+        if (slide.place === 1) grandReveal(parent, slide);
+        else roulette(parent, slide, parent);
       },
       topsongs: function (parent, slide) {
         text(parent, 'stories-title', 'Tus canciones');
@@ -635,7 +731,7 @@
         if (options.createPlaylist && data.top_tracks && data.top_tracks.length) {
           action(parent, 'Guardar mis canciones en una playlist', savePlaylist);
         }
-        if (root.SonarisWrappedInsights) action(parent, 'Descargar mi tarjeta', saveCard);
+        if (root.SonarisWrappedCard) action(parent, 'Descargar mi tarjeta', saveCard);
         var again = node('button', 'stories-option is-main', 'Ver otra vez');
         again.type = 'button';
         again.addEventListener('click', function () {
@@ -646,11 +742,11 @@
       }
     };
 
-    function confetti() {
-      var colors = ['#ffd166', '#ff4d6d', '#5ad1c0', '#7aa8ff', '#ffffff'];
+    function confetti(palette, amount) {
+      var colors = palette || ['#ffd166', '#ff4d6d', '#5ad1c0', '#7aa8ff', '#ffffff'];
       var rain = node('div', 'stories-confetti');
       rain.setAttribute('aria-hidden', 'true');
-      for (var piece = 0; piece < 36; piece += 1) {
+      for (var piece = 0; piece < (amount || 36); piece += 1) {
         var bit = node('span', '');
         bit.style.left = (piece * 37 % 100) + '%';
         bit.style.background = colors[piece % colors.length];
@@ -673,6 +769,8 @@
         (slide.type === 'lie' && answers.lie !== undefined && slide.statements[answers.lie].lie);
       if (party) confetti();
       frame.setAttribute('data-theme', String(index % 6));
+      if (slide.type !== 'countdown') playSlide();
+      else play('');
       RENDERERS[slide.type](page, slide);
     }
 
@@ -745,6 +843,6 @@
     return { close: close };
   }
 
-  root.SonarisWrappedStories = { open: open, buildSlides: buildSlides };
+  root.SonarisWrappedStories = { open: open, buildSlides: buildSlides, soundtrack: soundtrack };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedStories;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

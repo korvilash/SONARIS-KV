@@ -87,6 +87,15 @@
     trackDetails: function (tracks) { return wrappedTrackDetails(tracks); },
     createPlaylist: function (name, ids) {
       return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped');
+    },
+    extraSongs: function () {
+      return api.getRandomSongs().then(function (songs) { return songs.map(function (song) { return song.id; }); });
+    },
+    albumSong: function (album) { return wrappedAlbumSong(album); },
+    coverUrl: function (kind, item) {
+      return rankingMatch(kind, item).then(function (match) {
+        return match && match.coverArt ? api.coverUrl(match.coverArt, 600) : null;
+      });
     }
   });
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
@@ -112,7 +121,7 @@
   }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.
   var artworkSearches = {};
-  function rankingArtwork(kind, item) {
+  function rankingMatch(kind, item) {
     if (!api) return Promise.resolve(null);
     var name = kind === 'tracks' ? item.title : item.name;
     var text = kind === 'artists' ? name : name + ' ' + item.artist;
@@ -126,6 +135,21 @@
       })[0] || list.filter(function (entry) {
         return SonarisPlaylistsView.fold(entry.title && kind === 'tracks' ? entry.title : entry.name) === wanted;
       })[0];
+      return match || null;
+    });
+  }
+
+  function wrappedAlbumSong(album) {
+    return rankingMatch('albums', album).then(function (match) {
+      return match ? api.getAlbum(match.id) : { song: [] };
+    }).then(function (found) {
+      var song = found.song[Math.floor(Math.random() * found.song.length)];
+      return song ? song.id : '';
+    });
+  }
+
+  function rankingArtwork(kind, item) {
+    return rankingMatch(kind, item).then(function (match) {
       if (!match || !(match.coverArt || match.artistImageUrl)) return null;
       var image = document.createElement('img');
       setCover(image, match.coverArt, 300, kind === 'artists' ? match.artistImageUrl : null);

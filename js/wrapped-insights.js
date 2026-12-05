@@ -1,4 +1,4 @@
-// Conclusiones del Wrapped a partir de sus cifras, y la tarjeta para guardar.
+// Conclusiones del Wrapped a partir de sus cifras.
 (function (root) {
   'use strict';
 
@@ -89,48 +89,12 @@
     });
   }
 
-  // Tarjeta resumen en 1080×1920. Solo texto: así el lienzo nunca queda bloqueado.
-  function drawCard(canvas, data, userName) {
-    canvas.width = 1080;
-    canvas.height = 1920;
-    var context = canvas.getContext('2d');
-    context.fillStyle = '#1b0b3b';
-    context.fillRect(0, 0, 1080, 1920);
-    [['#ff4fa3', 940, 220, 330], ['#c6ff3d', 90, 1700, 300], ['#ff7a1a', 1010, 1560, 190]]
-      .forEach(function (circle) {
-        context.fillStyle = circle[0];
-        context.beginPath();
-        context.arc(circle[1], circle[2], circle[3], 0, Math.PI * 2);
-        context.fill();
-      });
-    function write(text, x, y, size, color) {
-      context.fillStyle = color || '#ffffff';
-      context.font = '900 ' + size + 'px "Arial Black", Arial, sans-serif';
-      context.fillText(text, x, y, 1080 - x - 60);
-    }
-    write('Mi ' + data.year, 80, 220, 130);
-    write('en Sonaris', 80, 340, 90, '#c6ff3d');
-    if (userName) write(userName, 80, 420, 46, '#d9c9ff');
-    function list(title, names, top) {
-      write(title, 80, top, 48, '#ff9ccb');
-      names.slice(0, 5).forEach(function (name, index) {
-        write((index + 1) + '  ' + name, 80, top + 82 + index * 76, 52);
-      });
-    }
-    list('Top artistas', (data.top_artists || []).map(function (item) { return item.name; }), 560);
-    list('Top canciones', (data.top_tracks || []).map(function (item) { return item.title; }), 1080);
-    write(String(Math.floor(data.listened_seconds / 60)), 80, 1690, 150, '#c6ff3d');
-    write('minutos escuchados', 80, 1760, 44);
-    write(data.listen_count + ' escuchas', 80, 1830, 44, '#d9c9ff');
-  }
-
   root.SonarisWrappedInsights = {
     dayParts: dayParts,
     personality: personality,
     genres: genres,
     musicAge: musicAge,
-    twoTruths: twoTruths,
-    drawCard: drawCard
+    twoTruths: twoTruths
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedInsights;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
