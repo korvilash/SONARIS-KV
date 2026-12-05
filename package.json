@@ -45,7 +45,11 @@
       ]
     },
     "nsis": {
-      "artifactName": "Sonaris-KV-${version}-Instalador.exe"
+      "artifactName": "Sonaris-KV-${version}-Instalador.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always"
     }
   },
   "allowScripts": {
