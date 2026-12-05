@@ -4644,3 +4644,85 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .detail-copy .album-artist-link { text-align: center; }
 }
 
+/* ===== Repaso visual general (solo estilos) ===== */
+.app { scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+::selection { color: #0d0d0d; background: rgb(var(--tone)); }
+
+/* Fondo: un resplandor del color de la sección, sin bordes duros. */
+.app[data-section] .library-content {
+  background: radial-gradient(ellipse 50% 280px at 50% 0, rgba(var(--tone), .13), transparent 100%) no-repeat;
+}
+
+/* Cabecera: marca, buscador, estado y desconectar en una sola fila. */
+@media (min-width: 1280px) {
+  .app:not(.is-connect-screen) { gap: 12px; }
+  .app:not(.is-connect-screen) .topbar { width: 100%; min-height: 58px; }
+  .app:not(.is-connect-screen) .connection-status { margin: 0 170px 0 0; }
+  .app:not(.is-connect-screen) .library-view { gap: .9rem; margin-top: -57px; }
+  .app:not(.is-connect-screen) .library-view > .search-form {
+    width: min(460px, calc(100% - 750px));
+    min-height: 58px;
+    align-self: flex-start;
+    align-items: center;
+    margin: 0 0 0 270px;
+  }
+  .app:not(.is-connect-screen) .library-view > .nav-disconnect { top: 8px; min-height: 42px; }
+}
+.app:not(.is-connect-screen) .library-view > .search-form input {
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 999px;
+  padding-inline: 1.2rem;
+  background: #1d1d1d;
+}
+.app:not(.is-connect-screen) .library-view > .search-form input:focus { border-color: rgba(var(--tone), .7); }
+.app:not(.is-connect-screen) .library-view > .search-form button { min-height: 44px; }
+.app:not(.is-connect-screen) .library-view > .nav-disconnect {
+  border-color: rgba(255, 255, 255, .09);
+  border-radius: 999px;
+  color: #c9c9c9;
+  background: #1a1a1a;
+}
+
+/* Secciones: caben todas y la activa se marca por debajo. */
+.app:not(.is-connect-screen) .tabs { justify-content: safe center; gap: 4px; padding: .5rem 0; }
+.app:not(.is-connect-screen) .tab { min-height: 42px; gap: 8px; padding: .45rem .75rem; border-radius: 999px; font-size: .92rem; }
+.app:not(.is-connect-screen) .tab[data-section="home"] { padding-left: .75rem; transform: none; }
+.app:not(.is-connect-screen) .tab .tab-icon { width: 19px; height: 19px; flex-basis: 19px; }
+.app .tab[data-section].is-active {
+  border-color: rgba(var(--tone), .45);
+  background: rgba(var(--tone), .16);
+  box-shadow: none;
+}
+.app:not(.is-connect-screen) .tab.is-active::after { content: none; }
+
+/* Títulos y avisos más contenidos. */
+.app[data-section] .library-heading h1 { font-size: clamp(1.5rem, 2.4vw, 2.1rem); text-shadow: none; }
+.app:not(.is-connect-screen) .library-heading { min-height: 56px; margin-bottom: 1.1rem; }
+.app:not(.is-connect-screen) .library-heading.is-section,
+.app:not(.is-connect-screen) .library-heading.is-in-card { min-height: 0; }
+.app:not(.is-connect-screen) .library-message:not(:empty) {
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background: none;
+  font-size: .9rem;
+}
+
+/* Tarjetas y filas. */
+.app:not(.is-connect-screen) .library-card { border-color: rgba(255, 255, 255, .05); border-radius: 16px; }
+.app:not(.is-connect-screen) .library-card .cover { border-color: transparent; border-radius: 12px; }
+.app:not(.is-connect-screen) .track-row { border-radius: 12px; }
+
+/* Foco visible y respuesta al pulsar. */
+.app:not(.is-connect-screen) button:focus-visible { outline: 2px solid rgb(var(--tone)); outline-offset: 2px; }
+.app:not(.is-connect-screen) button:not(:disabled):active { filter: brightness(.9); }
+
+/* Portada de Inicio: deja ver lo que hay debajo. */
+@media (min-width: 901px) {
+  .app:not(.is-connect-screen) .home-feature { min-height: clamp(400px, 62vh, 600px); }
+  .app:not(.is-connect-screen) .home-feature-cover { max-width: 48vh; }
+}
+
+/* Firma del pie, más discreta. */
+.app:not(.is-connect-screen) .brand-watermark { opacity: .65; transform: scale(.85); box-shadow: none; }
