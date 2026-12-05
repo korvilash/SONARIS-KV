@@ -4315,20 +4315,34 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .stories-grand, .stories-beams, .stories-rays, .stories-flash, .stories-crown, .stories-vinyl { animation: none !important; }
 }
 
-/* Portada del Wrapped ya abierto. */
-.wrapped-launch { position: relative; min-height: 66vh; overflow: hidden; gap: .8rem; isolation: isolate; background: #0d0813; }
-.wrapped-launch::after { position: absolute; z-index: -1; inset: 0; background: radial-gradient(circle, rgba(13, 8, 19, .95) 22%, rgba(13, 8, 19, .5) 85%); content: ''; }
-.wrapped-launch .wrapped-eyebrow { margin: 0; color: #cfc6da; letter-spacing: .18em; }
-.wrapped-headline { margin: 0; color: #fff; font-size: clamp(1.5rem, 3.4vw, 2.6rem); line-height: 1.15; }
-.wrapped-launch .wrapped-year { min-height: 0; padding: 0 .1em; color: transparent; background: linear-gradient(100deg, #ff7ac8, #ffd166, #5ee0c8, #8c9bff, #ff7ac8) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; font-family: "Arial Black", "Segoe UI Black", system-ui, sans-serif; font-size: clamp(5rem, 17vw, 12rem); letter-spacing: -.05em; animation: brillo-year 7s linear infinite; }
-@keyframes brillo-year { to { background-position: 250% 0; } }
+/* Wrapped bloqueado: apagado y con candado. */
+.wrapped-padlock { margin: 0 0 .5rem; font-size: 3rem; line-height: 1; }
+.wrapped-locked .wrapped-wall-cover { filter: grayscale(1) brightness(.7); }
+
+/* Wrapped abierto: dorado, a oscuras y con un disco por desvelar. */
+.wrapped-launch { position: relative; min-height: 70vh; overflow: hidden; gap: .8rem; border-color: rgba(255, 205, 90, .45); background: radial-gradient(ellipse at 50% 24%, #3a2608 0, #120b1c 45%, #050308 100%); box-shadow: inset 0 0 80px rgba(255, 190, 60, .12); }
+.wrapped-badge { margin: 0; padding: .35rem 1rem; border-radius: 999px; color: #1c1200; background: #ffcd5a; font-size: .8rem; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
+.wrapped-altar { position: relative; display: grid; width: 330px; max-width: 100%; height: 290px; flex: 0 0 auto; place-items: center; }
+.wrapped-altar::before { position: absolute; width: 270px; height: 270px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 205, 90, .2) 0 8deg, transparent 8deg 24deg); content: ''; animation: giro 30s linear infinite; }
+.wrapped-orbit { position: absolute; top: 50%; left: 50%; }
+.wrapped-orbit-cover { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 12px; object-fit: cover; filter: blur(4px) brightness(.8); animation: orbita 32s linear infinite; }
+@keyframes orbita { from { transform: rotate(0deg) translateX(135px) rotate(0deg); } to { transform: rotate(360deg) translateX(135px) rotate(-360deg); } }
+.wrapped-secret { position: relative; display: grid; width: 170px; height: 170px; place-items: center; border: 3px solid #ffcd5a; border-radius: 50%; color: #ffcd5a; background: radial-gradient(circle, #241702 0 34%, transparent 35%), repeating-radial-gradient(circle, #101010 0 3px, #222 3px 5px); font-family: "Arial Black", "Segoe UI Black", system-ui, sans-serif; font-size: 4.6rem; text-shadow: 0 0 24px #ffb020; animation: aliento 3.2s ease-in-out infinite; }
+@keyframes aliento { 0%, 100% { box-shadow: 0 0 24px rgba(255, 190, 60, .35); } 50% { transform: scale(1.06); box-shadow: 0 0 70px rgba(255, 190, 60, .8); } }
+.wrapped-headline { margin: 0; color: #fff; font-size: clamp(1.5rem, 3.4vw, 2.5rem); line-height: 1.15; }
+.wrapped-whispers { display: grid; min-height: 1.8em; color: #e8d7ae; font-size: 1.1rem; font-style: italic; }
+.wrapped-whispers p { grid-area: 1 / 1; margin: 0; opacity: 0; animation: susurro 14s ease-in-out infinite both; }
+@keyframes susurro { 0%, 100% { opacity: 0; filter: blur(6px); } 6%, 20% { opacity: 1; filter: blur(0); } 26% { opacity: 0; filter: blur(6px); } }
 .wrapped-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
-.wrapped-fact { display: flex; min-width: 118px; flex-direction: column; padding: .7rem 1rem; border: 1px solid rgba(255, 255, 255, .14); border-radius: 16px; background: rgba(255, 255, 255, .07); }
-.wrapped-fact strong { color: #fff; font-size: 1.5rem; }
+.wrapped-fact { display: flex; min-width: 118px; flex-direction: column; padding: .6rem 1rem; border: 1px dashed rgba(255, 205, 90, .5); border-radius: 16px; background: rgba(255, 205, 90, .06); }
+.wrapped-fact strong { color: #ffcd5a; font-size: 1.5rem; filter: blur(3px); }
 .wrapped-fact span { color: #bdb4c9; font-size: .85rem; }
-.wrapped-launch .wrapped-play { box-shadow: 0 0 34px rgba(var(--tone), .55); animation: llamada 2.4s ease-in-out infinite; }
+.wrapped-launch .wrapped-play { color: #1c1200; background: linear-gradient(100deg, #ffb020, #ffe39a, #ffb020); box-shadow: 0 0 40px rgba(255, 190, 60, .55); animation: llamada 2.4s ease-in-out infinite; }
 @keyframes llamada { 50% { transform: scale(1.05); } }
 @media (prefers-reduced-motion: reduce) {
-  .wrapped-launch .wrapped-year, .wrapped-launch .wrapped-play { animation: none; }
+  .wrapped-altar::before, .wrapped-secret, .wrapped-launch .wrapped-play { animation: none; }
+  .wrapped-orbit { display: none; }
+  .wrapped-whispers p { animation: none; }
+  .wrapped-whispers p:last-child { opacity: 1; }
 }
 
