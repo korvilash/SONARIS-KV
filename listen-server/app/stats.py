@@ -91,14 +91,26 @@ def top_items(connection, user_id: str, kind: str, period: str, limit: int) -> l
     return ranking(connection, user_id, kind, start, end, limit)
 
 
-def wrapped(connection, user_id: str, year: int) -> dict:
-    start = datetime(year, 1, 1, tzinfo=timezone.utc)
-    end = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
-    where, parameters = scope(user_id, start, end)
+def month_range(year: int, found: list) -> list:
+    """Los doce meses del año, ampliados si el recuento empezó antes o acabó después."""
+    first = min([(year, 1)] + found)
+    last = max([(year, 12)] + found)
+    result = []
+    while first <= last:
+        result.append(first)
+        first = (first[0] + first[1] // 12, first[1] % 12 + 1)
+    return result
+
+
+def wrapped(connection, user_id: str, year: int, start: datetime = None, end: datetime = None) -> dict:
+    start = start or datetime(year, 1, 1, tzinfo=timezone.utc)
+    # Un recuento abierto no tiene fecha final.
+    until = end or datetime.max.replace(tzinfo=timezone.utc)
+    where, parameters = scope(user_id, start, until)
     months = {
-        int(row[0]): (row[1], row[2])
+        (int(row[0][:4]), int(row[0][5:])): (row[1], row[2])
         for row in connection.execute(
-            "SELECT strftime('%m', started_at), count(*), sum(listened_seconds) "
+            "SELECT strftime('%Y-%m', started_at), count(*), sum(listened_seconds) "
             f"FROM listens WHERE {where} GROUP BY 1", parameters
         )
     }
@@ -106,7 +118,7 @@ def wrapped(connection, user_id: str, year: int) -> dict:
         "SELECT track_id, title, artist, album, started_at "
         f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
     ).fetchone()
-    top_tracks = ranking(connection, user_id, "tracks", start, end, 20)
+    top_tracks = ranking(connection, user_id, "tracks", start, until, 20)
     return {
         **extras(connection, user_id, where, parameters, start, top_tracks),
         "first_listen": None if first is None else {
@@ -114,17 +126,19 @@ def wrapped(connection, user_id: str, year: int) -> dict:
             "started_at": format_datetime(from_db(first[4])),
         },
         "year": year,
+        "from": format_datetime(start),
+        "to": format_datetime(end),
         "listen_count": sum(value[0] for value in months.values()),
         "listened_seconds": sum(value[1] for value in months.values()),
         "top_tracks": top_tracks,
-        "top_artists": ranking(connection, user_id, "artists", start, end, 10),
-        "top_albums": ranking(connection, user_id, "albums", start, end, 10),
+        "top_artists": ranking(connection, user_id, "artists", start, until, 10),
+        "top_albums": ranking(connection, user_id, "albums", start, until, 10),
         "monthly": [
             {
-                "month": month,
-                "listen_count": months.get(month, (0, 0))[0],
-                "listened_seconds": months.get(month, (0, 0))[1],
+                "month": key[1],
+                "listen_count": months.get(key, (0, 0))[0],
+                "listened_seconds": months.get(key, (0, 0))[1],
             }
-            for month in range(1, 13)
+            for key in month_range(year, sorted(months))
         ],
     }

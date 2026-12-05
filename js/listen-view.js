@@ -41,7 +41,6 @@
     return buckets.slice(monthly ? -24 : -31);
   }
 
-  var LOCKED_YEAR = 2027;
   var PERIOD_NAMES = {
     this_week: 'Esta semana', last_week: 'Semana pasada', this_month: 'Este mes',
     last_month: 'Mes pasado', this_year: 'Este año', last_year: 'Año pasado', all_time: 'Todo el tiempo'
@@ -72,7 +71,8 @@
     var SonarisListen = root.SonarisListen;
     var listenPeriod = 'this_month';
     var listenRequestGeneration = 0;
-    var wrappedYear = new Date().getFullYear();
+    // null = la app elige: el último Wrapped abierto.
+    var wrappedYear = null;
     var wrappedRequestGeneration = 0;
     var unsavedAccount = null;
 
@@ -538,7 +538,7 @@
     }
 
     // Pantalla de espera: portadas al azar del servidor en movimiento.
-    function showLocked(generation, requestGeneration, state, note) {
+    function showLocked(generation, requestGeneration, state, note, edition) {
       clearItems();
       title.textContent = 'Wrapped';
       setMessage('');
@@ -548,12 +548,12 @@
       screen.appendChild(wall);
       var copy = listenNode('div', 'wrapped-locked-copy');
       copy.appendChild(listenNode('p', 'wrapped-padlock', '🔒'));
-      copy.appendChild(listenNode('h2', '', 'Wrapped ' + LOCKED_YEAR + ' en camino'));
+      copy.appendChild(listenNode('h2', '', 'Wrapped ' + (edition ? edition.year + ' ' : '') + 'en camino'));
       copy.appendChild(listenNode('p', 'wrapped-locked-tagline', 'Lo bueno se hace esperar.'));
       if (note) copy.appendChild(listenNode('p', 'wrapped-locked-note', note));
-      if (state && state.admin) copy.appendChild(lockButton(true, 'Desbloquear Wrapped para todos'));
       screen.appendChild(copy);
       items.appendChild(screen);
+      if (edition) appendWrappedFooter(state, edition);
       if (options.covers) {
         options.covers().then(function (covers) {
           if (!isCurrent(generation, requestGeneration)) return;
@@ -569,26 +569,54 @@
           if (!isCurrent(generation, requestGeneration)) return;
           SonarisListen.getWrappedState().then(function (next) {
             if (!isCurrent(generation, requestGeneration)) return;
-            loadWrapped(generation, next.unlocked ? undefined : next);
+            loadWrapped(generation, next);
           }).catch(function () { loadWrapped(generation); });
         }, 30000);
         if (timer && timer.unref) timer.unref();
       }
     }
 
-    function lockButton(unlock, label) {
-      var button = listenNode('button', unlock ? 'primary-button' : 'secondary-button', label);
-      button.type = 'button';
-      button.addEventListener('click', function () {
-        button.disabled = true;
-        SonarisListen.setWrappedUnlocked(unlock).then(function () {
-          return loadWrapped(navigation());
-        }).catch(function (error) {
-          button.disabled = false;
-          setMessage('No se pudo cambiar el Wrapped: ' + error.message);
-        });
+    // Cambio de año y, para el administrador, sus controles.
+    function appendWrappedFooter(state, edition) {
+      var editions = state.editions;
+      var position = editions.indexOf(edition);
+      if (editions.length > 1) {
+        var picker = listenNode('section', 'wrapped-year-picker');
+        [['Año anterior', editions[position - 1]], ['Año siguiente', editions[position + 1]]]
+          .forEach(function (choice) {
+            var button = listenNode('button', 'secondary-button', choice[0]);
+            button.type = 'button';
+            button.disabled = !choice[1];
+            button.addEventListener('click', function () {
+              wrappedYear = choice[1].year;
+              loadWrapped(navigation());
+            });
+            picker.appendChild(button);
+          });
+        items.appendChild(picker);
+      }
+      if (state.admin) {
+        items.appendChild(root.SonarisWrappedAdmin.panel(editions, edition, listenNode, changeWrapped));
+      }
+    }
+
+    function changeWrapped(change) {
+      return SonarisListen.changeWrapped(change).then(function () {
+        if (change.action === 'create') wrappedYear = change.year;
+        else if (change.action === 'delete') wrappedYear = null;
+        else wrappedYear = change.year;
+        return loadWrapped(navigation());
+      }).catch(function (error) {
+        setMessage('No se pudo cambiar el Wrapped: ' + error.message);
+        throw error;
       });
-      return button;
+    }
+
+    function chooseEdition(editions) {
+      var chosen = editions.filter(function (edition) { return edition.year === wrappedYear; })[0];
+      if (chosen) return chosen;
+      var open = editions.filter(function (edition) { return edition.unlocked; });
+      return open[open.length - 1] || editions[editions.length - 1];
     }
 
     function loadWrapped(generation, knownState) {
@@ -599,26 +627,29 @@
           'Conecta Sonaris Listen en la sección Listen para que tus escuchas cuenten.');
         return Promise.resolve();
       }
+      var update = 'Actualiza Sonaris Listen en el servidor con «sonaris-listen update».';
       var stateRequest = knownState ? Promise.resolve(knownState) : SonarisListen.getWrappedState();
       return stateRequest.then(function (state) {
         if (!isCurrent(generation, requestGeneration)) return;
-        if (!state.unlocked) return showLocked(generation, requestGeneration, state);
-        return showWrapped(generation, requestGeneration, state);
+        if (!state.editions) return showLocked(generation, requestGeneration, null, update);
+        var edition = chooseEdition(state.editions);
+        if (!edition.unlocked) return showLocked(generation, requestGeneration, state, null, edition);
+        return showWrapped(generation, requestGeneration, state, edition);
       }, function (error) {
         if (!isCurrent(generation, requestGeneration)) return;
-        showLocked(generation, requestGeneration, null, error.status === 404
-          ? 'Actualiza Sonaris Listen en el servidor con «sonaris-listen update».'
-          : error.message);
+        showLocked(generation, requestGeneration, null, error.status === 404 ? update : error.message);
       });
     }
 
-    function showWrapped(generation, requestGeneration, state) {
-      title.textContent = 'Wrapped ' + wrappedYear;
+    function showWrapped(generation, requestGeneration, state, edition) {
+      title.textContent = 'Wrapped ' + edition.year;
+      var before = state.editions[state.editions.indexOf(edition) - 1];
+      var next = state.editions[state.editions.length - 1];
       clearItems();
       loaderMessage('Calculando tu Wrapped con el historial guardado…');
       return Promise.all([
-        SonarisListen.getWrapped(wrappedYear),
-        wrappedYear > 2000 ? SonarisListen.getWrapped(wrappedYear - 1) : Promise.resolve(null)
+        SonarisListen.getWrapped(edition.year),
+        before && before.unlocked ? SonarisListen.getWrapped(before.year) : Promise.resolve(null)
       ]).then(function (results) {
         if (!isCurrent(generation, requestGeneration)) return;
         var wrapped = results[0];
@@ -694,25 +725,10 @@
         });
         hero.appendChild(play);
         items.appendChild(hero);
-        var picker = listenNode('section', 'wrapped-year-picker');
-        var previousYear = listenNode('button', 'secondary-button', 'Año anterior');
-        previousYear.type = 'button';
-        previousYear.disabled = wrappedYear <= 2000;
-        previousYear.addEventListener('click', function () {
-          wrappedYear -= 1;
-          loadWrapped(navigation());
-        });
-        var nextYear = listenNode('button', 'secondary-button', 'Año siguiente');
-        nextYear.type = 'button';
-        nextYear.disabled = wrappedYear >= new Date().getFullYear();
-        nextYear.addEventListener('click', function () {
-          wrappedYear += 1;
-          loadWrapped(navigation());
-        });
-        picker.appendChild(previousYear);
-        picker.appendChild(nextYear);
-        if (state.admin) picker.appendChild(lockButton(false, 'Volver a bloquear para todos'));
-        items.appendChild(picker);
+        if (next !== edition && !next.unlocked) {
+          items.appendChild(listenNode('p', 'wrapped-next', 'El Wrapped ' + next.year + ' está en camino…'));
+        }
+        appendWrappedFooter(state, edition);
         setMessage('');
       }).catch(function (error) {
         if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;

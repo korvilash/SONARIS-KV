@@ -524,9 +524,9 @@
     getWrappedState: function () {
       return request('/api/v1/wrapped');
     },
-    setWrappedUnlocked: function (unlocked) {
+    changeWrapped: function (change) {
       return verifyIdentity(config).then(function () {
-        return apiRequest(config, '/api/v1/wrapped', { unlocked: Boolean(unlocked) });
+        return apiRequest(config, '/api/v1/wrapped', change);
       });
     },
     getWrapped: function (year) {

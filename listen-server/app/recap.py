@@ -36,10 +36,10 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
 
     monthly_artists = {}
     for row in rows(
-        "SELECT strftime('%m', started_at), artist, count(*) "
+        "SELECT strftime('%Y-%m', started_at), artist, count(*) "
         f"FROM listens WHERE {where} GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2"
     ):
-        monthly_artists.setdefault(int(row[0]), {"month": int(row[0]), "name": row[1], "listen_count": row[2]})
+        monthly_artists.setdefault(row[0], {"month": int(row[0][5:]), "name": row[1], "listen_count": row[2]})
 
     top_track_first = None
     if top_tracks:

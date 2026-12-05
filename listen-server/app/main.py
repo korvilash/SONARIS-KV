@@ -11,7 +11,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, db, schemas, stats
+from . import accounts, db, editions, schemas, stats
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -150,25 +150,19 @@ def history(connection, user_id, period, before, limit, cursor) -> list:
     return [listen_json(row) for row in rows]
 
 
-def wrapped_unlocked(connection) -> bool:
-    """Bloqueado mientras un administrador no lo abra."""
-    row = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
-    return row is not None and row[0] == "1"
-
-
 def wrapped_state(connection, user) -> dict:
-    return {"unlocked": wrapped_unlocked(connection), "admin": bool(user["is_admin"])}
+    items = editions.describe(connection)
+    # `unlocked` es el de la última edición: lo leen las apps anteriores.
+    return {"unlocked": items[-1]["unlocked"], "admin": bool(user["is_admin"]), "editions": items}
 
 
 def set_wrapped_lock(connection, user, payload) -> dict:
     if not user["is_admin"]:
         raise HttpError(403, "Solo un administrador puede cambiar el Wrapped.")
-    if not isinstance(payload.get("unlocked"), bool):
-        raise HttpError(422, "unlocked must be a boolean")
-    connection.execute(
-        "INSERT OR REPLACE INTO settings (name, value) VALUES ('wrapped_unlocked', ?)",
-        ("1" if payload["unlocked"] else "0",),
-    )
+    try:
+        editions.change(connection, payload)
+    except editions.EditionError as error:
+        raise HttpError(error.status, error.detail)
     return wrapped_state(connection, user)
 
 
@@ -182,10 +176,13 @@ def read(connection, user, route, query):
     if route == "/api/v1/wrapped":
         return wrapped_state(connection, user)
     if route.startswith("/api/v1/me/wrapped/"):
-        if not wrapped_unlocked(connection):
+        year = bounded_integer(route.rsplit("/", 1)[1], 2000, 9999, "Wrapped year")
+        edition = editions.find(connection, year)
+        if edition is None:
+            raise HttpError(404, "No existe el Wrapped de ese año.")
+        if not edition["unlocked"]:
             raise HttpError(403, "El Wrapped todavía está bloqueado.")
-        year = bounded_integer(route.rsplit("/", 1)[1], 2000, datetime.now(timezone.utc).year, "Wrapped year")
-        return stats.wrapped(connection, user_id, year)
+        return stats.wrapped(connection, user_id, year, *editions.bounds(edition))
     if route == "/api/v1/me/activity":
         limit = bounded_integer(query.get("limit", "20"), 1, 100, "limit")
         return history(connection, user_id, "all_time", None, limit, None)

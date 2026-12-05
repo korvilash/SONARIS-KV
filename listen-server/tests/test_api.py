@@ -136,7 +136,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="alice")[0], 403)
         with db.connect(self.path) as connection:
             connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
+        self.assertEqual(self.call("/api/v1/wrapped", {"year": 2025, "unlocked": True}, "alice")[0], 200)
         wrapped = get("wrapped/2025")
         self.assertEqual(wrapped["listen_count"], 2)
         self.assertEqual(wrapped["first_listen"]["title"], "Track")
@@ -160,9 +160,33 @@ class ApiTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.call("/api/v1/me/" + path, user="alice")[0], status)
 
+    def test_an_administrator_decides_what_each_wrapped_counts(self):
+        def change(**payload):
+            return self.call("/api/v1/wrapped", payload, "alice")
+
+        self.call("/api/v1/wrapped", user="alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        year = change(unlocked=True)[1]["editions"][-1]["year"]
+        self.assertEqual(self.call("/api/v1/wrapped", {"action": "create", "year": year + 1}, "bob")[0], 403)
+        self.assertEqual(change(action="create", year=year + 2)[0], 409)
+        self.assertIsNotNone(change(action="close", year=year)[1]["editions"][-1]["to"])
+        self.assertIsNone(change(action="reopen", year=year)[1]["editions"][-1]["to"])
+        previous, following = change(action="create", year=year + 1)[1]["editions"][-2:]
+        self.assertEqual((following["year"], following["unlocked"], following["to"]), (year + 1, False, None))
+        self.assertEqual(previous["to"], following["from"])
+        self.assertEqual(self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[0], 403)
+        self.assertEqual(self.call(f"/api/v1/me/wrapped/{year}", user="alice")[0], 200)
+        change(year=year + 1, unlocked=True)
+        status, data = self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[:2]
+        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], None))
+        remaining = change(action="delete", year=year + 1)[1]["editions"]
+        self.assertEqual((remaining[-1]["year"], remaining[-1]["to"]), (year, None))
+
     def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
         def state(user):
-            return self.call("/api/v1/wrapped", user=user)[1]
+            body = self.call("/api/v1/wrapped", user=user)[1]
+            return {name: body[name] for name in ("unlocked", "admin")}
 
         self.assertEqual(state("bob"), {"unlocked": False, "admin": False})
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "bob")[0], 403)
@@ -171,9 +195,9 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": "yes"}, "alice")[0], 422)
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
         self.assertEqual(state("bob"), {"unlocked": True, "admin": False})
-        self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="bob")[0], 200)
+        self.assertEqual(self.call(f"/api/v1/me/wrapped/{db.now().year}", user="bob")[0], 200)
         self.call("/api/v1/wrapped", {"unlocked": False}, "alice")
-        self.assertEqual(self.call("/api/v1/me/wrapped/2025", user="bob")[0], 403)
+        self.assertEqual(self.call(f"/api/v1/me/wrapped/{db.now().year}", user="bob")[0], 403)
 
     def test_invite_creates_an_isolated_account_only_once(self):
         code = self.code("invite")

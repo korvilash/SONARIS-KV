@@ -69,7 +69,7 @@ dispositivo y se reintenta.
 | `sonaris-listen add-url …` | Aceptar otra URL de tu Navidrome |
 | `sonaris-listen revoke-token --token-id ID` | Retirar el acceso a uno |
 | `sonaris-listen invite` | Invitación para otra persona |
-| `sonaris-listen admin --username USUARIO` | Permite a esa cuenta desbloquear el Wrapped |
+| `sonaris-listen admin --username USUARIO` | Permite a esa cuenta administrar el Wrapped |
 | `sonaris-listen tunnel` | Túnel de Cloudflare |
 
 ## Para que Android no lo detenga
@@ -170,9 +170,12 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/stats?period=all_time` | Totales y serie diaria. |
 | `GET /api/v1/me/top/{tracks\|artists\|albums}?period=this_year&limit=10` | Rankings reales. |
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
-| `GET /api/v1/me/wrapped/{year}` | Totales, rankings y agregados mensuales del año (403 si está bloqueado). |
-| `GET /api/v1/wrapped` | Si el Wrapped está desbloqueado y si la cuenta es administradora. |
-| `POST /api/v1/wrapped` | Solo administradores: `{"unlocked": true}` para todos los usuarios. |
+| `GET /api/v1/me/wrapped/{year}` | Totales, rankings y agregados mensuales del año (403 si está bloqueado, 404 si no existe). |
+| `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
+| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `close`, `reopen`, `create` o `delete`. |
+
+Cada Wrapped cuenta las escuchas entre su inicio y su cierre. Mientras no se cierre
+o se cree el siguiente, sigue sumando aunque cambie el año natural.
 
 El alta acepta `invite_code` (código de `pair` o de invitación),
 `navidrome_server`, `navidrome_username` y `label`, y devuelve `user_id`,

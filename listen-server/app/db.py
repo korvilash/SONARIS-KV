@@ -84,6 +84,14 @@ MIGRATIONS = (
             value VARCHAR(255) NOT NULL
         )""",
     )),
+    ("0006_wrapped_editions", (
+        """CREATE TABLE wrapped_editions (
+            year INTEGER NOT NULL PRIMARY KEY,
+            starts_at VARCHAR(32) NOT NULL,
+            ends_at VARCHAR(32),
+            unlocked INTEGER NOT NULL DEFAULT 0
+        )""",
+    )),
 )
 
 

@@ -4346,3 +4346,10 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .wrapped-whispers p:last-child { opacity: 1; }
 }
 
+/* Controles del administrador del Wrapped. */
+.wrapped-admin { display: flex; flex-direction: column; gap: .6rem; margin-top: 1rem; padding: 1rem 1.2rem; border: 1px solid rgba(var(--tone), .35); border-radius: 18px; background: rgba(var(--tone), .06); }
+.wrapped-admin h3, .wrapped-admin p { margin: 0; }
+.wrapped-admin-period { color: var(--muted); }
+.wrapped-admin-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.wrapped-next { margin: .8rem 0 0; color: var(--muted); text-align: center; font-style: italic; }
+

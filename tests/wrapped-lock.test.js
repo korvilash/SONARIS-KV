@@ -16,6 +16,8 @@ function texts(node) {
 }
 
 async function render(state) {
+  state.editions = [{ year: 2027, from: '2027-01-01T00:00:00Z', to: null, unlocked: false }];
+  global.SonarisWrappedAdmin = require('../js/wrapped-admin.js');
   global.document = { createElement: element, querySelector: () => null };
   global.SonarisListen = {
     onStatus() {},
