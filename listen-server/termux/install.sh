@@ -77,7 +77,7 @@ cp "$TERMUX_DIR/revive" "$REVIVE"
 chmod 700 "$REVIVE"
 if ! { command -v termux-job-scheduler >/dev/null 2>&1 &&
     timeout 30 termux-job-scheduler --job-id 8765 --period-ms 900000 --persisted true \
-      --battery-not-low false --script "$REVIVE" >/dev/null 2>&1; }; then
+      --battery-not-low false --network none --script "$REVIVE" >/dev/null 2>&1; }; then
   printf "Aviso: sin recuperación automática. Instala la app Termux:API y ejecuta: pkg install termux-api\n"
 fi
 
