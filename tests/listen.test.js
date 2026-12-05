@@ -86,6 +86,25 @@ function createListen(options = {}) {
   };
 }
 
+test('logs in with the Navidrome session and reconnects without storing secrets', async () => {
+  const fixture = createListen({
+    fetch(url) {
+      const body = url.endsWith('/api/v1/login') ? { token: 'listen-token', kind: 'navidrome' } : {
+        navidrome_server: 'https://music.example.test', navidrome_username: 'listener'
+      };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    }
+  });
+  const proof = () => ({ salt: 'abc123', token: 'proof-token' });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener', proof);
+  await fixture.listen.login('192.168.1.25', false);
+  const sent = fixture.requests.find((request) => request.url.endsWith('/api/v1/login'));
+  assert.equal(sent.url, 'http://192.168.1.25:8765/api/v1/login');
+  assert.equal(JSON.parse(sent.init.body).token, 'proof-token');
+  assert.doesNotMatch(JSON.stringify(fixture.values), /proof-token|listen-token|abc123/);
+  assert.match(fixture.values['sonaris-kv.listen-login.v1'], /192\.168\.1\.25/);
+});
+
 test('qualified listens remain in the durable outbox until the matching API accepts them', async () => {
   const fixture = createListen();
   await fixture.listen.setIdentity('https://music.example.test/', 'listener');

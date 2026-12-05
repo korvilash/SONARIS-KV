@@ -11,7 +11,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, db, editions, schemas, stats
+from . import accounts, db, editions, navidrome, navidrome_login, schemas, stats
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -99,9 +99,9 @@ def parse_body(headers, body) -> dict:
     return parsed
 
 
-def current_user(connection, headers):
+def current_user(connection, headers, expected="bearer"):
     scheme, _, token = headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
+    if scheme.lower() != expected or not token.strip():
         raise HttpError(401, "Bearer token required", {"WWW-Authenticate": "Bearer"})
     user = connection.execute(
         "SELECT users.* FROM api_tokens JOIN users ON users.id = api_tokens.user_id "
@@ -115,6 +115,22 @@ def current_user(connection, headers):
 
 def create_scrobble(connection, user_id, listen):
     listen_id = str(uuid4())
+    # Toma el bloqueo antes de mirar: Navidrome puede estar reenviando la misma.
+    connection.execute("BEGIN IMMEDIATE")
+    navidrome.adopt_track(connection, user_id, listen)
+    forwarded = navidrome.twin(
+        connection, user_id, listen["title"], listen["artist"], listen["started_at"], navidrome.SOURCE
+    )
+    if forwarded:
+        # Los datos de Sonaris KV son más completos: sustituyen a los reenviados.
+        values = dict(listen, source="direct",
+                      started_at=db.to_db(listen["started_at"]),
+                      scrobbled_at=db.to_db(listen["scrobbled_at"]))
+        connection.execute(
+            f"UPDATE listens SET {', '.join(name + ' = :' + name for name in values)} WHERE id = :id",
+            dict(values, id=forwarded["id"]),
+        )
+        return 200, {"accepted": True, "duplicate": True, "listen_id": forwarded["id"]}, {}
     values = dict(listen, id=listen_id, user_id=user_id,
                   started_at=db.to_db(listen["started_at"]),
                   scrobbled_at=db.to_db(listen["scrobbled_at"]))
@@ -207,6 +223,27 @@ def read(connection, user, route, query):
     raise HttpError(404, "Not Found")
 
 
+def listenbrainz(connection, method, route, headers, body):
+    """Lo mínimo que usa Navidrome. Los errores llevan `code`, como ListenBrainz."""
+    expected = {"/1/validate-token": "GET", "/1/submit-listens": "POST"}.get(route)
+    try:
+        if expected is None:
+            raise HttpError(404, "Not Found")
+        if method != expected:
+            raise HttpError(405, "Method Not Allowed")
+        user = current_user(connection, headers, "token")
+        if route == "/1/validate-token":
+            return 200, {"code": 200, "message": "Token valid.", "valid": True,
+                         "user_name": user["navidrome_username"]}, {}
+        connection.execute("BEGIN IMMEDIATE")
+        navidrome.submit(connection, user["id"], parse_body(headers, body))
+        return 200, {"status": "ok"}, {}
+    except HttpError as error:
+        return error.status, {"code": error.status, "error": error.detail}, error.headers
+    except schemas.ValidationError as error:
+        return 400, {"code": 400, "error": str(error)}, {}
+
+
 class Api:
     def __init__(self, path):
         self.path = path
@@ -221,6 +258,11 @@ class Api:
             return 200, {"status": "ok", "service": "sonaris-listen", "api_version": "v1"}, {}
         if method == "POST" and route == "/api/v1/register":
             return self.register(headers, body, peer)
+        if route.startswith("/1/"):
+            with db.connect(self.path) as connection:
+                return listenbrainz(connection, method, route, headers, body)
+        if method == "POST" and route == "/api/v1/login":
+            return self.login(headers, body, peer)
         known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
@@ -235,7 +277,7 @@ class Api:
                 return 200, set_wrapped_lock(connection, user, parse_body(headers, body)), {}
             return 200, read(connection, user, route, query), {}
 
-    def register(self, headers, body, peer):
+    def limit(self, headers, peer):
         client = peer
         # La cabecera solo es fiable si la añade cloudflared desde este mismo equipo.
         if peer in ("127.0.0.1", "::1") and headers.get("cf-connecting-ip"):
@@ -244,6 +286,33 @@ class Api:
             except ValueError:
                 raise HttpError(400, "Invalid client IP") from None
         self.rate_limit.check(client)
+
+    def login(self, headers, body, peer):
+        self.limit(headers, peer)
+        payload = schemas.login(parse_body(headers, body))
+        server, username = normalize_navidrome_identity(payload["server"], payload["username"])
+        with db.connect(self.path) as connection:
+            url = navidrome_login.check_url(connection, server)
+        if url is None:
+            raise HttpError(403, "Listen no reconoce esa dirección de Navidrome. Usa un código o "
+                                 "autorízala en el servidor (ver README).")
+        # Fuera de la transacción: Navidrome puede tardar.
+        try:
+            valid = navidrome_login.verify(url, username, payload["salt"], payload["token"])
+        except (OSError, ValueError):
+            raise HttpError(502, "Listen no pudo comprobar la sesión con Navidrome.") from None
+        if not valid:
+            self.rate_limit.failed()
+            raise HttpError(401, "Navidrome no aceptó la sesión.")
+        with db.connect(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = accounts.find_user(connection, server, username)
+            user_id = user["id"] if user else accounts.create_user(connection, server, username)
+            _token_id, token = accounts.issue_token(connection, user_id, payload["label"])
+        return 201, {"user_id": user_id, "token": token, "kind": "navidrome"}, {"Cache-Control": "no-store"}
+
+    def register(self, headers, body, peer):
+        self.limit(headers, peer)
         payload = schemas.registration(parse_body(headers, body))
         server, username = normalize_navidrome_identity(payload["server"], payload["username"])
         try:

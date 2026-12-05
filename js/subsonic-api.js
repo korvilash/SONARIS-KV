@@ -162,6 +162,12 @@
       });
   };
 
+  // Prueba de sesión para Sonaris Listen: nunca la contraseña.
+  SubsonicApi.prototype.sessionProof = function () {
+    var salt = this.makeSalt();
+    return { salt: salt, token: md5(this.password + salt) };
+  };
+
   SubsonicApi.prototype.ping = function () { return this.request('ping'); };
   SubsonicApi.prototype.getArtists = function () {
     return this.request('getArtists').then(function (r) {

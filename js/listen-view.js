@@ -94,7 +94,7 @@
         ? 'Conexión con Sonaris Listen' : 'Conectar con Sonaris Listen'));
       section.appendChild(panel);
       var description = listenNode('p', 'listen-description',
-        'En tu servidor ejecuta «sonaris-listen pair» y escribe aquí la dirección y el código que muestra. La contraseña de Navidrome no se envía a este servicio.');
+        'Escribe la dirección y pulsa Conectar: Listen entra con tu cuenta de Navidrome, sin enviar la contraseña. Si no puede, usa el código de «sonaris-listen pair».');
       panel.appendChild(description);
       var connected = listenNode('p', 'listen-connected',
         'Conectado a ' + SonarisListen.getEndpoint());
@@ -112,7 +112,7 @@
       endpoint.value = SonarisListen.getEndpoint();
       endpointLabel.appendChild(endpoint);
       form.appendChild(endpointLabel);
-      var codeLabel = listenNode('label', '', 'Código de conexión o invitación');
+      var codeLabel = listenNode('label', '', 'Código de conexión o invitación (opcional)');
       var code = listenNode('input', '');
       code.type = 'text';
       code.placeholder = '1234-5678';
@@ -216,10 +216,13 @@
       }
 
       function connectWithCode() {
-        SonarisListen.register(endpoint.value, code.value, remember.checked).then(function (result) {
+        var enrollment = code.value.trim() ?
+          SonarisListen.register(endpoint.value, code.value, remember.checked) :
+          SonarisListen.login(endpoint.value, remember.checked);
+        enrollment.then(function (result) {
           unsavedAccount = null;
           code.value = '';
-          if (result.kind === 'pair') {
+          if (result.kind !== 'invite') {
             error.textContent = remember.checked
               ? 'Dispositivo conectado y recordado.'
               : 'Dispositivo conectado hasta cerrar la aplicación.';
@@ -233,7 +236,7 @@
           showConnected(result.status);
         }).catch(function (registrationError) {
           error.textContent = registrationError.message;
-          if (registrationError.registrationToken && registrationError.registrationKind !== 'pair') {
+          if (registrationError.registrationToken && registrationError.registrationKind === 'invite') {
             keepToken({
               token: registrationError.registrationToken,
               userId: registrationError.registrationUserId
@@ -655,6 +658,10 @@
         if (!isCurrent(generation, requestGeneration)) return;
         var wrapped = results[0];
         var previous = results[1];
+        // Se completa en segundo plano y se espera antes de abrir las historias.
+        var resolved = options.resolveTracks ?
+          options.resolveTracks((wrapped.top_tracks || []).concat(wrapped.first_listen || [])) :
+          Promise.resolve();
         // Abierto: un disco misterioso, sin cifras ni ganadores a la vista.
         var hero = listenNode('section', 'wrapped-launch');
         hero.appendChild(listenNode('p', 'wrapped-badge', '✦ Ya disponible'));
@@ -715,10 +722,12 @@
           });
         }
         play.addEventListener('click', function () {
-          if (!options.trackDetails) return openStories([]);
+          if (!options.trackDetails && !options.resolveTracks) return openStories([]);
           play.disabled = true;
           play.textContent = 'Preparando tu año…';
-          options.trackDetails(wrapped.top_tracks).catch(function () { return []; }).then(function (details) {
+          resolved.then(function () {
+            return options.trackDetails ? options.trackDetails(wrapped.top_tracks) : [];
+          }).catch(function () { return []; }).then(function (details) {
             play.disabled = false;
             play.textContent = 'Desvelar mi Wrapped';
             if (isCurrent(generation, requestGeneration)) openStories(details);

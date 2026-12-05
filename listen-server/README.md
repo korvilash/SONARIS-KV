@@ -54,6 +54,44 @@ Una escucha se envía al cumplir `min(50% de la duración, 240 segundos)` de aud
 realmente avanzado. Si el servidor no está disponible, queda en la cola del
 dispositivo y se reintenta.
 
+## Entrar sin código
+
+Deja el campo del código vacío y Sonaris KV entra con la sesión de Navidrome. La
+app recuerda la dirección y se reconecta sola. No envía la contraseña, sino una
+prueba Subsonic (`md5` con sal) que Listen no guarda; quien la capturase podría
+usarla en tu Navidrome, así que por HTTP úsalo solo en una red de confianza.
+
+Listen solo la comprueba contra direcciones de confianza: las de las cuentas
+administradoras (`sonaris-listen admin --username USUARIO`) y, si la defines en
+`~/.config/sonaris-listen/env.sh`, `SONARIS_LISTEN_NAVIDROME_URL`. Define esta
+si el servidor de Listen llega a Navidrome por otra dirección:
+
+```sh
+export SONARIS_LISTEN_NAVIDROME_URL='http://192.168.1.5:4533'
+```
+
+La app debe usar esa misma dirección o una de las de la cuenta administradora.
+
+## Escuchas desde otras apps (Symphonium, web de Navidrome…)
+
+Navidrome puede reenviar a Sonaris Listen lo que se escucha en cualquier cliente
+que le envíe scrobbles. Conecta antes Sonaris KV (crea tu cuenta) y ejecuta:
+
+```sh
+sonaris-listen navidrome --username "usuario"
+```
+
+El comando muestra la variable `ND_LISTENBRAINZ_BASEURL` para la configuración de
+Navidrome y el token que se pega en sus ajustes personales (**Scrobble to
+ListenBrainz**). Activa también el scrobble en cada app.
+
+- Cuenta desde que se activa; no recupera escuchas anteriores.
+- Lo escuchado en Sonaris KV no se duplica.
+- Navidrome no envía el tiempo escuchado: se anota el mínimo que cuenta
+  (`min(50%, 240 s)`).
+- La variable es global: ese Navidrome deja de poder usar el ListenBrainz oficial.
+- Navidrome debe poder llegar a Sonaris Listen (misma red, VPN o túnel).
+
 ## Comandos
 
 | Comando | Función |
@@ -65,6 +103,7 @@ dispositivo y se reintenta.
 | `sonaris-listen update` | `git pull`, copia previa, migración y reinicio |
 | `sonaris-listen backup` | Copia de seguridad ahora |
 | `sonaris-listen restore RUTA` | Restaurar una copia |
+| `sonaris-listen navidrome --username USUARIO` | Recibir las escuchas de otras apps |
 | `sonaris-listen devices` | Dispositivos y sus tokens |
 | `sonaris-listen add-url …` | Aceptar otra URL de tu Navidrome |
 | `sonaris-listen revoke-token --token-id ID` | Retirar el acceso a uno |
@@ -157,15 +196,17 @@ tokens y códigos.
 ## API v1
 
 Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
-`POST /api/v1/register` es la excepción: requiere un código de un solo uso. El usuario se obtiene del token validado; no se acepta un
+`POST /api/v1/register` (código de un solo uso) y `POST /api/v1/login` (sesión de Navidrome) son las excepciones. El usuario se obtiene del token validado; no se acepta un
 `user_id` para consultar ni escribir escuchas de otra persona.
 
 | Método y ruta | Función |
 | --- | --- |
 | `GET /healthz` | Estado del proceso; no revela datos personales. |
 | `POST /api/v1/register` | Consume un código (emparejamiento o invitación) y devuelve un token. |
+| `POST /api/v1/login` | Comprueba la sesión en Navidrome (`salt`, `token`) y devuelve un token de Listen. |
 | `GET /api/v1/me` | Identidad Navidrome asociada al token actual. |
 | `POST /api/v1/scrobbles` | Registra un evento cualificado. |
+| `GET /1/validate-token`, `POST /1/submit-listens` | Compatibles con ListenBrainz, para Navidrome (`Authorization: Token <token>`). |
 | `GET /api/v1/me/history?period=this_month&limit=50&cursor=...` | Historial paginado. |
 | `GET /api/v1/me/stats?period=all_time` | Totales y serie diaria. |
 | `GET /api/v1/me/top/{tracks\|artists\|albums}?period=this_year&limit=10` | Rankings reales. |

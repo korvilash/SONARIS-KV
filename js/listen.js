@@ -2,6 +2,9 @@
   'use strict';
 
   var CONFIG_KEY = 'sonaris-kv.listen-config.v1';
+  // Dirección e identidad (sin secretos) para volver a entrar con Navidrome.
+  var LOGIN_KEY = 'sonaris-kv.listen-login.v1';
+  var sessionProof = null;
   var DATABASE_NAME = 'sonaris-kv-listen';
   var STORE_NAME = 'outbox';
   var DEFAULT_PORT = '8765';
@@ -330,6 +333,7 @@
   function forget() {
     try {
       root.localStorage.removeItem(CONFIG_KEY);
+      root.localStorage.removeItem(LOGIN_KEY);
     } catch (error) {
       return error;
     }
@@ -373,34 +377,26 @@
     });
   }
 
-  function register(endpoint, inviteCode, persist) {
-    endpoint = normalizeEndpoint(endpoint);
-    inviteCode = String(inviteCode || '').trim();
-    // El código de emparejamiento se puede escribir con espacios o guiones.
-    var digits = inviteCode.replace(/[\s-]/g, '');
-    if (/^\d{8}$/.test(digits)) inviteCode = digits;
-    if (!validEndpoint(endpoint)) {
-      return Promise.reject(new Error('Escribe la dirección de tu servidor Sonaris Listen.'));
-    }
+  function checkTarget(endpoint) {
+    if (!validEndpoint(endpoint)) return 'Escribe la dirección de tu servidor Sonaris Listen.';
     var target = new root.URL(endpoint);
     if (target.protocol !== 'https:' && !isPrivateHost(target.hostname)) {
-      return Promise.reject(new Error('Fuera de la red local, la dirección debe usar HTTPS.'));
-    }
-    if (!inviteCode) {
-      return Promise.reject(new Error('Escribe el código que muestra el servidor.'));
+      return 'Fuera de la red local, la dirección debe usar HTTPS.';
     }
     if (!currentIdentityServer || !currentIdentityUsername) {
-      return Promise.reject(new Error('Inicia sesión en Navidrome antes de conectar Sonaris Listen.'));
+      return 'Inicia sesión en Navidrome antes de conectar Sonaris Listen.';
     }
-    return send(endpoint + '/api/v1/register', {
+    return '';
+  }
+
+  function enroll(endpoint, path, credentials, persist) {
+    credentials.navidrome_server = currentIdentityServer;
+    credentials.navidrome_username = currentIdentityUsername;
+    credentials.label = deviceLabel();
+    return send(endpoint + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        invite_code: inviteCode,
-        navidrome_server: currentIdentityServer,
-        navidrome_username: currentIdentityUsername,
-        label: deviceLabel()
-      })
+      body: JSON.stringify(credentials)
     }).then(function (response) {
       if (response.ok) return response.json();
       return response.json().then(function (body) {
@@ -425,11 +421,64 @@
     });
   }
 
-  function setIdentity(server, username) {
+  function register(endpoint, inviteCode, persist) {
+    endpoint = normalizeEndpoint(endpoint);
+    inviteCode = String(inviteCode || '').trim();
+    // El código de emparejamiento se puede escribir con espacios o guiones.
+    var digits = inviteCode.replace(/[\s-]/g, '');
+    if (/^\d{8}$/.test(digits)) inviteCode = digits;
+    var problem = checkTarget(endpoint);
+    if (problem) return Promise.reject(new Error(problem));
+    if (!inviteCode) return Promise.reject(new Error('Escribe el código que muestra el servidor.'));
+    return enroll(endpoint, '/api/v1/register', { invite_code: inviteCode }, persist);
+  }
+
+  // Sin código: Listen comprueba la sesión actual contra Navidrome.
+  function login(endpoint, persist) {
+    endpoint = normalizeEndpoint(endpoint);
+    var problem = checkTarget(endpoint);
+    if (problem) return Promise.reject(new Error(problem));
+    if (!sessionProof) return Promise.reject(new Error('Vuelve a iniciar sesión en Navidrome.'));
+    var proof = sessionProof();
+    var identity = currentIdentity;
+    return enroll(endpoint, '/api/v1/login', { salt: proof.salt, token: proof.token }, persist)
+      .then(function (result) {
+        try {
+          root.localStorage.setItem(LOGIN_KEY, JSON.stringify({
+            endpoint: endpoint, identity: identity, persist: Boolean(persist)
+          }));
+        } catch (error) {
+          // Sin almacenamiento solo falta reconectar sola la próxima vez.
+        }
+        return result;
+      });
+  }
+
+  function reconnect() {
+    var saved = null;
+    try {
+      saved = JSON.parse(root.localStorage.getItem(LOGIN_KEY));
+    } catch (error) {
+      saved = null;
+    }
+    if (!saved || saved.identity !== currentIdentity || !sessionProof) return null;
+    return login(saved.endpoint, saved.persist).then(function (result) {
+      return result.status;
+    }).catch(function (error) {
+      errorMessage = error.message;
+      emitStatus();
+      return getStatus();
+    });
+  }
+
+  function setIdentity(server, username, proof) {
+    sessionProof = proof || null;
     currentIdentityServer = server ? String(server).trim() : null;
     currentIdentityUsername = username ? String(username).trim() : null;
     currentIdentity = server && username ? identityKey(server, username) : null;
     verifiedConfigKey = null;
+    var reconnecting = !config && currentIdentity && reconnect();
+    if (reconnecting) return reconnecting;
     if (config && currentIdentity) {
       return verifyIdentity(config).then(function () {
         return flush();
@@ -493,6 +542,7 @@
   root.SonarisListen = {
     configure: configure,
     register: register,
+    login: login,
     setIdentity: setIdentity,
     submit: submit,
     flush: flush,

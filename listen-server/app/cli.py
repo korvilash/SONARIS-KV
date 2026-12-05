@@ -99,6 +99,25 @@ def devices():
         print("Todavía no hay dispositivos conectados.")
 
 
+def link_navidrome(connection, username: str, user_id: str):
+    sql = "SELECT id FROM users WHERE " + ("id = ?" if user_id else "navidrome_username = ?")
+    rows = connection.execute(sql, (user_id or username,)).fetchall()
+    if len(rows) != 1:
+        raise SystemExit(
+            "No hay exactamente una cuenta así; conecta primero la app o usa --user-id (míralo en 'devices')."
+        )
+    _token_id, token = accounts.issue_token(connection, rows[0][0], "Navidrome")
+    print("\n1. En la configuración de Navidrome añade esta variable y reinícialo:\n")
+    for address in app_addresses() or ["IP-DE-ESTE-EQUIPO"]:
+        if "://" not in address:
+            address = "http://" + (address if ":" in address else f"{address}:8765")
+        print(f"   ND_LISTENBRAINZ_BASEURL={address.rstrip('/')}/1/")
+    print(f"   (si Navidrome corre en este mismo equipo, usa http://127.0.0.1:{listen_port()}/1/)")
+    print("\n2. En Navidrome abre tus ajustes personales, activa 'Scrobble to ListenBrainz'")
+    print("   y pega este token (no se puede recuperar):\n")
+    print(f"   {token}\n")
+
+
 def serve():
     from .main import Server
 
@@ -183,6 +202,8 @@ def administer(connection, args):
         connection.execute("UPDATE users SET is_admin = ? WHERE id = ?", (0 if args.remove else 1, rows[0][0]))
         print("Permiso de administrador retirado." if args.remove
               else "Cuenta marcada como administradora: ya puede desbloquear el Wrapped desde la app.")
+    elif args.command == "navidrome":
+        link_navidrome(connection, args.username, args.user_id)
     elif args.command == "create-token":
         if connection.execute("SELECT 1 FROM users WHERE id = ?", (args.user_id,)).fetchone() is None:
             raise SystemExit(f"No existe el usuario {args.user_id}.")
@@ -223,6 +244,10 @@ def main(argv=None):
     who.add_argument("--username")
     who.add_argument("--user-id")
     admin.add_argument("--remove", action="store_true")
+    link = commands.add_parser("navidrome", help="Guardar las escuchas de otras apps vía Navidrome")
+    account = link.add_mutually_exclusive_group(required=True)
+    account.add_argument("--username")
+    account.add_argument("--user-id")
     token = commands.add_parser("create-token", help="Emitir un token para un usuario")
     token.add_argument("--user-id", required=True)
     token.add_argument("--label", required=True)

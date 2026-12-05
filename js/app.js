@@ -85,6 +85,7 @@
     pausePlayer: function () { return pauseForStories(); },
     userName: function () { return api ? api.username : ''; },
     trackDetails: function (tracks) { return wrappedTrackDetails(tracks); },
+    resolveTracks: function (tracks) { return resolveExternalTracks(tracks); },
     createPlaylist: function (name, ids) {
       return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped');
     },
@@ -108,6 +109,18 @@
     return function () {
       if (!SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.toggle();
     };
+  }
+  // Las escuchas de otras apps pueden llegar sin ID de Navidrome: se busca la canción.
+  function resolveExternalTracks(tracks) {
+    return Promise.all(tracks.map(function (track) {
+      if (String(track.track_id).indexOf('externo:') !== 0) return null;
+      return api.search(track.title + ' ' + track.artist).then(function (found) {
+        var song = found.song.filter(function (entry) {
+          return entry.title === track.title && entry.artist === track.artist;
+        })[0];
+        if (song) track.track_id = song.id;
+      }).catch(function () { /* Sin ID solo falta la música de esa historia. */ });
+    }));
   }
   // Género y año de las canciones más escuchadas, según Navidrome.
   function wrappedTrackDetails(tracks) {
@@ -3036,7 +3049,9 @@
     rememberSessionButton.disabled = true;
     api.ping().then(function () {
       var connectedApi = api;
-      SonarisListen.setIdentity(serverUrl, username);
+      SonarisListen.setIdentity(serverUrl, username, function () {
+        return connectedApi.sessionProof();
+      });
       if (typeof SonarisKVPlayer.setVolumePreferenceContext === 'function') {
         SonarisKVPlayer.setVolumePreferenceContext(serverUrl, username);
       } else if (window.console && typeof window.console.warn === 'function') {

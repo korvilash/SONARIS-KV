@@ -327,6 +327,75 @@ class ApiTest(unittest.TestCase):
                 accounts.add_alias(connection, alice, "https://third.example.test")
         self.assertEqual(len(self.call("/api/v1/me/history", token=second["token"])[1]), 1)
 
+    def forward(self, started=1740823200, user="alice", **changes):
+        metadata = {"track_name": "Track", "artist_name": "Artist", "release_name": "Album",
+                    "additional_info": {"duration_ms": 300000}}
+        metadata.update(changes)
+        return self.call(
+            "/1/submit-listens",
+            {"listen_type": "single", "payload": [{"listened_at": started, "track_metadata": metadata}]},
+            headers={"Authorization": "Token " + self.tokens[user]},
+        )
+
+    def stored(self, user="alice"):
+        return self.call("/api/v1/me/history", user=user)[1]
+
+    def test_navidrome_forwards_listens_from_other_apps(self):
+        valid = self.call("/1/validate-token", headers={"Authorization": "Token " + self.tokens["alice"]})
+        self.assertEqual((valid[1]["valid"], valid[1]["user_name"]), (True, "alice"))
+        self.assertEqual(self.call("/1/validate-token", user="alice")[1]["code"], 401)
+        self.assertEqual(self.forward()[:2], (200, {"status": "ok"}))
+        self.forward()
+        listens = self.stored()
+        self.assertEqual(len(listens), 1)
+        self.assertEqual((listens[0]["listened_seconds"], listens[0]["duration_seconds"]), (150, 300))
+        self.assertTrue(listens[0]["track_id"].startswith("externo:"))
+        self.assertEqual(self.stored("bob"), [])
+        self.assertEqual(self.forward(track_name="")[1]["code"], 400)
+
+    def test_the_same_play_counts_once_in_either_order(self):
+        # event() empieza el 2025-03-01 10:00:00.250 UTC.
+        self.forward(1740823200)
+        self.assertTrue(self.call("/api/v1/scrobbles", event(), "alice")[1]["duplicate"])
+        self.assertTrue(self.call("/api/v1/scrobbles", event(), "alice")[1]["duplicate"])
+        self.forward(1740823200)
+        listens = self.stored()
+        self.assertEqual([item["track_id"] for item in listens], ["navidrome-song-1"])
+        self.assertEqual(listens[0]["version"], "Live")
+
+    def test_forwarded_listens_share_the_real_track_id(self):
+        self.forward(1740000000)
+        self.call("/api/v1/scrobbles", event(), "alice")
+        self.forward(1741000000)
+        self.assertEqual({item["track_id"] for item in self.stored()}, {"navidrome-song-1"})
+        self.assertEqual(len(self.stored()), 3)
+
+    def login(self, username="alice", server=SERVER):
+        return self.call("/api/v1/login", {
+            "navidrome_server": server, "navidrome_username": username,
+            "salt": "abcdef123456", "token": "0" * 32, "label": "browser",
+        })
+
+    def test_login_with_navidrome_only_trusts_the_owner_server(self):
+        with mock.patch("app.navidrome_login.verify", return_value=True) as verify:
+            # Sin administrador ni variable no hay en quién confiar.
+            self.assertEqual(self.login()[0], 403)
+            with db.connect(self.path) as connection:
+                connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+            self.assertEqual(self.login(server="https://fake.example.test")[0], 403)
+            verify.assert_not_called()
+            status, body, _ = self.login()
+            self.assertEqual((status, body["kind"]), (201, "navidrome"))
+            self.assertEqual(verify.call_args[0][0], SERVER)
+            me = self.call("/api/v1/me", token=body["token"])[1]
+            self.assertEqual(me["navidrome_username"], "alice")
+            created = self.login("carol")[1]
+            self.assertEqual(self.call("/api/v1/me/history", token=created["token"])[1], [])
+        with mock.patch("app.navidrome_login.verify", return_value=False):
+            self.assertEqual(self.login()[0], 401)
+        with mock.patch("app.navidrome_login.verify", side_effect=OSError):
+            self.assertEqual(self.login()[0], 502)
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

@@ -60,6 +60,7 @@ test('the connect form pairs with a code and only uses a token when asked to', a
     getStatus: () => status,
     onStatus() {},
     register(...args) { calls.push(['register', ...args]); return Promise.resolve({ kind: 'pair', status }); },
+    login(...args) { calls.push(['login', ...args]); return Promise.resolve({ kind: 'navidrome', status }); },
     configure(...args) { calls.push(['configure', ...args]); return Promise.resolve(status); }
   };
   global.document = { createElement: element, createTextNode: element, querySelector: () => null };
@@ -80,6 +81,12 @@ test('the connect form pairs with a code and only uses a token when asked to', a
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls[0], ['register', '192.168.1.25', '1234-5678', undefined]);
   assert.ok(find(form, (node) => node.textContent === 'Dispositivo conectado hasta cerrar la aplicación.'));
+
+  // Sin código se entra con la cuenta de Navidrome.
+  input('1234-5678').value = '';
+  submit();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.pop(), ['login', 'http://192.168.1.25:8765', undefined]);
 
   button('Usar un token').handlers.click();
   find(form, (node) => node.type === 'password').value = 'secret';

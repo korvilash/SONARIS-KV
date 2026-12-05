@@ -79,6 +79,20 @@ def scrobble(body: dict) -> dict:
     return result
 
 
+def login(body: dict) -> dict:
+    result = {
+        "server": _text(body, "navidrome_server", 1, 2048),
+        "username": _text(body, "navidrome_username", 1, 255),
+        "salt": _text(body, "salt", 6, 64),
+        "token": _text(body, "token", 32, 32),
+        "label": _text(body, "label", 1, 120, default="Sonaris KV").strip() or "Sonaris KV",
+    }
+    for name in ("salt", "token"):
+        if not re.fullmatch(r"[0-9a-zA-Z]+", result[name]):
+            raise ValidationError(f"{name} is not valid")
+    return result
+
+
 def registration(body: dict) -> dict:
     # "invite_code" admite tanto invitaciones como códigos de emparejamiento.
     return {
