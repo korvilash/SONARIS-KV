@@ -42,6 +42,26 @@
   }
 
   var LOCKED_YEAR = 2027;
+  var PERIOD_NAMES = {
+    this_week: 'Esta semana', last_week: 'Semana pasada', this_month: 'Este mes',
+    last_month: 'Mes pasado', this_year: 'Este año', last_year: 'Año pasado', all_time: 'Todo el tiempo'
+  };
+  var WEEKDAYS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+
+  // Cifras derivadas de las escuchas por día que ya envía el servidor (UTC).
+  function highlights(summary, now) {
+    var first = summary.from || (summary.daily[0] && summary.daily[0].date);
+    var end = now.getTime();
+    if (summary.to) end = Math.min(end, Date.parse(summary.to) - 1);
+    var days = first ? Math.max(1, Math.floor((end - Date.parse(first)) / DAY_MS) + 1) : 1;
+    var best = null;
+    var weekdays = [0, 0, 0, 0, 0, 0, 0];
+    summary.daily.forEach(function (day) {
+      if (!best || day.listen_count > best.listen_count) best = day;
+      weekdays[(new Date(Date.parse(day.date)).getUTCDay() + 6) % 7] += day.listen_count;
+    });
+    return { average: summary.listen_count / days, best: best, weekdays: weekdays };
+  }
 
   function create(options) {
     var items = options.items;
@@ -291,6 +311,91 @@
       return row;
     }
 
+    function plays(count) { return count + (count === 1 ? ' escucha' : ' escuchas'); }
+
+    // Portada con la inicial de fondo mientras llega (o si no existe).
+    function artwork(kind, item, label) {
+      var frame = listenNode('span', 'scrobble-art' + (kind === 'artists' ? ' is-round' : ''),
+        String(label || '?').charAt(0).toUpperCase());
+      frame.setAttribute('aria-hidden', 'true');
+      if (options.artwork) {
+        options.artwork(kind, item).then(function (image) {
+          if (image) frame.appendChild(image);
+        }).catch(function () { /* Se queda la inicial. */ });
+      }
+      return frame;
+    }
+
+    function panel(titleText, className) {
+      var section = listenNode('section', 'listen-data-card ' + (className || ''));
+      section.appendChild(listenNode('h2', '', titleText));
+      return section;
+    }
+
+    function albumStrip(values) {
+      var section = panel('Álbumes más escuchados', 'scrobble-albums');
+      var list = listenNode('ol', 'scrobble-album-grid');
+      values.forEach(function (item, index) {
+        var card = listenNode('li', 'scrobble-album');
+        var art = artwork('albums', item, item.name);
+        art.appendChild(listenNode('span', 'scrobble-badge', String(index + 1)));
+        card.appendChild(art);
+        card.appendChild(listenNode('strong', '', item.name));
+        card.appendChild(listenNode('span', 'scrobble-sub', item.artist));
+        card.appendChild(listenNode('span', 'scrobble-plays', plays(item.listen_count)));
+        list.appendChild(card);
+      });
+      if (!values.length) list.appendChild(listenNode('li', 'listen-empty', 'Sin datos en este periodo.'));
+      section.appendChild(list);
+      return section;
+    }
+
+    function topRows(titleText, values, kind) {
+      var section = panel(titleText);
+      var list = listenNode('ol', 'scrobble-rows');
+      var top = values.reduce(function (max, item) { return Math.max(max, item.listen_count); }, 1);
+      values.forEach(function (item, index) {
+        var name = kind === 'tracks' ? item.title : item.name;
+        var row = listenNode('li', 'scrobble-row');
+        row.appendChild(listenNode('span', 'scrobble-rank', String(index + 1)));
+        row.appendChild(artwork(kind, item, name));
+        var copy = listenNode('div', 'scrobble-copy');
+        copy.appendChild(listenNode('strong', '', name));
+        if (kind === 'tracks') copy.appendChild(listenNode('span', 'scrobble-sub', item.artist));
+        var track = listenNode('span', 'scrobble-bar');
+        var fill = listenNode('span', 'scrobble-bar-fill');
+        fill.style.width = Math.max(2, Math.round(item.listen_count / top * 100)) + '%';
+        track.appendChild(fill);
+        copy.appendChild(track);
+        row.appendChild(copy);
+        var count = listenNode('span', 'scrobble-count');
+        count.appendChild(listenNode('strong', '', String(item.listen_count)));
+        count.appendChild(listenNode('span', 'scrobble-sub', item.listen_count === 1 ? 'escucha' : 'escuchas'));
+        row.appendChild(count);
+        list.appendChild(row);
+      });
+      if (!values.length) list.appendChild(listenNode('li', 'listen-empty', 'Sin datos en este periodo.'));
+      section.appendChild(list);
+      return section;
+    }
+
+    function barChart(buckets) {
+      var max = buckets.reduce(function (value, bucket) { return Math.max(value, bucket.count); }, 1);
+      var chart = listenNode('ol', 'listen-chart');
+      buckets.forEach(function (bucket) {
+        var column = listenNode('li', 'listen-chart-day');
+        var bar = listenNode('span', 'listen-chart-bar');
+        bar.style.height = Math.max(2, bucket.count / max * 80) + '%';
+        bar.title = bucket.label + ': ' + plays(bucket.count);
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', (bucket.key || bucket.label) + ': ' + plays(bucket.count));
+        column.appendChild(bar);
+        column.appendChild(listenNode('span', 'listen-chart-date', bucket.label));
+        chart.appendChild(column);
+      });
+      return chart;
+    }
+
     function clearData(settings) {
       while (items.firstChild && items.firstChild !== settings) items.removeChild(items.firstChild);
     }
@@ -308,11 +413,22 @@
       }));
       add(toolbar);
 
+      var extra = highlights(summary, new Date());
+      var hero = listenNode('section', 'scrobble-hero');
+      hero.appendChild(listenNode('span', 'scrobble-period', PERIOD_NAMES[listenPeriod]));
+      var total = listenNode('p', 'scrobble-total');
+      total.appendChild(listenNode('strong', '', String(summary.listen_count)));
+      total.appendChild(listenNode('span', '', summary.listen_count === 1 ? 'escucha' : 'escuchas'));
+      hero.appendChild(total);
+      add(hero);
+
       var summaryGrid = listenNode('section', 'listen-summary-grid');
       [
-        ['Escuchas', summary.listen_count],
         ['Tiempo escuchado', formatListenTime(summary.listened_seconds)],
-        ['Canciones distintas', summary.unique_tracks]
+        ['Canciones distintas', summary.unique_tracks],
+        ['Media diaria', extra.average.toFixed(1).replace('.', ',')],
+        ['Día top', extra.best ? extra.best.date.slice(8) + '/' + extra.best.date.slice(5, 7) +
+          ' · ' + extra.best.listen_count : '—']
       ].forEach(function (stat) {
         var card = listenNode('div', 'listen-stat-card');
         card.appendChild(listenNode('span', 'listen-stat-label', stat[0]));
@@ -321,11 +437,26 @@
       });
       add(summaryGrid);
 
-      var rankings = listenNode('div', 'listen-rankings');
-      rankings.appendChild(listenRanking('Artistas más escuchados', result[1].items, 'artists'));
-      rankings.appendChild(listenRanking('Álbumes más escuchados', result[2].items, 'albums'));
-      rankings.appendChild(listenRanking('Canciones más escuchadas', result[3].items, 'tracks'));
-      add(rankings);
+      var activityCard = panel(/year|all_time/.test(summary.period)
+        ? 'Escuchas por mes' : 'Escuchas por día', 'listen-activity');
+      if (!summary.daily.length) activityCard.appendChild(listenNode('p', 'listen-empty', 'Aún no hay actividad.'));
+      else activityCard.appendChild(barChart(activity(summary, new Date())));
+      add(activityCard);
+
+      add(albumStrip(result[2].items));
+
+      var columns = listenNode('div', 'scrobble-columns');
+      columns.appendChild(topRows('Canciones más escuchadas', result[3].items, 'tracks'));
+      columns.appendChild(topRows('Artistas más escuchados', result[1].items, 'artists'));
+      add(columns);
+
+      if (summary.daily.length) {
+        var week = panel('Qué días escuchas (UTC)', 'listen-activity scrobble-week');
+        week.appendChild(barChart(extra.weekdays.map(function (count, index) {
+          return { label: WEEKDAYS[index], count: count };
+        })));
+        add(week);
+      }
 
       var recent = listenNode('section', 'listen-data-card listen-history');
       recent.appendChild(listenNode('h2', '', 'Historial reciente'));
@@ -351,30 +482,6 @@
         recent.appendChild(more);
       }
       add(recent);
-
-      var activityCard = listenNode('section', 'listen-data-card listen-activity');
-      activityCard.appendChild(listenNode('h2', '', /year|all_time/.test(summary.period)
-        ? 'Escuchas por mes' : 'Escuchas por día'));
-      var buckets = activity(summary, new Date());
-      var maxCount = buckets.reduce(function (maximum, bucket) {
-        return Math.max(maximum, bucket.count);
-      }, 1);
-      var chart = listenNode('ol', 'listen-chart');
-      buckets.forEach(function (bucket) {
-        var column = listenNode('li', 'listen-chart-day');
-        var bar = listenNode('span', 'listen-chart-bar');
-        bar.style.height = Math.max(2, bucket.count / maxCount * 80) + '%';
-        bar.title = bucket.label + ': ' + bucket.count + ' escuchas';
-        bar.setAttribute('role', 'img');
-        bar.setAttribute('aria-label', bucket.key + ': ' + bucket.count + ' escuchas');
-        column.appendChild(bar);
-        column.appendChild(listenNode('span', 'listen-chart-date', bucket.label));
-        chart.appendChild(column);
-      });
-      if (!summary.daily.length) activityCard.appendChild(listenNode('p', 'listen-empty', 'Aún no hay actividad.'));
-      else activityCard.appendChild(chart);
-      // La gráfica va antes de las clasificaciones, como resumen del periodo.
-      items.insertBefore(activityCard, rankings);
     }
 
     function formatListenTime(seconds) {
@@ -627,6 +734,6 @@
     };
   }
 
-  root.SonarisListenView = { create: create, activity: activity };
+  root.SonarisListenView = { create: create, activity: activity, highlights: highlights };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisListenView;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -21,6 +21,16 @@ test('yearly and all-time activity adds up by month', () => {
   assert.deepEqual(ListenView.activity({ period: 'all_time', daily: [] }, new Date()), []);
 });
 
+test('highlights give the daily average, the best day and the weekdays', () => {
+  const result = ListenView.highlights({
+    from: '2026-03-01T00:00:00Z', to: '2026-04-01T00:00:00Z', listen_count: 6,
+    daily: [{ date: '2026-03-01', listen_count: 1 }, { date: '2026-03-02', listen_count: 5 }]
+  }, new Date('2026-03-03T12:00:00Z'));
+  assert.equal(result.average, 2);
+  assert.equal(result.best.date, '2026-03-02');
+  assert.deepEqual(result.weekdays, [5, 0, 0, 0, 0, 0, 1]);
+});
+
 // Doble mínimo del DOM: solo lo que usa el formulario de conexión.
 function element() {
   return {

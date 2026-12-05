@@ -4059,3 +4059,39 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .app:not(.is-connect-screen) .tabs { transition: none; }
 }
+
+/* Listen: perfil de escuchas. */
+.scrobble-hero { padding: 1.4rem 1.6rem; border: 1px solid rgba(var(--tone), .3); border-radius: 20px; background: linear-gradient(135deg, rgba(var(--tone), .22), rgba(var(--tone), .04)); }
+.scrobble-period { color: var(--muted); font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.scrobble-total { display: flex; align-items: baseline; gap: .7rem; margin: .3rem 0 0; font-size: 1.15rem; font-weight: 600; }
+.scrobble-total strong { color: rgb(var(--tone)); font-size: clamp(2.8rem, 6vw, 4rem); font-weight: 900; line-height: 1; }
+.app[data-section] .listen-summary-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.scrobble-album-grid,
+.scrobble-rows { margin: 0; padding: 0; list-style: none; }
+.scrobble-album-grid { display: grid; grid-auto-columns: 160px; grid-auto-flow: column; gap: 1rem; overflow-x: auto; padding-bottom: .5rem; }
+.scrobble-album { display: flex; min-width: 0; flex-direction: column; gap: .2rem; }
+.scrobble-album > strong,
+.scrobble-album > .scrobble-sub,
+.scrobble-copy > strong,
+.scrobble-copy > .scrobble-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scrobble-art { position: relative; display: grid; width: 48px; height: 48px; flex: 0 0 48px; overflow: hidden; place-items: center; border-radius: 10px; color: #fff; background: linear-gradient(135deg, rgba(var(--tone), .55), rgba(var(--tone), .18)); font-weight: 800; }
+.scrobble-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scrobble-art img.cover-fallback { display: none; }
+.scrobble-art.is-round { border-radius: 50%; }
+.scrobble-album .scrobble-art { width: 160px; height: 160px; flex-basis: auto; margin-bottom: .35rem; border-radius: 14px; font-size: 2.6rem; }
+.scrobble-badge { position: absolute; z-index: 1; top: 8px; left: 8px; min-width: 26px; padding: .1rem .4rem; border-radius: 8px; background: rgba(10, 8, 6, .82); font-size: .82rem; text-align: center; }
+.scrobble-sub { color: var(--muted); font-size: .82rem; }
+.scrobble-plays { color: rgb(var(--tone)); font-size: .78rem; font-weight: 700; }
+.scrobble-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 1rem; }
+.scrobble-row { display: flex; align-items: center; gap: .75rem; padding: .45rem 0; }
+.scrobble-rank { width: 1.6rem; flex: 0 0 1.6rem; color: var(--muted); font-weight: 800; text-align: center; }
+.scrobble-row:first-child .scrobble-rank { color: rgb(var(--tone)); font-size: 1.2rem; }
+.scrobble-copy { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: .2rem; }
+.scrobble-bar { height: 4px; margin-top: .15rem; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, .07); }
+.scrobble-bar-fill { display: block; height: 100%; background: linear-gradient(90deg, rgb(var(--tone)), var(--accent-strong)); }
+.scrobble-count { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.scrobble-week .listen-chart { height: 150px; }
+@media (max-width: 1100px) {
+  .scrobble-columns { grid-template-columns: minmax(0, 1fr); }
+}
+

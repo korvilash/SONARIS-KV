@@ -79,8 +79,34 @@
     clearItems: clearItems,
     setMessage: setMessage,
     navigation: function () { return navigationGeneration; },
-    covers: function () { return randomCovers(); }
+    covers: function () { return randomCovers(); },
+    artwork: function (kind, item) { return rankingArtwork(kind, item); }
   });
+  // Portada de un puesto de Listen, buscada por nombre en Navidrome.
+  var artworkSearches = {};
+  function rankingArtwork(kind, item) {
+    if (!api) return Promise.resolve(null);
+    var name = kind === 'tracks' ? item.title : item.name;
+    var text = kind === 'artists' ? name : name + ' ' + item.artist;
+    var key = api.serverUrl + '\n' + text;
+    artworkSearches[key] = artworkSearches[key] || api.search(text);
+    return artworkSearches[key].then(function (found) {
+      var list = kind === 'tracks' ? found.song : kind === 'albums' ? found.album : found.artist;
+      var wanted = SonarisPlaylistsView.fold(name);
+      var match = list.filter(function (entry) {
+        return kind === 'tracks' && entry.id === item.track_id;
+      })[0] || list.filter(function (entry) {
+        return SonarisPlaylistsView.fold(entry.title && kind === 'tracks' ? entry.title : entry.name) === wanted;
+      })[0];
+      if (!match || !(match.coverArt || match.artistImageUrl)) return null;
+      var image = document.createElement('img');
+      setCover(image, match.coverArt, 300, kind === 'artists' ? match.artistImageUrl : null);
+      return image;
+    }, function (error) {
+      delete artworkSearches[key];
+      throw error;
+    });
+  }
   // Portadas al azar para la pantalla de Wrapped bloqueado.
   function randomCovers() {
     return api.getAlbumList('random').then(function (albums) {
