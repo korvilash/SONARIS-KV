@@ -519,7 +519,11 @@
         setMessage('Conecta tu API propia para consultar estadísticas y sincronizar las escuchas pendientes.');
         return Promise.resolve();
       }
-      setMessage('');
+      setMessage('Cargando tus estadísticas…');
+      if (!items.querySelector || !items.querySelector('.listen-toolbar')) {
+        clearData(settings);
+        items.insertBefore(listenNode('p', 'listen-empty listen-loading', 'Cargando tus estadísticas…'), settings);
+      }
       return Promise.all([
         SonarisListen.getStats(listenPeriod),
         SonarisListen.getTop('artists', listenPeriod, 10),
@@ -528,6 +532,7 @@
         SonarisListen.getHistory(listenPeriod, null, 50)
       ]).then(function (result) {
         if (isStale()) return;
+        setMessage('');
         renderListenData(generation, result, settings);
       }).catch(function (error) {
         if (isStale()) return;

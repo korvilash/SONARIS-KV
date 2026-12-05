@@ -16,6 +16,9 @@ from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
 MAX_BODY_BYTES = 64 * 1024
+# La app pide varias estadísticas a la vez; calculadas en paralelo, los hilos de
+# Python se estorban y en un móvil tardan decenas de veces más.
+STATS_LOCK = Lock()
 LISTEN_FIELDS = (
     "id", "event_id", "track_id", "title", "artist", "album", "artist_id", "album_id",
     "version", "duration_seconds", "listened_seconds", "started_at", "scrobbled_at",
@@ -276,7 +279,9 @@ class Api:
                 return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
             if method == "POST":
                 return 200, set_wrapped_lock(connection, user, parse_body(headers, body)), {}
-            return 200, read(connection, user, route, query), {}
+            with STATS_LOCK:
+                content = read(connection, user, route, query)
+            return 200, content, {}
 
     def limit(self, headers, peer):
         client = peer

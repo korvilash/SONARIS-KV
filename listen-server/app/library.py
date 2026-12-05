@@ -48,17 +48,31 @@ class Library:
         return lead(main_artist(credit), known)
 
 
+_cache = (None, None)  # (ruta y fechas de la base, biblioteca leída)
+
+
+def _stamp(path: str):
+    files = [Path(path), Path(path + "-wal")]
+    return (path,) + tuple((f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists())
+
+
 def load() -> Library:
+    global _cache
     path = os.environ.get("SONARIS_LISTEN_NAVIDROME_DB", "").strip()
     if not path:
         return Library()
     try:
+        stamp = _stamp(path)
+        if _cache[0] == stamp:
+            return _cache[1]
         connection = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
         try:
-            return Library(connection.execute(
+            catalog = Library(connection.execute(
                 "SELECT id, title, artist, album, album_id, album_artist, participants "
                 "FROM media_file WHERE missing = 0"
             ))
+            _cache = (stamp, catalog)
+            return catalog
         finally:
             connection.close()
     except (sqlite3.Error, OSError, ValueError) as error:
