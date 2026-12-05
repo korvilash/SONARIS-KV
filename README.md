@@ -155,7 +155,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.42-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.43-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if

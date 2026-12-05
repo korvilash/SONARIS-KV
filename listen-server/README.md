@@ -148,7 +148,8 @@ La "primera canción del año" del Wrapped es la primera escucha desde el 1 de e
 
 El instalador deja tres defensas: `runsv` reinicia Listen si muere, un vigilante
 lo reinicia si deja de responder y, con Termux:API, una tarea de Android cada 15
-minutos vuelve a levantar los servicios si el sistema cerró Termux. Aun así:
+minutos vuelve a levantar los servicios si el sistema cerró Termux (Android la
+aplaza mientras no haya red). Aun así:
 
 - En Android 12 o posterior, activa **Desactivar restricciones de procesos
   secundarios** en las opciones de desarrollador.
