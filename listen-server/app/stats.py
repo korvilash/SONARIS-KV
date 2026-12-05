@@ -156,9 +156,12 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
             f"FROM listens WHERE {where} GROUP BY 1", parameters
         )
     }
+    # El recuento empieza el año anterior, pero la primera canción es la del año natural (UTC).
+    since_new_year = max(start, datetime(year, 1, 1, tzinfo=timezone.utc))
+    first_where, first_parameters = scope(user_id, since_new_year, until)
     first = connection.execute(
         "SELECT track_id, title, artist, album, started_at "
-        f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
+        f"FROM listens WHERE {first_where} ORDER BY started_at, id LIMIT 1", first_parameters
     ).fetchone()
     top_tracks = ranking(connection, user_id, "tracks", start, until, 20)
     current = identify(connection, user_id)

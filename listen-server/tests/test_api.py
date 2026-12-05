@@ -10,7 +10,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from app import accounts, db
+from app import accounts, db, stats
 from app.main import Handler, Server
 
 OPENER = build_opener(ProxyHandler({}))
@@ -467,6 +467,20 @@ class ApiTest(unittest.TestCase):
         self.assertEqual({(item["name"], item["artist"], item["listen_count"]) for item in top},
                          {("Her Loss", "Drake", 2), ("GTA", "", 2), ("IGOR", "Tyler, The Creator", 1)})
         self.assertEqual({item["track_id"] for item in tracks}, {"1", "2", "3", "4", "5"})
+
+    def test_the_first_song_of_the_year_ignores_the_previous_december(self):
+        for number, (title, day) in enumerate((("Diciembre", "2025-12-20"), ("Enero", "2026-01-01"))):
+            self.call("/api/v1/scrobbles", event(
+                f"b01d1411-a41e-43c2-9260-5d4cb97caa4{number}", title=title,
+                started_at=f"{day}T10:00:00Z", scrobbled_at=f"{day}T10:03:00Z",
+            ), "alice")
+        with db.connect(self.path) as connection:
+            user_id = connection.execute("SELECT id FROM users WHERE navidrome_username = 'alice'").fetchone()[0]
+            start = datetime(2025, 11, 29, tzinfo=timezone.utc)
+            result = stats.wrapped(connection, user_id, 2026, start)
+            self.assertEqual((result["first_listen"]["title"], result["listen_count"]), ("Enero", 2))
+            before = stats.wrapped(connection, user_id, 2026, start, datetime(2025, 12, 31, tzinfo=timezone.utc))
+            self.assertIsNone(before["first_listen"])
 
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")

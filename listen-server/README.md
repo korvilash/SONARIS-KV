@@ -122,6 +122,9 @@ Un álbum colaborativo cuenta para su artista principal y uno de "Various
 Artists" aparece sin artista. Sin esa variable se agrupa por álbum y artista de
 cada canción.
 
+La "primera canción del año" del Wrapped es la primera escucha desde el 1 de enero
+(UTC), aunque el recuento haya empezado antes.
+
 ## Comandos
 
 | Comando | Función |
