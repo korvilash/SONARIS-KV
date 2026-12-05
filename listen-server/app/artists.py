@@ -1,15 +1,62 @@
 """Artista principal de una canción con varios intérpretes.
 
-Se usa el primero que indica Navidrome. Sin ese dato solo se corta por marcas
-inequívocas: "," y "&" forman parte de nombres como "Tyler, The Creator"."""
+Los rankings se calculan al consultar: mejorar estas reglas corrige también el
+historial, que guarda siempre el crédito original."""
+from collections import Counter
 import re
+import unicodedata
 
-_REST = re.compile(r"(?:\s+[(\[]?(?:feat|ft|featuring)(?:\.|\s)|\s+[/•]\s+|;).*", re.IGNORECASE | re.DOTALL)
+# Marcas que siempre separan al invitado.
+_REST = re.compile(r"(?:\s+[(\[]?(?:feat|ft|featuring)(?:\.|\s)|\s+w/\s*|\s+[/•]\s+|;).*", re.IGNORECASE | re.DOTALL)
+# Pueden ser parte de un nombre ("Tyler, The Creator"): solo separan si lo de
+# delante es un artista que ya aparece solo en el historial.
+_MAYBE = re.compile(r"\s*[,&+×]\s*|\s+(?:x|y|and|con|with|vs\.?)\s+", re.IGNORECASE)
+
+
+def fold(name: str) -> str:
+    """Compara sin mayúsculas, acentos ni puntuación: "J.Balvin" es "J Balvin"."""
+    text = unicodedata.normalize("NFKD", name).casefold()
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = re.sub(r"\s+(?:y|and)\s+", "&", text)
+    # "$" y "!" distinguen nombres reales; un nombre solo de símbolos se deja igual.
+    return re.sub(r"[^\w$!&]|_", "", text) or text
 
 
 def main_artist(artist: str, listed: str = None) -> str:
+    # Una lista que no coincide con el crédito viene de etiquetas contradictorias.
+    if listed and fold(listed) not in fold(artist):
+        listed = None
     name = listed or artist
     return _REST.sub("", name).strip() or name
+
+
+def lead(name: str, known: set) -> str:
+    for separator in _MAYBE.finditer(name):
+        first = name[:separator.start()].strip()
+        if first and fold(first) in known:
+            return first
+    return name
+
+
+def prepare(connection, user_id: str):
+    """Define main_artist_of() en SQL con lo que se sabe del historial de la cuenta."""
+    rows = connection.execute(
+        "SELECT artist, main_artist, count(*) FROM listens WHERE user_id = ? GROUP BY 1, 2", (user_id,)
+    ).fetchall()
+    names = {(row[0], row[1]): main_artist(row[0], row[1]) for row in rows}
+    known = {fold(name) for name in names.values() if not _MAYBE.search(name)}
+    names = {pair: lead(name, known) for pair, name in names.items()}
+    spellings = Counter()
+    for row in rows:
+        spellings[names[(row[0], row[1])]] += row[2]
+    # De cada artista se muestra la grafía más escuchada.
+    best = {}
+    for name, _count in sorted(spellings.items(), key=lambda item: (-item[1], item[0])):
+        best.setdefault(fold(name), name)
+    connection.create_function(
+        "main_artist_of", 2,
+        lambda artist, listed: best.get(fold(names.get((artist, listed), artist)), artist),
+    )
 
 
 def remember(connection, user_id: str, artist: str, listed: str):

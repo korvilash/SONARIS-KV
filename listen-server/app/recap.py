@@ -1,6 +1,7 @@
 """Cifras adicionales del Wrapped. Todas las horas y fechas son UTC."""
 from datetime import date
 
+from .artists import prepare
 from .db import from_db, to_db
 from .schemas import format_datetime
 
@@ -20,6 +21,8 @@ def longest_streak(days: list) -> int:
 
 
 def extras(connection, user_id: str, where: str, parameters: list, start, top_tracks: list) -> dict:
+    prepare(connection, user_id)
+
     def rows(sql, values=parameters):
         return connection.execute(sql, values).fetchall()
 

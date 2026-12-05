@@ -410,6 +410,25 @@ class ApiTest(unittest.TestCase):
                          {"Justice": 2, "Duo A": 2, "Tyler, The Creator": 1})
         self.assertIn(credit, [item["artist"] for item in self.stored()])
 
+    def test_main_artist_handles_messy_tags(self):
+        plays = (
+            ("Travis Scott", None), ("Travis Scott, SoFaygo", None), ("Travis Scott & Quavo", None),
+            ("Simon & Garfunkel", None), ("Earth, Wind & Fire", None),
+            ("J Balvin", None), ("J Balvin", None), ("J.Balvin", None),
+            ("Arcángel", None), ("Arcángel", None), ("Arcangel", None),
+            ("D4vd", ["Stephanafro", "Echo"]), ("Calvin Harris w/ Alesso", None),
+        )
+        for number, (artist, names) in enumerate(plays):
+            info = {"duration_ms": 300000}
+            if names:
+                info["artist_names"] = names
+            self.forward(1740000000 + number * 1000, artist_name=artist, additional_info=info)
+        top = self.call("/api/v1/me/top/artists?limit=20", user="alice")[1]["items"]
+        self.assertEqual({item["name"]: item["listen_count"] for item in top}, {
+            "Travis Scott": 3, "J Balvin": 3, "Arcángel": 3, "Simon & Garfunkel": 1,
+            "Earth, Wind & Fire": 1, "D4vd": 1, "Calvin Harris": 1,
+        })
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

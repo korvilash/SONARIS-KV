@@ -95,9 +95,15 @@ ListenBrainz**). Activa también el scrobble en cada app.
 ## Canciones con varios artistas
 
 En los rankings de artistas y álbumes cuentan solo para el artista principal (el
-primero que indica Navidrome); la canción conserva el crédito completo. Sin ese
-dato se corta por `feat.`, `ft.`, `featuring`, `/`, `•` y `;`, nunca por `,` o
-`&`. Las escuchas antiguas se corrigen al volver a sonar la canción.
+primero que indica Navidrome); la canción conserva el crédito completo.
+
+- Siempre se corta por `feat.`, `ft.`, `featuring`, `w/`, `/`, `•` y `;`.
+- Por `,`, `&`, `x`, `y`, `con`, `with`… solo si lo de delante ya aparece como
+  artista en tu historial, para no romper "Tyler, The Creator".
+- Si la lista de Navidrome no coincide con el crédito, manda el crédito.
+- Mayúsculas, acentos y puntuación no separan artistas ("J.Balvin", "J Balvin").
+
+Se calcula al consultar, así que afecta también a lo ya guardado.
 
 ## Comandos
 

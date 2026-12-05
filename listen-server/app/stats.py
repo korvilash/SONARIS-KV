@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from .artists import prepare
 from .db import from_db, to_db
 from .recap import extras
 from .schemas import format_datetime
@@ -73,6 +74,7 @@ RANKINGS = {
 
 
 def ranking(connection, user_id: str, kind: str, start, end, limit: int) -> list:
+    prepare(connection, user_id)
     group, selected, names = RANKINGS[kind]
     where, parameters = scope(user_id, start, end)
     rows = connection.execute(
