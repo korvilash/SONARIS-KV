@@ -961,6 +961,7 @@
 
   function showTracks(album, playlist) {
     libraryHeading.hidden = false;
+    libraryHeading.classList.remove('is-section');
     clearItems();
     items.classList.remove('is-home');
     items.classList.add('is-list');
@@ -1060,6 +1061,7 @@
 
   function showArtist(artist) {
     libraryHeading.hidden = false;
+    libraryHeading.classList.remove('is-section');
     clearItems();
     items.classList.remove('is-home');
     items.classList.remove('is-list');
@@ -2829,6 +2831,8 @@
     document.documentElement.setAttribute('data-section', section);
     activePlaylist = null;
     libraryHeading.hidden = section === 'home';
+    // La barra de secciones ya dice dónde estás: el título no se repite a la vista.
+    libraryHeading.classList.add('is-section');
     backButton.hidden = true;
     createPlaylistButton.hidden = section !== 'playlists';
     clearDetail();
@@ -2861,7 +2865,7 @@
         groups.forEach(function (group) {
           (group.artist || []).forEach(function (artist) { artistCard(artist, items); });
         });
-        setMessage('Artistas de la biblioteca');
+        setMessage('');
       });
     } else if (section === 'now-playing') {
       title.textContent = 'Canción actual';
@@ -2937,7 +2941,7 @@
         });
         if (returnButton) returnButton.focus();
         returnPlaylistId = null;
-        setMessage('Tus listas, canciones y álbumes favoritos');
+        setMessage('');
       });
     } else {
       title.textContent = 'Descubrir';
@@ -2971,6 +2975,7 @@
 
   function renderSearch(result) {
     libraryHeading.hidden = false;
+    libraryHeading.classList.remove('is-section');
     clearItems();
     items.classList.remove('is-home');
     items.classList.remove('is-list');
