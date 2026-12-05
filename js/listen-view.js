@@ -629,14 +629,25 @@
           formatListenTime(wrapped.listened_seconds) + ' escuchados'));
         var play = listenNode('button', 'primary-button wrapped-play', 'Ver mi Wrapped');
         play.type = 'button';
-        play.addEventListener('click', function () {
+        function openStories(details) {
           root.SonarisWrappedStories.open({
-            data: wrapped,
+            data: Object.assign({}, wrapped, { details: details }),
+            createPlaylist: options.createPlaylist,
             previous: previous,
             userName: options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
             pausePlayer: options.pausePlayer
+          });
+        }
+        play.addEventListener('click', function () {
+          if (!options.trackDetails) return openStories([]);
+          play.disabled = true;
+          play.textContent = 'Preparando tu año…';
+          options.trackDetails(wrapped.top_tracks).catch(function () { return []; }).then(function (details) {
+            play.disabled = false;
+            play.textContent = 'Ver mi Wrapped';
+            if (isCurrent(generation, requestGeneration)) openStories(details);
           });
         });
         hero.appendChild(play);

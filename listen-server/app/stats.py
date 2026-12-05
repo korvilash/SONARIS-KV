@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from .db import from_db, to_db
+from .recap import extras
 from .schemas import format_datetime
 
 
@@ -105,7 +106,9 @@ def wrapped(connection, user_id: str, year: int) -> dict:
         "SELECT track_id, title, artist, album, started_at "
         f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
     ).fetchone()
+    top_tracks = ranking(connection, user_id, "tracks", start, end, 10)
     return {
+        **extras(connection, user_id, where, parameters, start, top_tracks),
         "first_listen": None if first is None else {
             "track_id": first[0], "title": first[1], "artist": first[2], "album": first[3],
             "started_at": format_datetime(from_db(first[4])),
@@ -113,7 +116,7 @@ def wrapped(connection, user_id: str, year: int) -> dict:
         "year": year,
         "listen_count": sum(value[0] for value in months.values()),
         "listened_seconds": sum(value[1] for value in months.values()),
-        "top_tracks": ranking(connection, user_id, "tracks", start, end, 10),
+        "top_tracks": top_tracks,
         "top_artists": ranking(connection, user_id, "artists", start, end, 10),
         "top_albums": ranking(connection, user_id, "albums", start, end, 10),
         "monthly": [

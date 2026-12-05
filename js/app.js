@@ -83,7 +83,11 @@
     artwork: function (kind, item) { return rankingArtwork(kind, item); },
     streamUrl: function (id) { return api.streamUrl(id); },
     pausePlayer: function () { return pauseForStories(); },
-    userName: function () { return api ? api.username : ''; }
+    userName: function () { return api ? api.username : ''; },
+    trackDetails: function (tracks) { return wrappedTrackDetails(tracks); },
+    createPlaylist: function (name, ids) {
+      return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped');
+    }
   });
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
@@ -94,6 +98,17 @@
     return function () {
       if (!SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.toggle();
     };
+  }
+  // Género y año de las canciones más escuchadas, según Navidrome.
+  function wrappedTrackDetails(tracks) {
+    return Promise.all((tracks || []).map(function (track) {
+      return api.search(track.title + ' ' + track.artist).then(function (found) {
+        var song = found.song.filter(function (entry) { return entry.id === track.track_id; })[0] || {};
+        return { genre: song.genre || '', year: Number(song.year) || 0, listen_count: track.listen_count };
+      }).catch(function () {
+        return { genre: '', year: 0, listen_count: track.listen_count };
+      });
+    }));
   }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.
   var artworkSearches = {};

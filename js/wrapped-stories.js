@@ -40,20 +40,45 @@
       { type: 'plays', average: data.listen_count / days, change: change },
       { type: 'time', minutes: Math.floor(data.listened_seconds / 60) }
     );
+    var insights = root.SonarisWrappedInsights;
+    if (data.best_day) slides.push({ type: 'bestday', day: data.best_day });
+    if (data.longest_streak) slides.push({ type: 'streak' });
+    if (data.hours && insights) {
+      slides.push({ type: 'clock', parts: insights.dayParts(data.hours, -now.getTimezoneOffset() / 60) });
+    }
     SUBJECTS.forEach(function (subject) {
       var list = data[subject.list] || [];
       if (list.length >= 2) slides.push({ type: 'quiz', subject: subject, items: list.slice(0, 4) });
       if (list.length) slides.push({ type: 'winner', subject: subject, item: list[0] });
     });
+    if (data.top_track_first && data.top_tracks && data.top_tracks[0]) {
+      slides.push({ type: 'songstory', song: data.top_tracks[0], since: data.top_track_first });
+    }
     SUBJECTS.forEach(function (subject) {
       var list = data[subject.list] || [];
       if (list.length) slides.push({ type: 'top', subject: subject, items: list.slice(0, 5) });
     });
+    if (insights) {
+      var genres = insights.genres(data.details);
+      if (genres.length) slides.push({ type: 'genres', genres: genres });
+      var age = insights.musicAge(data.details, data.year);
+      if (age) slides.push({ type: 'age', age: age });
+    }
+    if (data.unique) slides.push({ type: 'discovery' });
+    var truths = insights && insights.twoTruths(data, MONTHS);
+    if (truths) slides.push({ type: 'lie', statements: truths });
     var best = data.monthly.reduce(function (top, month) {
       return !top || month.listen_count > top.listen_count ? month : top;
     }, null);
     slides.push({ type: 'evolution', months: data.monthly, best: best && best.month });
     if (best && best.listen_count) slides.push({ type: 'month', month: best });
+    if (data.monthly_artists && data.monthly_artists.length > 1) {
+      slides.push({ type: 'phases', months: data.monthly_artists });
+    }
+    if (data.unique && insights) {
+      slides.push({ type: 'personality',
+        personality: insights.personality(data, -now.getTimezoneOffset() / 60) });
+    }
     slides.push({ type: 'summary' });
     return slides;
   }
@@ -130,6 +155,14 @@
       controls.appendChild(volume);
     }
     var closeButton = control('Cerrar', '✕', close);
+    var shapes = node('div', 'stories-shapes');
+    shapes.setAttribute('aria-hidden', 'true');
+    for (var shape = 0; shape < 6; shape += 1) shapes.appendChild(node('span', ''));
+    var tape = node('div', 'stories-tape');
+    tape.setAttribute('aria-hidden', 'true');
+    tape.appendChild(node('span', '', new Array(9).join('SONARIS WRAPPED ' + data.year + ' ✦ ')));
+    frame.appendChild(shapes);
+    frame.appendChild(tape);
     frame.appendChild(bars);
     frame.appendChild(controls);
     frame.appendChild(stage);
@@ -170,6 +203,7 @@
     // Una prueba sin contestar detiene el avance.
     function blocked() {
       var slide = slides[index];
+      if (slide.type === 'lie') return answers.lie === undefined;
       return slide.type === 'quiz' && answers[slide.subject.key] === undefined;
     }
 
@@ -217,6 +251,52 @@
       timers.push(timer);
     }
 
+    // Barra horizontal con su porcentaje.
+    function meter(parent, label, share, strong) {
+      var row = node('div', 'stories-meter' + (strong ? ' is-strong' : ''));
+      var head = node('span', 'stories-meter-head');
+      head.appendChild(node('span', '', label));
+      head.appendChild(node('span', '', Math.round(share * 100) + ' %'));
+      var track = node('span', 'stories-meter-track');
+      var fill = node('span', 'stories-meter-fill');
+      fill.style.width = Math.max(2, share * 100) + '%';
+      track.appendChild(fill);
+      row.appendChild(head);
+      row.appendChild(track);
+      reveal(parent, row);
+    }
+
+    function action(parent, label, run) {
+      var button = node('button', 'stories-option', label);
+      button.type = 'button';
+      button.addEventListener('click', function () { run(button); });
+      reveal(parent, button);
+    }
+
+    function savePlaylist(button) {
+      button.disabled = true;
+      button.textContent = 'Guardando…';
+      options.createPlaylist('Mis canciones de ' + data.year, data.top_tracks.map(function (track) {
+        return track.track_id;
+      })).then(function () {
+        button.textContent = 'Playlist guardada ✓';
+      }, function () {
+        button.textContent = 'No se pudo guardar. Reintentar';
+        button.disabled = false;
+      });
+    }
+
+    function saveCard() {
+      var canvas = document.createElement('canvas');
+      root.SonarisWrappedInsights.drawCard(canvas, data, options.userName);
+      var link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = 'sonaris-wrapped-' + data.year + '.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
     function rows(parent, kind, items) {
       items.forEach(function (item, position) {
         var row = node('div', 'stories-row');
@@ -257,6 +337,100 @@
     }
 
     var RENDERERS = {
+      bestday: function (parent, slide) {
+        var day = new Date(slide.day.date + 'T12:00:00Z');
+        text(parent, 'stories-note', 'El día que no paraste');
+        text(parent, 'stories-huge is-word', day.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
+        text(parent, 'stories-subtitle', plays(slide.day.listen_count));
+        text(parent, 'stories-pill', Math.floor(slide.day.listened_seconds / 60) + ' minutos en un solo día');
+      },
+      streak: function (parent) {
+        text(parent, 'stories-note', 'Tu racha más larga');
+        countUp(parent, data.longest_streak);
+        text(parent, 'stories-subtitle', data.longest_streak === 1 ? 'día' : 'días seguidos con música');
+        text(parent, 'stories-pill', 'Sonó música ' + data.days_with_music +
+          (data.days_with_music === 1 ? ' día' : ' días') + ' en total');
+      },
+      clock: function (parent, slide) {
+        var main = slide.parts.reduce(function (a, b) { return b.count > a.count ? b : a; });
+        text(parent, 'stories-note', 'Tu reloj musical');
+        text(parent, 'stories-title', 'Lo tuyo es la ' + main.label.toLowerCase());
+        slide.parts.forEach(function (part) {
+          meter(parent, part.label, part.share, part === main);
+        });
+      },
+      songstory: function (parent, slide) {
+        var since = new Date(slide.since);
+        text(parent, 'stories-note', 'La historia de tu canción');
+        reveal(parent, art('tracks', slide.song, 'is-large'));
+        text(parent, 'stories-title', slide.song.title);
+        text(parent, 'stories-subtitle', 'Todo empezó el ' +
+          since.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
+        text(parent, 'stories-pill', 'Y ya van ' + plays(slide.song.listen_count));
+      },
+      genres: function (parent, slide) {
+        text(parent, 'stories-note', 'De tus canciones más escuchadas');
+        text(parent, 'stories-title', 'Tus géneros');
+        slide.genres.forEach(function (genre, position) {
+          meter(parent, (position + 1) + '  ' + genre.name, genre.share, position === 0);
+        });
+      },
+      age: function (parent, slide) {
+        text(parent, 'stories-note', 'Tu edad musical es');
+        countUp(parent, slide.age.age);
+        text(parent, 'stories-subtitle', slide.age.age === 1 ? 'año' : 'años');
+        text(parent, 'stories-pill', 'Tu música es, de media, de ' + slide.age.year);
+        text(parent, 'stories-note', 'Según tus canciones más escuchadas: alma de los ' + slide.age.decade);
+      },
+      discovery: function (parent) {
+        text(parent, 'stories-title', 'Tu mundo musical');
+        [['artistas', data.unique.artists], ['álbumes', data.unique.albums], ['canciones', data.unique.tracks]]
+          .forEach(function (entry) {
+            var block = node('div', 'stories-block');
+            block.appendChild(node('strong', '', number(entry[1])));
+            block.appendChild(node('span', '', entry[0] + (entry[0] === 'canciones' ? ' distintas' : ' distintos')));
+            reveal(parent, block);
+          });
+        if (data.new_artists !== null && data.new_artists !== undefined) {
+          text(parent, 'stories-pill', number(data.new_artists) + ' artistas nuevos para ti');
+        }
+      },
+      lie: function (parent, slide) {
+        var chosen = answers.lie;
+        text(parent, 'stories-title', 'Dos verdades y una mentira');
+        text(parent, 'stories-note', chosen === undefined ? 'Toca la mentira'
+          : slide.statements[chosen].lie ? '¡Esa era la mentira!' : 'Esa era verdad');
+        slide.statements.forEach(function (statement, position) {
+          var button = node('button', 'stories-option' + (chosen === undefined ? ''
+            : statement.lie ? ' is-lie' : ' is-truth'), statement.text);
+          button.type = 'button';
+          button.disabled = chosen !== undefined;
+          button.addEventListener('click', function () {
+            answers.lie = position;
+            elapsed = 0;
+            render();
+          });
+          reveal(parent, button);
+        });
+      },
+      phases: function (parent, slide) {
+        text(parent, 'stories-title', 'Tus etapas');
+        text(parent, 'stories-note', 'Quién mandó cada mes');
+        var list = node('div', 'stories-phases');
+        slide.months.forEach(function (month) {
+          var row = node('div', 'stories-phase');
+          row.appendChild(node('span', '', MONTHS[month.month - 1].slice(0, 3)));
+          row.appendChild(node('strong', '', month.name));
+          reveal(list, row);
+        });
+        parent.appendChild(list);
+      },
+      personality: function (parent, slide) {
+        text(parent, 'stories-note', 'Tu personalidad musical');
+        reveal(parent, node('div', 'stories-aura', slide.personality.emoji));
+        text(parent, 'stories-huge is-word', slide.personality.name);
+        text(parent, 'stories-subtitle', slide.personality.why);
+      },
       empty: function (parent) {
         text(parent, 'stories-title', 'Sin escuchas en ' + data.year);
         text(parent, 'stories-note', 'Cuando escuches música aparecerá aquí tu año.');
@@ -361,6 +535,10 @@
           var right = Object.keys(answers).filter(function (key) { return answers[key] === 0; }).length;
           text(parent, 'stories-note', 'Has acertado ' + right + ' de ' + questions);
         }
+        if (options.createPlaylist && data.top_tracks && data.top_tracks.length) {
+          action(parent, 'Guardar mis canciones en una playlist', savePlaylist);
+        }
+        if (root.SonarisWrappedInsights) action(parent, 'Descargar mi tarjeta', saveCard);
         var again = node('button', 'stories-option is-main', 'Ver otra vez');
         again.type = 'button';
         again.addEventListener('click', function () {
@@ -394,9 +572,10 @@
       var page = node('div', 'stories-page');
       stage.appendChild(page);
       var party = slide.type === 'winner' || slide.type === 'summary' || slide.type === 'intro' ||
-        (slide.type === 'quiz' && answers[slide.subject.key] === 0);
+        slide.type === 'personality' || (slide.type === 'quiz' && answers[slide.subject.key] === 0) ||
+        (slide.type === 'lie' && answers.lie !== undefined && slide.statements[answers.lie].lie);
       if (party) confetti();
-      frame.setAttribute('data-tone', String(index % 5));
+      frame.setAttribute('data-theme', String(index % 6));
       RENDERERS[slide.type](page, slide);
     }
 
