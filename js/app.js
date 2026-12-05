@@ -30,6 +30,10 @@
   var rememberSessionButton = document.getElementById('remember-session');
   var connectError = document.getElementById('connect-error');
   var rememberedLogin = SonarisLoginStorage.read();
+  if (!SonarisLoginStorage.canSavePassword()) {
+    document.querySelector('#remember-session small').textContent =
+      'En el navegador la contraseña no se guarda';
+  }
   var isRestoringSession = false;
   var libraryView = document.getElementById('library-view');
   var status = document.getElementById('connection-status');
@@ -408,6 +412,19 @@
     serverInput.value = credentials.serverUrl;
     usernameInput.value = credentials.username;
     passwordInput.value = '';
+  }
+  // Rellena la contraseña guardada si el formulario sigue como se dejó.
+  function fillSavedPassword(credentials) {
+    return SonarisLoginStorage.readPassword(credentials).then(function (password) {
+      if (!password || api || passwordInput.value || !isRememberSessionEnabled() ||
+          serverInput.value !== credentials.serverUrl ||
+          usernameInput.value !== credentials.username) return false;
+      passwordInput.value = password;
+      return true;
+    }).catch(function (error) {
+      logLoginStorageError(error);
+      return false;
+    });
   }
   function logLoginStorageError(error) {
     if (error && window.console && typeof window.console.warn === 'function') {
@@ -1025,11 +1042,31 @@
     detailHeader.hidden = false;
   }
 
+  function shufflePlayButton(tracks) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'detail-action detail-secondary';
+    setIconText(button, 'shuffle', 'Aleatorio', 'button-icon');
+    button.disabled = !tracks.length;
+    button.addEventListener('click', function () {
+      if (isRitmoGuest()) {
+        queueTracksOrSuggest(tracks, 0, false);
+        return;
+      }
+      // La canción al azar pasa delante: así ninguna queda fuera de la cola.
+      var queue = tracks.slice();
+      queue.unshift(queue.splice(Math.floor(Math.random() * queue.length), 1)[0]);
+      SonarisKVPlayer.setShuffle(true);
+      queueTracksOrSuggest(queue, 0, false);
+    });
+    return button;
+  }
+
   function albumFavoriteButton(album) {
     var button = document.createElement('button');
     var starred = Boolean(album.starred);
     function update() {
-      button.className = 'detail-action album-favorite' + (starred ? ' is-active' : '');
+      button.className = 'detail-action detail-secondary album-favorite' + (starred ? ' is-active' : '');
       setIconText(button, starred ? 'heart-filled' : 'heart',
         starred ? 'En favoritos' : 'Añadir a favoritos', 'button-icon');
       button.setAttribute('aria-pressed', String(starred));
@@ -1071,7 +1108,7 @@
       setIconText(playAll, 'play', 'Reproducir playlist', 'button-icon');
       playAll.disabled = !tracks.length;
       playAll.addEventListener('click', function () { queueTracksOrSuggest(tracks, 0, false); });
-      var actions = [playAll];
+      var actions = [playAll, shufflePlayButton(tracks)];
       if (isOwnedPlaylist(playlist)) {
         var rename = document.createElement('button');
         rename.type = 'button';
@@ -1106,7 +1143,7 @@
       }
       renderDetail('ÁLBUM', album.coverArt || album.id,
         tracks.length + ' canciones · ' + formatDuration(totalDuration),
-        album.id ? [playAlbum, albumFavoriteButton(album)] : [playAlbum],
+        [playAlbum, shufflePlayButton(tracks)].concat(album.id ? [albumFavoriteButton(album)] : []),
         albumArtist ? [albumArtist] : []);
     }
     setMessage(tracks.length + ' canciones · ' + formatDuration(totalDuration));
@@ -3442,18 +3479,24 @@
       return Promise.all([adminRoleRequest, listenSoon]).then(function () {
         return social.initialize();
       }).then(function () {
-        if (shouldRememberSession) {
-          storageError = SonarisLoginStorage.save({
-            serverUrl: serverUrl,
-            username: username
-          });
-          if (!storageError) {
-            rememberedLogin.credentials = {
-              serverUrl: serverUrl,
-              username: username
-            };
-          }
-        }
+        if (!shouldRememberSession) return null;
+        storageError = SonarisLoginStorage.save({
+          serverUrl: serverUrl,
+          username: username
+        });
+        if (storageError) return null;
+        rememberedLogin.credentials = {
+          serverUrl: serverUrl,
+          username: username
+        };
+        return SonarisLoginStorage.savePassword({
+          serverUrl: serverUrl,
+          username: username,
+          password: password
+        }).catch(function (error) {
+          storageError = error;
+        });
+      }).then(function () {
         setStatus('Preparando tu biblioteca…');
         return getWelcomeGalleryItems(connectedApi).then(function (candidates) {
           var allCandidates = candidates.concat(localWelcomeGalleryItems);
@@ -3710,7 +3753,10 @@
     passwordToggle.setAttribute('aria-pressed', 'false');
     passwordToggle.setAttribute('aria-label', 'Mostrar contraseña');
     passwordToggle.querySelector('.connect-password-eye').src = 'assets/icons/eye.svg?v=3';
-    if (sessionCredentials) applyLoginCredentials(sessionCredentials);
+    if (sessionCredentials) {
+      applyLoginCredentials(sessionCredentials);
+      fillSavedPassword(sessionCredentials);
+    }
     libraryView.hidden = true;
     connectView.hidden = false;
     appShell.classList.add('is-connect-screen');
@@ -3732,8 +3778,15 @@
   if (rememberedLogin.credentials) {
     applyLoginCredentials(rememberedLogin.credentials);
     setRememberSessionEnabled(true);
-    connectError.textContent = 'Se recordó el servidor y el usuario. Introduce la contraseña para conectar.';
     passwordInput.focus();
+    fillSavedPassword(rememberedLogin.credentials).then(function (filled) {
+      if (filled) {
+        isRestoringSession = true;
+        connectForm.requestSubmit();
+      } else if (!passwordInput.value) {
+        connectError.textContent = 'Se recordó el servidor y el usuario. Introduce la contraseña para conectar.';
+      }
+    });
   } else {
     serverInput.focus();
   }

@@ -92,8 +92,10 @@ python run.py
 
 ## Privacidad y seguridad (no relajar)
 
-- La contraseña de Navidrome vive solo en memoria; nunca se persiste ni se
-  envía a Sonaris Listen o a servicios de letras. Para entrar en Listen sin
+- La contraseña de Navidrome solo se persiste si el usuario activa «Guardar
+  credenciales», y siempre cifrada con `safeStorage` (`desktop/preload.cjs`);
+  en navegador no se guarda. Nunca en claro, ni se envía a Sonaris Listen o a
+  servicios de letras. Para entrar en Listen sin
   código se envía una prueba Subsonic (sal y `md5`), que Listen no guarda y solo
   reenvía a un Navidrome fijado en el servidor (variable o cuentas admin), nunca
   a una dirección elegida por el cliente. Mantener HTTPS fuera de la red local.

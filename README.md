@@ -100,9 +100,10 @@ desktop interface:
   Listen separately counts active audio advancement (excluding pause/seek),
   stores qualified events in a persistent local outbox, and syncs them to its
   own API.
-- Keeps Navidrome credentials in memory only. The optional remembered-login
-  setting stores only the server URL and username; the password is never
-  persisted and must be entered again after restarting the app.
+- Keeps Navidrome credentials in memory unless "Guardar credenciales" is on.
+  The Windows app then also stores the password, encrypted with Electron
+  `safeStorage` (tied to the Windows user), and signs in automatically on
+  start. In a browser only the server URL and username are stored.
 - Uses the tested Subsonic scrobble threshold
   (`min(50% of track duration, 4 minutes)`).
 
@@ -118,8 +119,8 @@ On Windows, `py -m http.server 8000` may be used instead. Then open
 `http://localhost:8000` in a browser and connect to your Navidrome URL, for
 example `https://music.example.com`. For development on a local network, HTTP
 may be used, but credentials and library traffic are not encrypted; use HTTPS
-for normal use. The optional remembered-login setting stores only the server
-URL and username locally; the Navidrome password is not persisted.
+for normal use. In the browser the remembered-login setting stores only the
+server URL and username; the Navidrome password is not persisted.
 
 The Navidrome server must allow requests from the app's origin (CORS).
 
@@ -143,7 +144,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.59-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.60-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if

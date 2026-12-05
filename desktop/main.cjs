@@ -3,7 +3,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require('electron');
 
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -60,6 +60,19 @@ function serveFile(request, response) {
   });
 }
 
+// Cifrado ligado al usuario de Windows (DPAPI), solo para la propia página.
+function handleSecrets(appUrl) {
+  const handle = (channel, transform) => ipcMain.handle(channel, (event, value) => {
+    if (new URL(event.senderFrame.url).origin !== new URL(appUrl).origin) {
+      throw new Error('Origen no permitido.');
+    }
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('El cifrado no está disponible.');
+    return transform(String(value));
+  });
+  handle('secrets:encrypt', (text) => safeStorage.encryptString(text).toString('base64'));
+  handle('secrets:decrypt', (data) => safeStorage.decryptString(Buffer.from(data, 'base64')));
+}
+
 async function startApp() {
   server = http.createServer(serveFile);
   await new Promise((resolve, reject) => {
@@ -69,6 +82,7 @@ async function startApp() {
 
   const address = server.address();
   const appUrl = `http://127.0.0.1:${address.port}/`;
+  handleSecrets(appUrl);
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -80,6 +94,7 @@ async function startApp() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
       // Minimizada u oculta debe seguir publicando presencia, Ritmo y escuchas.
       backgroundThrottling: false
     }

@@ -95,3 +95,45 @@ test('storage failures are returned to the caller', () => {
     restore();
   }
 });
+
+test('the password is stored only encrypted and only for its own identity', async () => {
+  const values = {};
+  const restore = installStorage({
+    getItem: (key) => values[key] || null,
+    setItem: (key, value) => { values[key] = value; },
+    removeItem: (key) => { delete values[key]; }
+  });
+  global.SonarisSecrets = {
+    encrypt: async (text) => Buffer.from(text).toString('base64'),
+    decrypt: async (data) => Buffer.from(data, 'base64').toString()
+  };
+  try {
+    await LoginStorage.savePassword(credentials);
+    assert.equal(JSON.stringify(values).includes('secret'), false);
+    assert.equal(await LoginStorage.readPassword(credentials), 'secret');
+    assert.equal(await LoginStorage.readPassword({ ...credentials, username: 'other' }), '');
+    assert.equal(await LoginStorage.readPassword(
+      { ...credentials, serverUrl: 'https://other.example.test' }), '');
+    assert.equal(LoginStorage.clear(), null);
+    assert.equal(await LoginStorage.readPassword(credentials), '');
+  } finally {
+    delete global.SonarisSecrets;
+    restore();
+  }
+});
+
+test('without desktop encryption the password is never stored', async () => {
+  const values = {};
+  const restore = installStorage({
+    getItem: (key) => values[key] || null,
+    setItem: (key, value) => { values[key] = value; },
+    removeItem: (key) => { delete values[key]; }
+  });
+  try {
+    await LoginStorage.savePassword(credentials);
+    assert.deepEqual(values, {});
+    assert.equal(await LoginStorage.readPassword(credentials), '');
+  } finally {
+    restore();
+  }
+});

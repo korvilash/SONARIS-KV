@@ -2,6 +2,7 @@
   'use strict';
 
   var STORAGE_KEY = 'sonaris-kv.remembered-login.v2';
+  var PASSWORD_KEY = 'sonaris-kv.remembered-password.v1';
   var LEGACY_STORAGE_KEY = 'sonaris-kv.remembered-login.v1';
 
   function normalizeServerUrl(value) {
@@ -27,6 +28,7 @@
 
   function clear() {
     try {
+      root.localStorage.removeItem(PASSWORD_KEY);
       root.localStorage.removeItem(STORAGE_KEY);
       root.localStorage.removeItem(LEGACY_STORAGE_KEY);
       return null;
@@ -103,7 +105,46 @@
     }
   }
 
-  root.SonarisLoginStorage = { read: read, save: save, clear: clear };
+  // La contraseña solo se guarda cifrada por la app de escritorio
+  // (SonarisSecrets); en un navegador no se guarda nunca.
+  function canSavePassword() {
+    return Boolean(root.SonarisSecrets);
+  }
+
+  // Servidor y usuario van dentro del cifrado: la contraseña solo vale para ellos.
+  function savePassword(credentials) {
+    if (!canSavePassword()) return Promise.resolve();
+    return root.SonarisSecrets.encrypt(JSON.stringify({
+      serverUrl: normalizeServerUrl(credentials.serverUrl),
+      username: credentials.username,
+      password: credentials.password
+    })).then(function (encrypted) {
+      root.localStorage.setItem(PASSWORD_KEY, encrypted);
+    });
+  }
+
+  function readPassword(identity) {
+    if (!canSavePassword()) return Promise.resolve('');
+    return new Promise(function (resolve) {
+      resolve(root.localStorage.getItem(PASSWORD_KEY));
+    }).then(function (encrypted) {
+      if (!encrypted) return '';
+      return root.SonarisSecrets.decrypt(encrypted).then(function (serialized) {
+        var saved = JSON.parse(serialized);
+        return saved.serverUrl === normalizeServerUrl(identity.serverUrl) &&
+          saved.username === identity.username ? saved.password : '';
+      });
+    });
+  }
+
+  root.SonarisLoginStorage = {
+    read: read,
+    save: save,
+    clear: clear,
+    canSavePassword: canSavePassword,
+    savePassword: savePassword,
+    readPassword: readPassword
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = root.SonarisLoginStorage;
   }
