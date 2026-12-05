@@ -31,6 +31,7 @@
         /[\u0000-\u001f\u007f]/.test(profile.nickname) ||
         !Array.isArray(profile.friends) || !Array.isArray(profile.requests) ||
         !Array.isArray(profile.removed) ||
+        (profile.rejected !== undefined && !Array.isArray(profile.rejected)) ||
         profile.friends.concat(profile.requests, profile.removed).some(function (item) {
           return typeof item !== 'string' || !item || item.length > 255;
         }) ||
@@ -43,6 +44,7 @@
         typeof profile.listening.album !== 'string' ||
         typeof profile.listening.playing !== 'boolean')) return null;
     if (profile.listening !== null) {
+      if (profile.listening.id !== undefined && typeof profile.listening.id !== 'string') return null;
       if (profile.listening.coverArt !== undefined && typeof profile.listening.coverArt !== 'string') return null;
       if (profile.listening.positionSeconds !== undefined && typeof profile.listening.positionSeconds !== 'number') return null;
       if (profile.listening.durationSeconds !== undefined && typeof profile.listening.durationSeconds !== 'number') return null;
@@ -88,6 +90,7 @@
           record.profile.friends.indexOf(username) !== -1) &&
         profile.removed.indexOf(record.username) === -1 &&
         record.profile.removed.indexOf(username) === -1;
+      var rejectedByMe = Boolean(profile && (profile.rejected || []).indexOf(record.username) !== -1);
       return {
         username: record.username,
         nickname: record.profile.nickname,
@@ -99,8 +102,9 @@
           record.profile.friends.indexOf(username) === -1 &&
           profile.requests.indexOf(record.username) !== -1),
         incomingRequest: Boolean(profile && record.profile.requests.indexOf(username) !== -1 &&
-          !isFriend && profile.removed.indexOf(record.username) === -1 &&
+          !isFriend && !rejectedByMe && profile.removed.indexOf(record.username) === -1 &&
           record.profile.removed.indexOf(username) === -1),
+        declined: (record.profile.rejected || []).indexOf(username) !== -1,
         blocked: record.profile.removed.indexOf(username) !== -1,
         restoreFriend: Boolean(profile && profile.removed.indexOf(record.username) !== -1 &&
           record.profile.friends.indexOf(username) !== -1)
@@ -144,14 +148,26 @@
           !playlist.owner || (playlist.public === false && playlist.owner !== username)) {
         return Promise.resolve(null);
       }
-      return api.getPlaylist(playlist.id).then(function (fullPlaylist) {
+      // La lista de playlists ya trae el comentario; solo se pide aparte si falta.
+      var full = playlist.comment ? Promise.resolve(playlist) : api.getPlaylist(playlist.id);
+      return full.then(function (fullPlaylist) {
         var parsed = parseProfile(fullPlaylist.comment);
         if (!parsed || parsed.username !== playlist.owner) return null;
         return { id: playlist.id, username: playlist.owner, profile: parsed };
+      }).catch(function (error) {
+        if (playlist.owner === username) throw error;
+        return null;
       });
     }
 
+    // Una lectura empezada antes de un cambio no puede pisarlo al terminar.
     function loadProfiles() {
+      var operation = writing.then(readProfiles);
+      writing = operation.then(function () {}, function () {});
+      return operation;
+    }
+
+    function readProfiles() {
       return api.getPlaylists().then(function (playlists) {
         var candidates = (playlists || []).filter(function (playlist) {
           return playlist && typeof playlist.name === 'string' &&
@@ -210,6 +226,7 @@
         var track = player && player.getCurrentTrack ? player.getCurrentTrack() : null;
         var playback = player && player.getPlaybackState ? player.getPlaybackState() : {};
         next.listening = track ? {
+          id: String(track.id || '').slice(0, 200),
           title: String(track.title || 'Canción sin título').slice(0, 200),
           artist: String(track.artist || '').slice(0, 200),
           album: String(track.album || '').slice(0, 200),
@@ -341,7 +358,10 @@
       }
       return enqueueWrite(function (next) {
         next.removed = next.removed.filter(function (item) { return item !== targetUsername; });
-        if (target.profile.friends.indexOf(username) !== -1) {
+        next.rejected = (next.rejected || []).filter(function (item) { return item !== targetUsername; });
+        // Si ya te lo había pedido (o ya te tiene), quedáis como amigos.
+        if (target.profile.friends.indexOf(username) !== -1 ||
+            target.profile.requests.indexOf(username) !== -1) {
           if (next.friends.indexOf(targetUsername) === -1) {
             if (next.friends.length >= MAX_RELATIONS) {
               throw new Error('Se alcanzó el límite de perfiles relacionados.');
@@ -378,6 +398,20 @@
           throw new Error('Se alcanzó el límite de perfiles relacionados.');
         }
         next.removed = next.removed.filter(function (item) { return item !== targetUsername; });
+      });
+    }
+
+    function rejectRequest(targetUsername) {
+      var target = profiles.filter(function (record) {
+        return record.username === targetUsername;
+      })[0];
+      if (!target || target.profile.requests.indexOf(username) === -1) {
+        return Promise.reject(new Error('No hay una solicitud pendiente de ese perfil.'));
+      }
+      return enqueueWrite(function (next) {
+        var rejected = (next.rejected || []).filter(function (item) { return item !== targetUsername; });
+        rejected.push(targetUsername);
+        next.rejected = rejected.slice(-MAX_RELATIONS);
       });
     }
 
@@ -437,6 +471,7 @@
       requestFriend: requestFriend,
       cancelRequest: cancelRequest,
       acceptRequest: acceptRequest,
+      rejectRequest: rejectRequest,
       removeFriend: removeFriend,
       updateNickname: updateNickname,
       publishPresence: publishPresence,

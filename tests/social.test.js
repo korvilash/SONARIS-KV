@@ -121,6 +121,7 @@ test('listening status is shared automatically while the user is online', async 
   await alice.publishPresence();
   await bob.refresh();
   assert.deepEqual(bob.getSnapshot().users.find((user) => user.username === 'alice').listening, {
+    id: '',
     title: 'Canción',
     artist: 'Artista',
     album: 'Disco',
@@ -191,3 +192,40 @@ test('a failed public-profile setup removes its private placeholder playlist', a
   await assert.rejects(social.createProfile('Luna'), /No se pudo hacer pública/);
   assert.equal(server.playlists.length, 0);
 });
+
+async function pair() {
+  const server = { playlists: [], nextId: 0 };
+  const alice = createSocial('alice', server);
+  const bob = createSocial('bob', server);
+  await alice.initialize();
+  await alice.createProfile('Luna');
+  await bob.initialize();
+  await bob.createProfile('Sol');
+  await Promise.all([alice.refresh(), bob.refresh()]);
+  return { server, alice, bob };
+}
+const seen = (social, name) => social.getSnapshot().users.find((user) => user.username === name);
+
+test('a request can be rejected and later accepted by adding the person back', async () => {
+  const { alice, bob } = await pair();
+  await alice.requestFriend('bob');
+  await bob.refresh();
+  await bob.rejectRequest('alice');
+  await alice.refresh();
+  assert.equal(seen(bob, 'alice').incomingRequest, false);
+  assert.equal(seen(alice, 'bob').declined, true);
+  assert.equal(seen(alice, 'bob').isFriend, false);
+
+  await bob.requestFriend('alice');
+  await alice.refresh();
+  assert.equal(seen(alice, 'bob').isFriend, true);
+  assert.equal(seen(bob, 'alice').isFriend, true);
+});
+
+test('a refresh running at the same time does not undo a change', async () => {
+  const { server, alice } = await pair();
+  await Promise.all([alice.refresh(), alice.requestFriend('bob'), alice.refresh()]);
+  await alice.publishPresence();
+  assert.deepEqual(Social.parseProfile(server.playlists[0].comment).requests, ['bob']);
+});
+

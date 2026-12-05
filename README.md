@@ -155,7 +155,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.45-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.46-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
@@ -165,7 +165,9 @@ not code-signed. The prebuilt executable is available from the
 
 After connecting to Navidrome for the first time, choose a nick to create the
 account's one Sonaris-KV profile. Open Social to find another profile on the
-same Navidrome server and send a friend request. Nicknames must be unique among
+same Navidrome server and send a friend request, which can be accepted or
+rejected; the Social tab shows how many are waiting. You can play the song a
+friend is listening to. Nicknames must be unique among
 the profiles visible on that server; use the Social section to change your
 nickname. Your current song is shared while you are connected. Profile metadata
 and listening status are stored in public Navidrome playlist comments and may

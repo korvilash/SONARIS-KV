@@ -325,10 +325,28 @@
     if (activeSection === 'ritmo' && currentRoute.type === 'section' &&
         currentRoute.section === 'ritmo') renderRitmo(ritmoSnapshot);
   }
+  var socialRendered = '';
+
+  // Aviso en la pestaña cuando hay solicitudes de amistad por responder.
+  function updateSocialBadge() {
+    var tab = document.querySelector('.tab[data-section="social"]');
+    if (!tab) return;
+    var pending = (socialSnapshot.users || []).filter(function (user) { return user.incomingRequest; }).length;
+    if (pending) tab.setAttribute('data-badge', String(pending));
+    else tab.removeAttribute('data-badge');
+  }
+
+  // lastSeen cambia cada pocos segundos aunque nada visible cambie.
+  function socialSignature(snapshot) {
+    return JSON.stringify(snapshot, function (key, value) { return key === 'lastSeen' ? undefined : value; });
+  }
+
   function handleSocialChange(snapshot) {
     socialSnapshot = snapshot || { ready: false, hasProfile: false, users: [], error: '' };
+    updateSocialBadge();
     if (activeSection === 'social' && currentRoute.type === 'section' &&
-        currentRoute.section === 'social') renderSocial(socialSnapshot);
+        currentRoute.section === 'social' &&
+        socialSignature(socialSnapshot) !== socialRendered) renderSocial(socialSnapshot);
     else if (activeSection === 'ritmo' && currentRoute.type === 'section' &&
         currentRoute.section === 'ritmo' && ritmoSnapshot.role === 'host') {
       renderRitmo(ritmoSnapshot);
@@ -2026,6 +2044,8 @@
       document.activeElement.getAttribute('data-social-focus') : '';
     var previousValue = document.activeElement && typeof document.activeElement.value === 'string' ?
       document.activeElement.value : '';
+    var previousCaret = previousFocus ? document.activeElement.selectionStart : null;
+    socialRendered = socialSignature(snapshot);
     clearItems();
     items.classList.add('is-social');
 
@@ -2105,6 +2125,16 @@
         copy.appendChild(text('span', 'social-listening-time', clock(position) + ' / ' + clock(duration)));
       }
       status.appendChild(copy);
+      if (listening.id) {
+        status.appendChild(action('Escuchar', function () {
+          api.getSong(listening.id).then(function (song) {
+            if (!song) throw new Error('Esa canción ya no está disponible.');
+            queueTracksOrSuggest([song], 0, false);
+          }).catch(function (error) {
+            setMessage('No se pudo reproducir: ' + error.message);
+          });
+        }, 'play-' + listening.id));
+      }
       target.appendChild(status);
     }
 
@@ -2145,13 +2175,11 @@
     profileCopy.appendChild(text('p', 'ritmo-eyebrow', 'PERFIL SONARIS-KV'));
     profileCopy.appendChild(text('h2', '', snapshot.profile ? snapshot.profile.nickname : 'Perfil social'));
     profileCopy.appendChild(text('p', 'social-copy',
-      'Tu nick es único en este servidor de Navidrome. Las solicitudes y los perfiles se comparten entre sus usuarios.'));
+      'Tu nick es único en este servidor de Navidrome.'));
     profileIdentity.appendChild(profileCopy);
     profileHero.appendChild(profileIdentity);
     profileHero.appendChild(metrics);
     if (snapshot.profile) {
-      profileHero.appendChild(text('p', 'social-copy',
-        'Tu canción actual se comparte con los usuarios de este servidor mientras estás conectado.'));
       var nicknameForm = document.createElement('form');
       nicknameForm.className = 'social-search social-nickname-form';
       var nicknameInput = document.createElement('input');
@@ -2176,7 +2204,7 @@
       profileHero.appendChild(nicknameForm);
     }
     profileHero.appendChild(text('p', 'social-warning',
-      'Los perfiles usan playlists públicas técnicas de Navidrome y son visibles para sus usuarios.'));
+      'Mientras estás conectado, tu perfil y la canción que escuchas son visibles para los usuarios de este servidor.'));
     panel.appendChild(profileHero);
 
     var friendsSection = document.createElement('section');
@@ -2185,7 +2213,11 @@
     if (!friends.length) {
       friendsSection.appendChild(text('p', 'social-copy', 'Aún no tienes amigos. Busca su nick para enviar una solicitud.'));
     }
-    friends.forEach(function (user) {
+    // Primero quien está escuchando, luego quien está en línea.
+    function rank(user) { return user.listening && user.listening.playing ? 0 : user.online ? 1 : 2; }
+    friends.slice().sort(function (left, right) {
+      return rank(left) - rank(right) || left.nickname.localeCompare(right.nickname);
+    }).forEach(function (user) {
       var row = document.createElement('div');
       row.className = 'social-user social-user-card';
       row.appendChild(avatar(user.username, user.nickname, false));
@@ -2202,6 +2234,11 @@
       }
       row.appendChild(details);
       row.appendChild(action('Eliminar amigo', function () {
+        // Pide una segunda pulsación para no perder una amistad sin querer.
+        if (this.textContent !== '¿Seguro? Pulsa otra vez') {
+          this.textContent = '¿Seguro? Pulsa otra vez';
+          return;
+        }
         runAction(this, function () { return social.removeFriend(user.username); }, 'Amigo eliminado');
       }, 'remove-' + user.username));
       friendsSection.appendChild(row);
@@ -2211,13 +2248,10 @@
     var incomingRequests = snapshot.users.filter(function (user) { return user.incomingRequest; });
     var outgoingRequests = snapshot.users.filter(function (user) { return user.requested; });
     function renderRequestSection(sectionClass, heading, users, incoming) {
+      if (!users.length) return;
       var section = document.createElement('section');
       section.className = 'social-section ' + sectionClass;
       section.appendChild(text('h3', 'social-subheading', heading + ' (' + users.length + ')'));
-      if (!users.length) {
-        section.appendChild(text('p', 'social-copy', incoming ?
-          'No tienes solicitudes pendientes.' : 'No has enviado solicitudes pendientes.'));
-      }
       users.forEach(function (user) {
         var row = document.createElement('div');
         row.className = 'social-user social-user-card social-request-card';
@@ -2226,12 +2260,15 @@
         details.className = 'social-user-details';
         details.appendChild(text('strong', 'social-user-name', user.nickname));
         details.appendChild(text('span', 'social-request-state',
-          incoming ? 'Quiere conectar contigo' : 'Esperando respuesta'));
+          incoming ? 'Quiere conectar contigo' : user.declined ? 'No aceptada' : 'Esperando respuesta'));
         row.appendChild(details);
         if (incoming) {
           row.appendChild(action('Aceptar solicitud', function () {
             runAction(this, function () { return social.acceptRequest(user.username); }, 'Solicitud aceptada');
           }, 'accept-' + user.username, true));
+          row.appendChild(action('Rechazar', function () {
+            runAction(this, function () { return social.rejectRequest(user.username); }, 'Solicitud rechazada');
+          }, 'reject-' + user.username));
         } else {
           row.appendChild(action('Cancelar solicitud', function () {
             runAction(this, function () { return social.cancelRequest(user.username); }, 'Solicitud cancelada');
@@ -2256,22 +2293,20 @@
     searchInput.placeholder = 'Escribe un nick';
     searchInput.setAttribute('aria-label', 'Buscar perfiles por nick');
     searchInput.setAttribute('data-social-focus', 'search');
-    var searchButton = document.createElement('button');
-    searchButton.type = 'submit';
-    searchButton.className = 'social-action';
-    searchButton.textContent = 'Buscar';
     searchForm.appendChild(searchInput);
-    searchForm.appendChild(searchButton);
-    searchForm.addEventListener('submit', function (event) {
-      event.preventDefault();
-      socialSearchQuery = searchInput.value.trim();
+    searchForm.addEventListener('submit', function (event) { event.preventDefault(); });
+    // Se filtra mientras se escribe.
+    function filterPeople(event) {
+      // A medias de escribir una tilde no se puede sustituir el campo.
+      if (event.isComposing || socialSearchQuery === searchInput.value) return;
+      socialSearchQuery = searchInput.value;
       renderSocial(socialSnapshot);
-      var focusedInput = items.querySelector('[data-social-focus="search"]');
-      if (focusedInput) focusedInput.focus();
-    });
+    }
+    searchInput.addEventListener('input', filterPeople);
+    searchInput.addEventListener('compositionend', filterPeople);
     searchSection.appendChild(searchForm);
 
-    var query = socialSearchQuery.toLowerCase();
+    var query = socialSearchQuery.trim().toLowerCase();
     var results = snapshot.users.filter(function (user) {
       return (!query || user.nickname.toLowerCase().indexOf(query) !== -1) &&
         !user.isFriend && !user.blocked && !user.incomingRequest && !user.requested;
@@ -2310,6 +2345,10 @@
         if (element.getAttribute('data-social-focus') !== previousFocus) return false;
         if (element.tagName === 'INPUT' && previousValue) element.value = previousValue;
         element.focus();
+        // Los campos de búsqueda y texto conservan la posición del cursor.
+        if (typeof previousCaret === 'number' && element.setSelectionRange) {
+          element.setSelectionRange(previousCaret, previousCaret);
+        }
         return true;
       });
     }
@@ -3366,6 +3405,7 @@
     ritmoSnapshot = { active: false, role: 'none', error: '' };
     socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
     socialSearchQuery = '';
+    updateSocialBadge();
     ritmoTrackCache = Object.create(null);
     SonarisKVPlayer.stop();
     SonarisListen.setIdentity(null, null);

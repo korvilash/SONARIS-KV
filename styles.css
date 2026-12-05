@@ -4378,3 +4378,20 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   white-space: nowrap;
 }
 .app:not(.is-connect-screen) .library-heading.is-section .create-playlist-button { margin-bottom: 1rem; }
+
+.app .tab[data-section="social"][data-badge]::before {
+  order: 1;
+  min-width: 1.25rem;
+  margin-left: .4rem;
+  padding: 0 .35rem;
+  border-radius: 999px;
+  color: #10170f;
+  background: rgb(116, 214, 144);
+  content: attr(data-badge);
+  font-size: .75rem;
+  font-weight: 800;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.social-friends-section { grid-column: 1 / -1; }
+.social-listening .social-action { align-self: center; }

@@ -1,6 +1,6 @@
 {
   "name": "sonaris-kv-tizen",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "private": true,
   "description": "Navidrome music client for Windows",
   "main": "desktop/main.cjs",
