@@ -722,24 +722,6 @@
     });
   }
 
-  function textButton(label, detail, action) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'library-card';
-    var name = document.createElement('span');
-    name.className = 'card-title';
-    name.textContent = label || 'Sin título';
-    button.appendChild(name);
-    if (detail) {
-      var subtitle = document.createElement('span');
-      subtitle.className = 'card-subtitle';
-      subtitle.textContent = detail;
-      button.appendChild(subtitle);
-    }
-    button.addEventListener('click', action);
-    items.appendChild(button);
-  }
-
   function albumCard(album, target, showReleaseDate) {
     var button = document.createElement('button');
     button.type = 'button';
@@ -2670,9 +2652,6 @@
       var participantList = document.createElement('div');
       participantList.className = 'ritmo-participant-list';
       participantNames.forEach(function (username) {
-        var socialUser = socialSnapshot.users.filter(function (user) {
-          return user.username === username;
-        })[0];
         var participant = document.createElement('div');
         participant.className = 'ritmo-participant-chip';
         participant.appendChild(text('span', 'ritmo-participant-avatar',

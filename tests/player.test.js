@@ -14,8 +14,7 @@ function createPlayer(lyricsService, localStorage) {
   const volumeCalls = [];
   const timers = new Map();
   let nextTimerId = 0;
-  let nativeState = 'NONE';
-  let listener = null;
+  let state = 'NONE';
   let now = 1700000000000;
   let randomSeed = 0;
   const RealDate = Date;
@@ -24,27 +23,32 @@ function createPlayer(lyricsService, localStorage) {
   FixtureDate.prototype = RealDate.prototype;
   const math = Object.create(Math);
   math.random = () => 0;
-  const native = {
-    setListener(value) { listener = value; },
-    getState() { return nativeState; },
-    open(url) { streamRequests.push(url); nativeState = 'IDLE'; },
-    prepareAsync(success) { nativeState = 'READY'; success(); },
-    play() { nativeState = 'PLAYING'; },
-    pause() { nativeState = 'PAUSED'; },
-    stop() { nativeState = 'IDLE'; },
-    close() { nativeState = 'NONE'; },
-    getDuration() { return 300000; },
-    seekTo(value) { seekCalls.push(value); },
-    setVolume(value) { volumeCalls.push(value); }
-  };
+  // <audio> simulado; play() resuelve al momento para que las pruebas sean síncronas.
+  const events = {};
+  const started = { then(done) { done(); return { catch() {} }; }, catch() {} };
+  let position = 0;
+  let volume = 1;
   const audio = {
-    addEventListener() {},
-    play() { return Promise.resolve(); },
-    pause() {},
-    removeAttribute() {},
-    load() {},
-    paused: true,
-    volume: 1
+    duration: 300,
+    ended: false,
+    error: null,
+    set src(url) { streamRequests.push(url); position = 0; state = 'PAUSED'; },
+    get currentTime() { return position; },
+    set currentTime(value) { position = value; seekCalls.push(value); },
+    get volume() { return volume; },
+    set volume(value) { volume = value; volumeCalls.push(Math.round(value * 100)); },
+    get paused() { return state !== 'PLAYING'; },
+    addEventListener(name, callback) { events[name] = callback; },
+    play() { state = 'PLAYING'; return started; },
+    pause() { if (state === 'PLAYING') state = 'PAUSED'; },
+    removeAttribute() { state = 'NONE'; },
+    load() {}
+  };
+  const media = {
+    state() { return state; },
+    at(seconds) { position = seconds; events.timeupdate(); },
+    end() { position = audio.duration; events.ended(); },
+    fail(code) { audio.error = { code }; events.error(); }
   };
   const document = {
     addEventListener(name, callback) { documentListeners[name] = callback; },
@@ -91,7 +95,6 @@ function createPlayer(lyricsService, localStorage) {
     document,
     localStorage,
     Math: math,
-    webapis: { avplay: native },
     SubsonicApi: {
       shouldScrobble(position, duration) {
         return duration > 0 && position >= Math.min(duration / 2, 240);
@@ -128,7 +131,7 @@ function createPlayer(lyricsService, localStorage) {
   };
   const result = {
     player: context.SonarisKVPlayer,
-    native,
+    media,
     streamRequests,
     scrobbles,
     listenSubmissions,
@@ -139,9 +142,8 @@ function createPlayer(lyricsService, localStorage) {
     playTrack(track) { this.player.play(track, api); },
     tick(positionSeconds) {
       now += 1000;
-      listener.oncurrentplaytime(positionSeconds * 1000);
+      media.at(positionSeconds);
     },
-    listener() { return listener; },
     element(id) { return elements[id]; },
     advanceTimers(delay) {
       Array.from(timers.entries()).forEach(([id, timer]) => {
@@ -157,7 +159,7 @@ function createPlayer(lyricsService, localStorage) {
   return result;
 }
 
-test('AVPlay counts active audio time and submits once the threshold is reached', () => {
+test('audio counts active audio time and submits once the threshold is reached', () => {
   const fixture = createPlayer();
   fixture.play();
   assert.equal(fixture.element('playback-message').textContent, '');
@@ -215,23 +217,23 @@ test('space toggles playback without scrolling and ignores interactive controls'
   const pause = spaceEvent(bodyTarget, false);
   fixture.dispatchDocument('keydown', pause);
   assert.equal(pause.prevented, true);
-  assert.equal(fixture.native.getState(), 'PAUSED');
+  assert.equal(fixture.media.state(), 'PAUSED');
 
   const resume = spaceEvent(bodyTarget, false);
   fixture.dispatchDocument('keydown', resume);
   assert.equal(resume.prevented, true);
-  assert.equal(fixture.native.getState(), 'PLAYING');
+  assert.equal(fixture.media.state(), 'PLAYING');
 
   const repeated = spaceEvent(bodyTarget, true);
   fixture.dispatchDocument('keydown', repeated);
   assert.equal(repeated.prevented, true);
-  assert.equal(fixture.native.getState(), 'PLAYING');
+  assert.equal(fixture.media.state(), 'PLAYING');
 
   const buttonTarget = { closest() { return {}; } };
   const buttonSpace = spaceEvent(buttonTarget, false);
   fixture.dispatchDocument('keydown', buttonSpace);
   assert.equal(buttonSpace.prevented, false);
-  assert.equal(fixture.native.getState(), 'PLAYING');
+  assert.equal(fixture.media.state(), 'PLAYING');
 
   const emptyFixture = createPlayer();
   const emptySpace = spaceEvent(bodyTarget, false);
@@ -239,10 +241,10 @@ test('space toggles playback without scrolling and ignores interactive controls'
   assert.equal(emptySpace.prevented, false);
 });
 
-test('unsupported AVPlay format retries with an explicit MP3 server transcode', () => {
+test('unsupported audio format retries with an explicit MP3 server transcode', () => {
   const fixture = createPlayer();
   fixture.play();
-  fixture.listener().onerrormsg('PLAYER_ERROR_NOT_SUPPORTED_FORMAT', 'format unsupported');
+  fixture.media.fail(4);
   const transcode = fixture.streamRequests.find((request) =>
     typeof request === 'object' && request.options && request.options.format === 'mp3'
   );
@@ -250,13 +252,12 @@ test('unsupported AVPlay format retries with an explicit MP3 server transcode', 
   assert.equal(transcode.options.maxBitRate, 320);
 });
 
-test('stopping playback closes AVPlay and ignores late time callbacks', () => {
+test('stopping playback closes audio and ignores late time callbacks', () => {
   const fixture = createPlayer();
   fixture.play();
-  const oldListener = fixture.listener();
   fixture.player.stop();
-  assert.equal(fixture.native.getState(), 'NONE');
-  oldListener.oncurrentplaytime(200000);
+  assert.equal(fixture.media.state(), 'NONE');
+  fixture.media.at(200);
   assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 0);
 });
 
@@ -272,7 +273,7 @@ test('seeking does not count skipped audio toward the scrobble threshold', () =>
   assert.equal(fixture.listenSubmissions.length, 1);
 });
 
-test('paused AVPlay time is excluded from listened duration', () => {
+test('paused audio time is excluded from listened duration', () => {
   const fixture = createPlayer();
   fixture.play();
   for (let second = 1; second <= 80; second += 1) fixture.tick(second);
@@ -418,26 +419,26 @@ test('seeking stays stable during playback updates and commits the selected posi
   seek.value = '500';
   seek.dispatch('pointerdown');
   seek.dispatch('input');
-  fixture.listener().oncurrentplaytime(40000);
+  fixture.media.at(40);
   assert.equal(seek.value, '500');
   assert.equal(fixture.element('full-seek').value, '500');
   seek.dispatch('change');
 
-  assert.deepEqual(fixture.seekCalls, [150000]);
+  assert.deepEqual(fixture.seekCalls, [150]);
   assert.equal(fixture.element('elapsed-time').textContent, '2:30');
   assert.equal(fixture.element('playback-time').textContent, '5:00');
 });
 
-test('seeking to a lyric timestamp converts seconds to AVPlay milliseconds and respects playback locks', () => {
+test('seeking to a lyric timestamp converts seconds to audio seconds and respects playback locks', () => {
   const fixture = createPlayer();
   fixture.play();
 
   fixture.player.seekToPosition(42.35);
-  assert.deepEqual(fixture.seekCalls, [42350]);
+  assert.deepEqual(fixture.seekCalls, [42.35]);
 
   fixture.player.setPlaybackLocked(true);
   fixture.player.seekToPosition(80);
-  assert.deepEqual(fixture.seekCalls, [42350]);
+  assert.deepEqual(fixture.seekCalls, [42.35]);
 });
 
 test('volume control adjusts playback and mute restores the previous level', () => {
@@ -495,12 +496,12 @@ test('Ritmo synchronization can seek and mirror a host pause without unlocking g
   fixture.player.setPlaybackLocked(true);
   fixture.player.setSynchronizedPlayback(track, api, 25, false);
   assert.equal(fixture.player.getCurrentTrack().id, 'song-ritmo');
-  assert.equal(fixture.native.getState(), 'PAUSED');
-  assert.deepEqual(fixture.seekCalls, [25000]);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.deepEqual(fixture.seekCalls, [25]);
 
   fixture.player.setSynchronizedPlayback(track, api, 40, true);
-  assert.equal(fixture.native.getState(), 'PLAYING');
-  assert.equal(fixture.seekCalls[1], 40000);
+  assert.equal(fixture.media.state(), 'PLAYING');
+  assert.equal(fixture.seekCalls[1], 40);
   fixture.player.play({ id: 'local-track', title: 'Local track', duration: 180 }, api);
   assert.equal(fixture.player.getCurrentTrack().id, 'song-ritmo');
   assert.equal(fixture.player.isPlaybackLocked(), true);
@@ -519,7 +520,7 @@ test('repeat-one mode restarts the current track when playback completes', () =>
   fixture.player.cycleRepeat();
   fixture.player.cycleRepeat();
   const opensBeforeCompletion = fixture.streamRequests.length;
-  fixture.listener().onstreamcompleted();
+  fixture.media.end();
   assert.equal(fixture.streamRequests.length, opensBeforeCompletion + 1);
   assert.match(fixture.streamRequests[fixture.streamRequests.length - 1], /id=song-1/);
 });
@@ -535,9 +536,9 @@ test('repeat-playlist mode loops from the last track to the start', () => {
     { id: 'song-2', title: 'Two', duration: 180 }
   ], api, 0);
   fixture.player.cycleRepeat();
-  fixture.listener().onstreamcompleted();
+  fixture.media.end();
   assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
-  fixture.listener().onstreamcompleted();
+  fixture.media.end();
   assert.equal(fixture.player.getQueue().index, 0);
   assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
 });
@@ -571,7 +572,7 @@ test('player artist and album links use the real Navidrome IDs', () => {
     { type: 'album', id: 'album-84', name: 'Linked album' }
   ]);
   assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
-  assert.equal(fixture.native.getState(), 'PLAYING');
+  assert.equal(fixture.media.state(), 'PLAYING');
 });
 
 test('cover art retries once with a fresh URL and then shows a fallback', () => {
@@ -602,23 +603,20 @@ test('cover art retries once with a fresh URL and then shows a fallback', () => 
   assert.equal(cover.classList.contains('cover-fallback'), true);
 });
 
-test('recent track history reflects played Navidrome tracks and supports continue playback', () => {
+test('recent track history reflects played Navidrome tracks', () => {
   const fixture = createPlayer();
   const api = {
     streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
     scrobble() { return Promise.resolve(); }
   };
   const track = { id: 'song-9', title: 'Recent song', duration: 180 };
+  let recent = [];
+  fixture.player.setPlaybackListener((current, tracks) => { recent = Array.from(tracks); });
   fixture.player.play(track, api);
-  assert.equal(Array.from(fixture.player.getRecentTracks(), (item) => item.id).join(','), 'song-9');
-  fixture.player.toggle();
-  assert.equal(fixture.native.getState(), 'PAUSED');
-  fixture.player.continueCurrent();
-  assert.equal(fixture.player.getCurrentTrack().id, 'song-9');
-  assert.equal(fixture.native.getState(), 'PLAYING');
+  assert.equal(recent.map((item) => item.id).join(','), 'song-9');
 });
 
-test('lyrics are loaded automatically and synchronized to AVPlay position', async () => {
+test('lyrics are loaded automatically and synchronized to audio position', async () => {
   const requests = [];
   const lyricsService = Object.assign({}, Lyrics, {
     create() {
@@ -646,7 +644,7 @@ test('lyrics are loaded automatically and synchronized to AVPlay position', asyn
   assert.equal(requests.length, 1);
   assert.equal(requests[0].track, song);
   assert.equal(fixture.element('lyrics-content').children[0].textContent, 'First line');
-  fixture.listener().oncurrentplaytime(2200);
+  fixture.media.at(2.2);
   assert.equal(fixture.element('lyrics-content').children[0].className, 'lyrics-line');
   assert.equal(fixture.element('lyrics-content').children[1].className, 'lyrics-line is-current');
 });
@@ -659,7 +657,7 @@ test('skipping to the end while paused does not count as a full listen', () => {
   fixture.tick(290);
   fixture.element('play-toggle').click();
   fixture.tick(291);
-  fixture.listener().onstreamcompleted();
+  fixture.media.end();
   assert.equal(fixture.listenSubmissions.length, 0);
 });
 
@@ -669,7 +667,7 @@ test('joining a synchronized track near its end does not credit the whole song',
     { id: 'song-1', title: 'Test song', duration: 300 },
     { streamUrl: () => 'stream', scrobble: () => Promise.resolve() }, 290, true);
   fixture.tick(291);
-  fixture.listener().onstreamcompleted();
+  fixture.media.end();
   assert.equal(fixture.listenSubmissions.length, 0);
 });
 

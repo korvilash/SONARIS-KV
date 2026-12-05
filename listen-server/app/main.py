@@ -1,6 +1,6 @@
 """API HTTP de Sonaris Listen. Solo biblioteca estándar: en Termux no compila nada."""
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json

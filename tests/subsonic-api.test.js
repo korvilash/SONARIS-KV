@@ -137,7 +137,6 @@ test('library collection methods normalize single-item Navidrome results', async
   assert.deepEqual(await api.getArtists(), [{ name: 'A', artist: [{ id: 'artist-1', name: 'Artist' }] }]);
   assert.deepEqual(await api.getAlbums(), [{ id: 'album-1', name: 'Album' }]);
   assert.deepEqual(await api.getGenres(), [{ value: 'Rock' }]);
-  assert.deepEqual(await api.getTopSongs('Artist'), [{ id: 'song-1' }]);
   assert.deepEqual(await api.getStarred(), {
     song: [{ id: 'song-1' }],
     album: [{ id: 'album-1' }],
@@ -270,16 +269,12 @@ test('recent, random, and popular library methods use Navidrome Subsonic endpoin
   assert.deepEqual(await api.getAlbumList('newest'), [{ id: 'album-1' }]);
   assert.deepEqual(await api.getAlbumList('random'), [{ id: 'album-1' }]);
   assert.deepEqual(await api.getRandomSongs(), [{ id: 'song-random' }]);
-  assert.deepEqual(await api.getTopSongs('Artist'), [{ id: 'song-1' }]);
-  assert.deepEqual(await api.getTopSongs(''), []);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   assert.equal(new URL(calls[0]).searchParams.get('type'), 'recent');
   assert.equal(new URL(calls[1]).searchParams.get('type'), 'newest');
   assert.equal(new URL(calls[2]).searchParams.get('type'), 'random');
   assert.equal(new URL(calls[3]).pathname, '/base/rest/getRandomSongs.view');
   assert.equal(new URL(calls[3]).searchParams.get('size'), '24');
-  assert.equal(new URL(calls[4]).pathname, '/base/rest/getTopSongs.view');
-  assert.equal(new URL(calls[4]).searchParams.get('artist'), 'Artist');
 });
 
 test('getArtist preserves every album returned by Navidrome without client-side pagination', async () => {
@@ -439,3 +434,41 @@ test('stars whole albums with the albumId parameter', async () => {
   ]);
 });
 
+
+test('identical reads in flight share one request, writes and random lists do not', async () => {
+  const calls = [];
+  const api = new SubsonicApi({
+    serverUrl: 'https://music.example.test',
+    username: 'listener',
+    password: 'secret',
+    makeSalt: () => 'salt',
+    fetch: async (url) => {
+      calls.push(new URL(url).pathname);
+      return { ok: true, json: async () => ({ 'subsonic-response': { status: 'ok' } }) };
+    }
+  });
+  await Promise.all([api.getPlaylists(), api.getPlaylists()]);
+  assert.equal(calls.length, 1);
+  await api.getPlaylists();
+  assert.equal(calls.length, 2);
+  await Promise.all([api.getRandomSongs(), api.getRandomSongs(), api.setStarred('a', true), api.setStarred('a', true)]);
+  assert.equal(calls.length, 6);
+  const before = api.getPlaylists();
+  api.createPlaylist('Nueva', []);
+  await Promise.all([before, api.getPlaylists()]);
+  assert.equal(calls.length, 9);
+});
+
+test('cover and avatar addresses stay the same for the whole session', () => {
+  let salt = 0;
+  const api = new SubsonicApi({
+    serverUrl: 'https://music.example.test',
+    username: 'listener',
+    password: 'secret',
+    makeSalt: () => 'salt-' + (++salt),
+    fetch: async () => ({})
+  });
+  const salts = [api.coverUrl('a', 300), api.coverUrl('b', 300), api.avatarUrl('x')]
+    .map((url) => new URL(url).searchParams.get('s'));
+  assert.deepEqual(salts, ['salt-1', 'salt-1', 'salt-1']);
+});

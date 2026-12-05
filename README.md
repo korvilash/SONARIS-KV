@@ -73,8 +73,9 @@ desktop interface:
   to them. Netease search uses a CORS reader relay because its search endpoint
   does not allow browser cross-origin requests.
 - Offers recently played and frequently played albums when the corresponding
-  Subsonic endpoints are available. `getTopSongs` is only queried with a
-  non-empty artist, as required by Navidrome.
+  Subsonic endpoints are available.
+- Keeps cover-art addresses stable during a session so the browser cache is
+  reused, and shares identical Navidrome reads that are in flight at once.
 - Keeps browser scrollbars slim and hides horizontal tracks except for a
   miniature section-navigation scrollbar; rows of albums, artists, and
   playlists show left/right buttons only when contents extend beyond view.
@@ -142,7 +143,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.58-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.59-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if

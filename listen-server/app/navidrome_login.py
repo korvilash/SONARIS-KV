@@ -5,7 +5,6 @@ contraseña. No se guarda ni se registra, y solo se envía a direcciones que ha
 fijado quien administra el servidor, nunca a una que proponga la app."""
 import json
 import os
-from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, build_opener
 

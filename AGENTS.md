@@ -18,7 +18,7 @@ historial de escuchas.
 | --- | --- |
 | `index.html`, `styles.css` | Todo el marcado y los estilos |
 | `js/app.js` | UI: vistas, renderizado, navegación, teclado (fichero muy grande) |
-| `js/player.js` | Reproducción (`<audio>`; AVPlay heredado sin uso), cola, scrobble, letras (`SonarisKVPlayer`) |
+| `js/player.js` | Reproducción (`<audio>`), cola, scrobble, letras (`SonarisKVPlayer`) |
 | `js/subsonic-api.js` | Cliente Subsonic con MD5 propio (`SubsonicApi`) |
 | `js/lyrics.js` | Letras: Navidrome, LRCLIB, Netease (`SonarisKVLyrics`) |
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |

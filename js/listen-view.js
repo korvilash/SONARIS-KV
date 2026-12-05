@@ -280,26 +280,6 @@
       return tabs;
     }
 
-    function listenRanking(titleText, values, kind) {
-      var section = listenNode('section', 'listen-data-card');
-      section.appendChild(listenNode('h2', '', titleText));
-      var list = listenNode('ol', 'listen-ranking');
-      var top = values.reduce(function (max, item) { return Math.max(max, item.listen_count); }, 1);
-      values.forEach(function (item) {
-        var label = kind === 'tracks' ? item.title + ' · ' + item.artist :
-          kind === 'albums' && item.artist ? item.name + ' · ' + item.artist : item.name;
-        var row = listenNode('li', '');
-        row.appendChild(listenNode('span', 'listen-ranking-name', label));
-        row.appendChild(listenNode('span', 'listen-ranking-count', item.listen_count + (item.listen_count === 1 ? ' escucha' : ' escuchas')));
-        // Barra proporcional al más escuchado.
-        row.style.backgroundSize = Math.round(item.listen_count / top * 100) + '% 100%';
-        list.appendChild(row);
-      });
-      if (!values.length) list.appendChild(listenNode('li', 'listen-empty', 'Sin datos en este periodo.'));
-      section.appendChild(list);
-      return section;
-    }
-
     function listenHistoryRow(listen) {
       var row = listenNode('li', 'listen-history-row');
       var copy = listenNode('div', 'listen-history-copy');

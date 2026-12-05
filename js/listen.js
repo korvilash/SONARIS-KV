@@ -634,9 +634,6 @@
         limit: limit || 10
       });
     },
-    getActivity: function (limit) {
-      return query('/api/v1/me/activity', { limit: limit || 20 });
-    },
     social: function (change) {
       return shared('/api/v1/social', change);
     },

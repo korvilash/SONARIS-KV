@@ -30,7 +30,6 @@
   var lyricsContent = document.getElementById('lyrics-content');
   var transcodeButton = document.getElementById('transcode-button');
   var lyricsService = root.SonarisKVLyrics ? root.SonarisKVLyrics.create() : null;
-  var nativePlayer = root.webapis && root.webapis.avplay ? root.webapis.avplay : null;
   var playbackMessageTimer = null;
   var PLAYBACK_MESSAGE_DURATION_MS = 4500;
   var currentTrack = null;
@@ -51,9 +50,8 @@
   var contextHandler = null;
   var recentTracks = [];
   var currentApi = null;
-  var backend = null;
+  var loaded = false;
   var fallbackUsed = false;
-  var nativeAttempt = 0;
   var nowPlayingSent = false;
   var scrobbled = false;
   var scrobblePending = false;
@@ -128,16 +126,6 @@
         warnVolumePreference(error);
       }
     }
-    if (backend !== 'avplay' || !nativePlayer) return;
-    if (typeof nativePlayer.setVolume !== 'function') {
-      setMessage('El control de volumen no está disponible en este reproductor.');
-      return;
-    }
-    try {
-      nativePlayer.setVolume(Math.round(volume * 100));
-    } catch (error) {
-      setMessage('No se pudo cambiar el volumen: ' + (error.message || error));
-    }
   }
 
   function setVolumePreferenceContext(serverUrl, username) {
@@ -168,14 +156,7 @@
   }
 
   function getDuration() {
-    if (backend === 'avplay' && nativePlayer) {
-      var state = nativePlayer.getState();
-      if (state === 'PLAYING' || state === 'PAUSED' || state === 'READY') {
-        var nativeDuration = nativePlayer.getDuration();
-        if (nativeDuration > 0) return nativeDuration / 1000;
-      }
-    }
-    if (backend === 'html-audio' && isFinite(audio.duration)) return audio.duration;
+    if (loaded && isFinite(audio.duration)) return audio.duration;
     return Math.max(0, Number(currentTrack && currentTrack.duration) || 0);
   }
 
@@ -396,9 +377,7 @@
 
   function accumulatePlayedSeconds(position) {
     var now = Date.now();
-    var playing = backend === 'avplay' && nativePlayer ?
-      nativePlayer.getState() === 'PLAYING' :
-      backend === 'html-audio' && !audio.paused;
+    var playing = loaded && !audio.paused;
     if (!playing || !trackStartedAt) {
       var previous = lastObservedPosition !== null ? lastObservedPosition : pausedPosition;
       if (previous !== null) {
@@ -490,92 +469,14 @@
     });
   }
 
-  function isUnsupported(error) {
-    var text = error && error.message ? error.message : String(error || '');
-    return /NOT_SUPPORTED|NotSupported|unsupported format|not supported/i.test(text);
-  }
-
   function showPlaybackError(error) {
     var detail = error && error.message ? error.message : String(error || 'Error desconocido');
     setMessage('No se pudo reproducir: ' + detail);
     transcodeButton.hidden = fallbackUsed;
   }
 
-  function closeNative() {
-    if (!nativePlayer) return;
-    var state = nativePlayer.getState();
-    if (state === 'NONE') return;
-    if (state !== 'IDLE') nativePlayer.stop();
-    nativePlayer.close();
-  }
-
-  function startNative(compatibilityStream) {
-    var track = currentTrack;
-    var generation = playbackGeneration;
-    var attempt = ++nativeAttempt;
-    try {
-      closeNative();
-      backend = 'avplay';
-      nativePlayer.setListener({
-        oncurrentplaytime: function (milliseconds) {
-          if (generation !== playbackGeneration || attempt !== nativeAttempt) return;
-          updateProgress(milliseconds / 1000, nativePlayer.getDuration() / 1000);
-        },
-        onstreamcompleted: function () {
-          if (generation !== playbackGeneration || attempt !== nativeAttempt) return;
-          updateProgress(nativePlayer.getDuration() / 1000, nativePlayer.getDuration() / 1000);
-          maybeScrobble(0, 0, true);
-          finishTrack();
-        },
-        onerror: function (errorId) { handleNativeFailure(errorId, generation, attempt); },
-        onerrormsg: function (errorId, errorMessage) {
-          handleNativeFailure(String(errorId) + ': ' + errorMessage, generation, attempt);
-        },
-        onbufferingstart: function () {
-          if (generation === playbackGeneration && attempt === nativeAttempt) setMessage('Cargando audio…');
-        },
-        onbufferingcomplete: function () {
-          if (generation === playbackGeneration && attempt === nativeAttempt) setMessage('');
-        }
-      });
-      nativePlayer.open(currentApi.streamUrl(track.id, compatibilityStream ?
-        { format: 'mp3', maxBitRate: 320 } : undefined));
-      setVolume(volumeSlider.value);
-      nativePlayer.prepareAsync(function () {
-        if (generation !== playbackGeneration) return;
-        nativePlayer.play();
-        if (synchronizedPlayback) {
-          if (synchronizedPlayback.positionSeconds > 0) {
-            nativePlayer.seekTo(Math.round(synchronizedPlayback.positionSeconds * 1000));
-          }
-          if (!synchronizedPlayback.isPlaying) nativePlayer.pause();
-        }
-        startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
-        reportNowPlaying();
-        setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
-        transcodeButton.hidden = true;
-        setMessage('');
-      }, function (error) {
-        handleNativeFailure(error, generation, attempt);
-      });
-    } catch (error) {
-      handleNativeFailure(error, generation, attempt);
-    }
-  }
-
-  function handleNativeFailure(error, generation, attempt) {
-    if (generation !== playbackGeneration || attempt !== nativeAttempt) return;
-    if (!fallbackUsed && isUnsupported(error)) {
-      fallbackUsed = true;
-      setMessage('Formato no admitido directamente; probando transcodificación MP3…');
-      startNative(true);
-      return;
-    }
-    showPlaybackError(error);
-  }
-
-  function startBrowser(compatibilityStream) {
-    backend = 'html-audio';
+  function loadAudio(compatibilityStream) {
+    loaded = true;
     audio.src = currentApi.streamUrl(currentTrack.id, compatibilityStream ?
       { format: 'mp3', maxBitRate: 320 } : undefined);
     audio.volume = volume;
@@ -677,8 +578,7 @@
     document.getElementById('full-duration').textContent = clock(track.duration);
     transcodeButton.hidden = true;
     setMessage('Preparando reproducción…');
-    if (nativePlayer) startNative(fallbackUsed);
-    else startBrowser(fallbackUsed);
+    loadAudio(fallbackUsed);
   }
 
   function play(track, api, compatibilityStream) {
@@ -772,25 +672,6 @@
     }
     setPlayButton(false);
     setMessage('Reproducción finalizada');
-  }
-
-  function continueCurrent() {
-    if (!currentTrack) {
-      if (recentTracks.length && currentApi) play(recentTracks[0], currentApi);
-      return;
-    }
-    if (positionSeconds >= Math.max(0, Number(currentTrack.duration) - 1)) {
-      startTrack(currentTrack);
-      return;
-    }
-    if (backend === 'avplay') {
-      var state = nativePlayer.getState();
-      if (state === 'PAUSED' || state === 'READY') toggle();
-    } else if (audio.ended) {
-      startTrack(currentTrack);
-    } else if (audio.paused) {
-      toggle();
-    }
   }
 
   function addToQueue(track) {
@@ -908,16 +789,7 @@
   function toggle() {
     if (playbackLocked) return;
     if (!currentTrack) return;
-    if (backend === 'avplay') {
-      var state = nativePlayer.getState();
-      if (state === 'PLAYING') {
-        nativePlayer.pause();
-        setPlayButton(false);
-      } else if (state === 'PAUSED' || state === 'READY') {
-        nativePlayer.play();
-        setPlayButton(true);
-      }
-    } else if (audio.paused) {
+    if (audio.paused) {
       audio.play().then(function () { setPlayButton(true); }).catch(showPlaybackError);
     } else {
       audio.pause();
@@ -929,30 +801,14 @@
     if (playbackLocked) return;
     trackHadSeek = true;
     var fraction = Math.max(0, Math.min(1000, Number(value) || 0)) / 1000;
-    if (backend === 'avplay') {
-      var state = nativePlayer.getState();
-      if (state === 'PLAYING' || state === 'PAUSED' || state === 'READY') {
-        var duration = nativePlayer.getDuration();
-        if (duration > 0) nativePlayer.seekTo(Math.round(duration * fraction));
-      }
-    } else if (audio.duration) {
-      audio.currentTime = audio.duration * fraction;
-    }
+    if (audio.duration) audio.currentTime = audio.duration * fraction;
   }
 
   function seekToPosition(targetSeconds) {
     if (playbackLocked || !currentTrack) return;
     trackHadSeek = true;
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
-    if (backend === 'avplay') {
-      var state = nativePlayer.getState();
-      if (state === 'PLAYING' || state === 'PAUSED' || state === 'READY') {
-        var duration = nativePlayer.getDuration();
-        if (duration > 0) {
-          nativePlayer.seekTo(Math.min(Math.round(targetSeconds * 1000), Math.max(0, duration - 1000)));
-        }
-      }
-    } else if (backend === 'html-audio' && audio.duration) {
+    if (loaded && audio.duration) {
       audio.currentTime = Math.min(targetSeconds, Math.max(0, audio.duration - 1));
     }
   }
@@ -970,11 +826,7 @@
 
   function setPlayingState(shouldPlay) {
     if (!currentTrack) return;
-    if (backend === 'avplay') {
-      var state = nativePlayer.getState();
-      if (shouldPlay && (state === 'PAUSED' || state === 'READY')) nativePlayer.play();
-      else if (!shouldPlay && state === 'PLAYING') nativePlayer.pause();
-    } else if (backend === 'html-audio') {
+    if (loaded) {
       if (shouldPlay && audio.paused) audio.play().catch(showPlaybackError);
       else if (!shouldPlay && !audio.paused) audio.pause();
     }
@@ -1013,12 +865,7 @@
     }
     if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
       trackHadSeek = true;
-      if (backend === 'avplay') {
-        var duration = nativePlayer.getDuration();
-        if (duration > 0) {
-          nativePlayer.seekTo(Math.min(Math.round(targetPositionSeconds * 1000), duration - 1000));
-        }
-      } else if (audio.duration) {
+      if (audio.duration) {
         audio.currentTime = Math.min(targetPositionSeconds, Math.max(0, audio.duration - 1));
       }
     }
@@ -1027,14 +874,6 @@
 
   function stop() {
     playbackGeneration += 1;
-    nativeAttempt += 1;
-    if (nativePlayer && backend === 'avplay') {
-      try {
-        closeNative();
-      } catch (error) {
-        setMessage('No se pudo cerrar AVPlay: ' + (error.message || error));
-      }
-    }
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -1042,7 +881,7 @@
     currentApi = null;
     synchronizedPlayback = null;
     recentTracks = [];
-    backend = null;
+    loaded = false;
     scrobblePending = false;
     bar.hidden = true;
     setPlayButton(false);
@@ -1063,19 +902,19 @@
   }
 
   audio.addEventListener('timeupdate', function () {
-    if (backend === 'html-audio') updateProgress(audio.currentTime, audio.duration);
+    if (loaded) updateProgress(audio.currentTime, audio.duration);
   });
   audio.addEventListener('ended', function () {
     maybeScrobble(audio.currentTime, audio.duration, true);
     finishTrack();
   });
   audio.addEventListener('error', function () {
-    if (!currentTrack || backend !== 'html-audio') return;
+    if (!currentTrack || !loaded) return;
     var code = audio.error ? audio.error.code : 0;
     if (!fallbackUsed && (code === 3 || code === 4)) {
       fallbackUsed = true;
       setMessage('Formato no admitido directamente; probando transcodificación MP3…');
-      startBrowser(true);
+      loadAudio(true);
     } else {
       showPlaybackError(new Error('Error de audio ' + code));
     }
@@ -1143,8 +982,7 @@
     if (!currentTrack) return;
     fallbackUsed = true;
     setMessage('Solicitando transcodificación MP3…');
-    if (nativePlayer) startNative(true);
-    else startBrowser(true);
+    loadAudio(true);
   });
 
   root.SonarisKVPlayer = {
@@ -1156,8 +994,6 @@
     moveInQueue: moveInQueue,
     setShuffle: setShuffle,
     cycleRepeat: cycleRepeat,
-    continueCurrent: continueCurrent,
-    getRecentTracks: function () { return recentTracks.slice(); },
     setQueueListener: function (listener) { queueListener = listener; notifyQueue(); },
     setPlaybackListener: function (listener) { playbackListener = listener; notifyPlayback(); },
     setLyricsListener: function (listener) { lyricsListener = listener; notifyLyrics(); },
@@ -1173,12 +1009,7 @@
     setContextHandler: function (handler) { contextHandler = handler; },
     getQueue: function () { return { tracks: queue.slice(), index: queueIndex }; },
     getPlaybackState: function () {
-      var isPlaying = false;
-      if (backend === 'avplay' && nativePlayer) {
-        isPlaying = nativePlayer.getState() === 'PLAYING';
-      } else if (backend === 'html-audio') {
-        isPlaying = !audio.paused && !audio.ended;
-      }
+      var isPlaying = loaded && !audio.paused && !audio.ended;
       return {
         isPlaying: isPlaying,
         positionSeconds: positionSeconds,

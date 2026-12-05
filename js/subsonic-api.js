@@ -112,6 +112,8 @@
     this.password = options.password;
     this.fetch = options.fetch || root.fetch.bind(root);
     this.coverUrlCache = Object.create(null);
+    this.imageSalt = null;
+    this.pending = Object.create(null);
     this.makeSalt = options.makeSalt || function () {
       var values = new Uint8Array(12);
       root.crypto.getRandomValues(values);
@@ -121,7 +123,28 @@
     };
   }
 
+  // Las lecturas idénticas que coinciden en el tiempo comparten una sola petición.
   SubsonicApi.prototype.request = function (method, params) {
+    var api = this;
+    if (!/^get/.test(method) || /random/i.test(method + JSON.stringify(params || {}))) {
+      // Tras una escritura no se reutiliza ninguna lectura anterior.
+      if (!/^(get|ping|search)/.test(method)) this.pending = Object.create(null);
+      return this.send(method, params);
+    }
+    var key = method + JSON.stringify(params || {});
+    var pending = this.pending;
+    if (pending[key]) return pending[key];
+    pending[key] = this.send(method, params).then(function (result) {
+      delete api.pending[key];
+      return result;
+    }, function (error) {
+      delete api.pending[key];
+      throw error;
+    });
+    return pending[key];
+  };
+
+  SubsonicApi.prototype.send = function (method, params) {
     var salt = this.makeSalt();
     var query = new URLSearchParams({
       u: this.username,
@@ -258,12 +281,6 @@
       return asArray((r.randomSongs || {}).song);
     });
   };
-  SubsonicApi.prototype.getTopSongs = function (artist) {
-    if (typeof artist !== 'string' || !artist.trim()) return Promise.resolve([]);
-    return this.request('getTopSongs', { artist: artist.trim(), count: 40 }).then(function (r) {
-      return asArray((r.topSongs || {}).song);
-    });
-  };
   SubsonicApi.prototype.getStarred = function () {
     return this.request('getStarred').then(function (r) {
       var starred = r.starred || {};
@@ -395,38 +412,36 @@
     });
     return this.serverUrl + '/rest/stream.view?' + params.toString();
   };
+  // Las imágenes usan la misma sal toda la sesión: así su dirección no cambia y
+  // el navegador las toma de la caché en vez de volver a descargarlas.
+  SubsonicApi.prototype.imageUrl = function (endpoint, params) {
+    if (!this.imageSalt) this.imageSalt = this.makeSalt();
+    var query = new URLSearchParams({
+      u: this.username,
+      t: md5(this.password + this.imageSalt),
+      s: this.imageSalt,
+      v: API_VERSION,
+      c: 'Sonaris-KV'
+    });
+    Object.keys(params).forEach(function (key) { query.set(key, params[key]); });
+    return this.serverUrl + '/rest/' + endpoint + '.view?' + query.toString();
+  };
   SubsonicApi.prototype.coverUrl = function (id, size, forceRefresh) {
     var actualSize = size || 500;
     var cacheKey = String(id) + ':' + String(actualSize);
-    var cached = this.coverUrlCache[cacheKey];
-    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.url;
-    if (forceRefresh) delete this.coverUrlCache[cacheKey];
-
-    var salt = this.makeSalt();
-    var params = new URLSearchParams({
-      u: this.username,
-      t: md5(this.password + salt),
-      s: salt,
-      v: API_VERSION,
-      c: 'Sonaris-KV',
-      id: id,
-      size: actualSize
-    });
-    var url = this.serverUrl + '/rest/getCoverArt.view?' + params.toString();
-    this.coverUrlCache[cacheKey] = { url: url, expiresAt: Date.now() + 5 * 60 * 1000 };
-    return url;
+    // Si una carátula falló, solo esa cambia de sal para saltarse la copia rota.
+    if (forceRefresh) {
+      var salt = this.makeSalt();
+      this.coverUrlCache[cacheKey] = this.imageUrl('getCoverArt', { id: id, size: actualSize })
+        .replace(/([?&]t=)[^&]*/, '$1' + md5(this.password + salt))
+        .replace(/([?&]s=)[^&]*/, '$1' + salt);
+    } else if (!this.coverUrlCache[cacheKey]) {
+      this.coverUrlCache[cacheKey] = this.imageUrl('getCoverArt', { id: id, size: actualSize });
+    }
+    return this.coverUrlCache[cacheKey];
   };
   SubsonicApi.prototype.avatarUrl = function (username) {
-    var salt = this.makeSalt();
-    var params = new URLSearchParams({
-      u: this.username,
-      t: md5(this.password + salt),
-      s: salt,
-      v: API_VERSION,
-      c: 'Sonaris-KV',
-      username: username || this.username
-    });
-    return this.serverUrl + '/rest/getAvatar.view?' + params.toString();
+    return this.imageUrl('getAvatar', { username: username || this.username });
   };
 
   SubsonicApi.shouldScrobble = function (positionSeconds, durationSeconds) {
