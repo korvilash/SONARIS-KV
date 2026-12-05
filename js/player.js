@@ -223,14 +223,23 @@
     });
   }
 
+  function paintBarArt(source) {
+    if (!bar || !bar.style || typeof bar.style.setProperty !== 'function') return;
+    bar.style.setProperty('--player-art',
+      source ? 'url("' + String(source).replace(/"/g, '%22') + '")' : 'none');
+  }
+
   function setCoverImage(image, id, size) {
     image._coverGeneration = (image._coverGeneration || 0) + 1;
     var generation = image._coverGeneration;
     var refreshed = false;
     image.hidden = false;
     image.classList.remove('cover-fallback');
+    if (image === cover) paintBarArt('');
     image.onload = function () {
-      if (generation === image._coverGeneration) image.classList.remove('cover-fallback');
+      if (generation !== image._coverGeneration) return;
+      image.classList.remove('cover-fallback');
+      if (image === cover) paintBarArt(image.src);
     };
     image.onerror = function () {
       if (generation !== image._coverGeneration) return;
