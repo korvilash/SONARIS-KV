@@ -135,8 +135,8 @@ hashes of tokens and codes and never receives Navidrome passwords.
 
 ## Windows desktop app
 
-To build the portable
-x64 executable, install Node.js, open a terminal in the project directory, and
+To build the x64
+installer, install Node.js, open a terminal in the project directory, and
 run:
 
 ```sh
@@ -144,12 +144,13 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.60-Windows.exe`. Copy it
-to the Windows PC and double-click it; it does not require a separate browser
-or Node.js installation. The app starts a local-only web server on
+The installer is created at `releases/Sonaris-KV-0.1.61-Instalador.exe`. Run it
+once on the Windows PC: it installs for the current user and adds Desktop and
+Start menu shortcuts, so later launches start without unpacking anything. It
+does not require a separate browser or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
 the server rejects desktop connections. The port must be available. Windows may show a SmartScreen warning because the executable is
-not code-signed. The prebuilt executable is available from the
+not code-signed. The prebuilt installer is available from the
 [GitHub Releases page](https://github.com/korvilash/SONARIS-KV/releases/latest).
 
 Social needs a Sonaris Listen server. Sonaris looks for it automatically at

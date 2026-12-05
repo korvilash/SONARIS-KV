@@ -3498,6 +3498,8 @@
         });
       }).then(function () {
         setStatus('Preparando tu biblioteca…');
+        // El inicio automático entra directo, sin la intro de imágenes.
+        if (restoringSession) return null;
         return getWelcomeGalleryItems(connectedApi).then(function (candidates) {
           var allCandidates = candidates.concat(localWelcomeGalleryItems);
           var seen = {};

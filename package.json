@@ -1,6 +1,6 @@
 {
   "name": "sonaris-kv-tizen",
-  "version": "0.1.60",
+  "version": "0.1.61",
   "private": true,
   "description": "Navidrome music client for Windows",
   "main": "desktop/main.cjs",
@@ -8,14 +8,17 @@
     "test": "node --test",
     "gallery:sync": "node scripts/sync-login-gallery.js",
     "start:desktop": "electron .",
-    "package:windows": "electron-builder --win portable"
+    "package:windows": "electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "^45.6.1",
     "electron-builder": "^26.0.12"
   },
   "build": {
-    "compression": "store",
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
     "appId": "com.sonaris.kv",
     "productName": "Sonaris-KV",
     "asar": true,
@@ -34,15 +37,15 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ]
     },
-    "portable": {
-      "artifactName": "Sonaris-KV-${version}-Windows.exe"
+    "nsis": {
+      "artifactName": "Sonaris-KV-${version}-Instalador.exe"
     }
   },
   "allowScripts": {

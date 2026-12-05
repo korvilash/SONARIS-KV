@@ -5,3 +5,5 @@ releases/builder-effective-config.yaml
 releases/win-unpacked/
 node_modules/
 __pycache__/
+releases/*.blockmap
+releases/latest.yml
