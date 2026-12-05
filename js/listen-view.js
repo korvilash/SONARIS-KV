@@ -615,8 +615,9 @@
     function chooseEdition(editions) {
       var chosen = editions.filter(function (edition) { return edition.year === wrappedYear; })[0];
       if (chosen) return chosen;
-      var open = editions.filter(function (edition) { return edition.unlocked; });
-      return open[open.length - 1] || editions[editions.length - 1];
+      // El último abierto, o el que el administrador ya esté anunciando.
+      var shown = editions.filter(function (edition) { return edition.unlocked || edition.announced; });
+      return shown[shown.length - 1] || editions[editions.length - 1];
     }
 
     function loadWrapped(generation, knownState) {

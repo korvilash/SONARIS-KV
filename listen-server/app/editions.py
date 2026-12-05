@@ -1,12 +1,13 @@
 """Ediciones del Wrapped: desde y hasta cuándo cuenta cada año y si está abierto.
 
-Una edición abierta (sin `ends_at`) sigue contando hasta que un administrador cierre su
-recuento o cree la siguiente, aunque cambie el año natural.
+Por defecto cada recuento termina el 29 de noviembre (ese día ya no cuenta, hora UTC) y
+en ese momento empieza solo el siguiente, bloqueado. Un administrador puede cerrarlo
+antes, mantenerlo abierto o decidir desde cuándo se anuncia la espera del siguiente.
 """
 from datetime import datetime, timezone
 
 from .db import from_db, now, to_db
-from .schemas import format_datetime
+from .schemas import ValidationError, format_datetime, parse_datetime
 
 
 class EditionError(Exception):
@@ -16,28 +17,51 @@ class EditionError(Exception):
         self.detail = detail
 
 
-def _new_year(year: int) -> str:
-    return to_db(datetime(year, 1, 1, tzinfo=timezone.utc))
+CUTOFF_MONTH, CUTOFF_DAY = 11, 29
+QUERY = "SELECT year, starts_at, ends_at, unlocked, manual_open, teaser_at FROM wrapped_editions ORDER BY year"
+
+
+def cutoff(year: int) -> datetime:
+    return datetime(year, CUTOFF_MONTH, CUTOFF_DAY, tzinfo=timezone.utc)
+
+
+def end_of(row):
+    """Fin del recuento; None si un administrador lo mantiene abierto."""
+    if row["ends_at"] is not None:
+        return from_db(row["ends_at"])
+    return None if row["manual_open"] else cutoff(row["year"])
+
+
+def teaser_of(row):
+    """Desde cuándo se enseña por defecto su pantalla de espera."""
+    if row["teaser_at"] is not None:
+        return from_db(row["teaser_at"])
+    return datetime(row["year"], 1, 1, tzinfo=timezone.utc)
 
 
 def ensure(connection) -> list:
-    """Las ediciones por año. La primera vez salen del historial ya guardado."""
-    query = "SELECT year, starts_at, ends_at, unlocked FROM wrapped_editions ORDER BY year"
-    rows = connection.execute(query).fetchall()
-    if rows:
-        return rows
-    years = {int(row[0]) for row in connection.execute("SELECT DISTINCT strftime('%Y', started_at) FROM listens")}
-    years.add(now().year)
-    old = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
-    unlocked = 1 if old is not None and old[0] == "1" else 0
-    ordered = sorted(years)
-    for position, year in enumerate(ordered):
-        ends = None if position == len(ordered) - 1 else _new_year(year + 1)
+    """Las ediciones por año, creando las que ya tocan."""
+    rows = connection.execute(QUERY).fetchall()
+    if not rows:
+        first = connection.execute("SELECT min(started_at) FROM listens").fetchone()[0]
+        year = now().year if first is None else from_db(first).year
+        old = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
         connection.execute(
-            "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, ends_at, unlocked) VALUES (?, ?, ?, ?)",
-            (year, _new_year(year), ends, unlocked),
+            "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, ?)",
+            (year, to_db(datetime(year, 1, 1, tzinfo=timezone.utc)),
+             1 if old is not None and old[0] == "1" else 0),
         )
-    return connection.execute(query).fetchall()
+        rows = connection.execute(QUERY).fetchall()
+    moment = now()
+    while not rows[-1]["manual_open"] and moment >= cutoff(rows[-1]["year"]):
+        latest = rows[-1]
+        # Empieza donde acabó el anterior: ninguna escucha se queda fuera.
+        connection.execute(
+            "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, 0)",
+            (latest["year"] + 1, to_db(end_of(latest))),
+        )
+        rows = connection.execute(QUERY).fetchall()
+    return rows
 
 
 def find(connection, year: int):
@@ -45,17 +69,25 @@ def find(connection, year: int):
 
 
 def bounds(edition):
-    end = edition["ends_at"]
-    return from_db(edition["starts_at"]), None if end is None else from_db(end)
+    return from_db(edition["starts_at"]), end_of(edition)
 
 
 def describe(connection) -> list:
+    moment = now()
     result = []
     for row in ensure(connection):
         start, end = bounds(row)
-        result.append({"year": row["year"], "from": format_datetime(start), "to": format_datetime(end),
-                       "unlocked": bool(row["unlocked"])})
+        result.append({
+            "year": row["year"], "from": format_datetime(start), "to": format_datetime(end),
+            "closed": end is not None and end <= moment, "unlocked": bool(row["unlocked"]),
+            "teaser": format_datetime(teaser_of(row)), "announced": teaser_of(row) <= moment,
+        })
     return result
+
+
+def _set_end(connection, year: int, ends_at, manual_open: bool):
+    connection.execute("UPDATE wrapped_editions SET ends_at = ?, manual_open = ? WHERE year = ?",
+                       (ends_at, int(manual_open), year))
 
 
 def change(connection, payload: dict):
@@ -74,26 +106,36 @@ def change(connection, payload: dict):
         connection.execute("UPDATE wrapped_editions SET unlocked = ? WHERE year = ?",
                            (int(payload["unlocked"]), year))
         return
-    if action not in ("close", "reopen", "create", "delete"):
+    if action not in ("close", "reopen", "create", "delete", "teaser"):
         raise EditionError(422, "Invalid action")
     expected = latest["year"] + 1 if action == "create" else latest["year"]
     if year != expected:
         raise EditionError(409, "El Wrapped ha cambiado. Vuelve a abrir la sección.")
-    moment = to_db(now())
+    moment = now()
+    end = end_of(latest)
     if action == "close":
-        if latest["ends_at"] is not None:
+        if end is not None and end <= moment:
             raise EditionError(409, "El recuento ya está cerrado.")
-        connection.execute("UPDATE wrapped_editions SET ends_at = ? WHERE year = ?", (moment, year))
+        _set_end(connection, year, to_db(moment), False)
     elif action == "reopen":
-        connection.execute("UPDATE wrapped_editions SET ends_at = NULL WHERE year = ?", (year,))
+        # Pasado el 29 de noviembre queda abierto hasta que se cierre a mano.
+        _set_end(connection, year, None, moment >= cutoff(year))
     elif action == "create":
-        # Si el anterior seguía abierto, se cierra justo donde empieza el nuevo.
-        connection.execute("UPDATE wrapped_editions SET ends_at = ? WHERE year = ? AND ends_at IS NULL",
-                           (moment, latest["year"]))
+        if end is None or end > moment:
+            _set_end(connection, latest["year"], to_db(moment), False)
+        else:
+            _set_end(connection, latest["year"], to_db(end), False)
         connection.execute("INSERT INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, 0)",
-                           (year, moment))
-    else:
+                           (year, to_db(moment)))
+    elif action == "delete":
         if len(rows) < 2:
             raise EditionError(409, "No se puede eliminar el único Wrapped.")
         connection.execute("DELETE FROM wrapped_editions WHERE year = ?", (year,))
-        connection.execute("UPDATE wrapped_editions SET ends_at = NULL WHERE year = ?", (rows[-2]["year"],))
+        previous = rows[-2]["year"]
+        _set_end(connection, previous, None, moment >= cutoff(previous))
+    else:
+        try:
+            at = moment if payload.get("at") == "now" else parse_datetime(payload.get("at"), "at")
+        except ValidationError as error:
+            raise EditionError(422, str(error))
+        connection.execute("UPDATE wrapped_editions SET teaser_at = ? WHERE year = ?", (to_db(at), year))

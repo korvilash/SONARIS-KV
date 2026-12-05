@@ -29,7 +29,7 @@
   function buildSlides(data, previous, now) {
     if (!data.listen_count) return [{ type: 'empty' }];
     var yearStart = data.from ? Date.parse(data.from) : Date.UTC(data.year, 0, 1);
-    var end = data.to ? Date.parse(data.to)
+    var end = data.to ? Math.min(now.getTime(), Date.parse(data.to))
       : data.from ? now.getTime() : Math.min(now.getTime(), Date.UTC(data.year + 1, 0, 1) - 1);
     var days = Math.max(1, Math.floor((end - yearStart) / 86400000) + 1);
     var change = previous && previous.listen_count

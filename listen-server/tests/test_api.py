@@ -1,9 +1,10 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import tempfile
 from threading import Thread
 import unittest
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -38,8 +39,16 @@ def event(event_id="9eec1ec1-59f9-4c64-853a-5e1f3a5c8c0d", **changes):
     return body
 
 
+def at(*parts):
+    """Fija la fecha que ven las ediciones del Wrapped."""
+    return mock.patch("app.editions.now", return_value=datetime(*parts, tzinfo=timezone.utc))
+
+
 class ApiTest(unittest.TestCase):
     def setUp(self):
+        clock = at(2026, 6, 15)
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.sqlite3"
@@ -171,17 +180,38 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/wrapped", {"action": "create", "year": year + 1}, "bob")[0], 403)
         self.assertEqual(change(action="create", year=year + 2)[0], 409)
         self.assertIsNotNone(change(action="close", year=year)[1]["editions"][-1]["to"])
-        self.assertIsNone(change(action="reopen", year=year)[1]["editions"][-1]["to"])
+        self.assertFalse(change(action="reopen", year=year)[1]["editions"][-1]["closed"])
         previous, following = change(action="create", year=year + 1)[1]["editions"][-2:]
-        self.assertEqual((following["year"], following["unlocked"], following["to"]), (year + 1, False, None))
+        self.assertEqual((following["year"], following["unlocked"], following["to"]), (year + 1, False, "2027-11-29T00:00:00Z"))
         self.assertEqual(previous["to"], following["from"])
         self.assertEqual(self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[0], 403)
         self.assertEqual(self.call(f"/api/v1/me/wrapped/{year}", user="alice")[0], 200)
         change(year=year + 1, unlocked=True)
         status, data = self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[:2]
-        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], None))
+        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], following["to"]))
         remaining = change(action="delete", year=year + 1)[1]["editions"]
-        self.assertEqual((remaining[-1]["year"], remaining[-1]["to"]), (year, None))
+        self.assertEqual((remaining[-1]["year"], remaining[-1]["to"]), (year, "2026-11-29T00:00:00Z"))
+
+    def test_counting_stops_on_november_29_and_the_next_year_starts_by_itself(self):
+        def editions_now():
+            return self.call("/api/v1/wrapped", user="alice")[1]["editions"]
+
+        def change(**payload):
+            return self.call("/api/v1/wrapped", payload, "alice")
+
+        first = editions_now()[-1]
+        self.assertEqual((first["year"], first["to"], first["closed"]), (2026, "2026-11-29T00:00:00Z", False))
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.clock.return_value = datetime(2026, 12, 5, tzinfo=timezone.utc)
+        old, new = editions_now()
+        self.assertEqual((old["closed"], new["year"], new["from"]), (True, 2027, old["to"]))
+        self.assertEqual((new["unlocked"], new["announced"]), (False, False))
+        self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
+        self.assertEqual(change(action="teaser", year=2027, at="mañana")[0], 422)
+        # Deshacer el nuevo deja el anterior abierto sin que se vuelva a crear solo.
+        remaining = change(action="delete", year=2027)[1]["editions"]
+        self.assertEqual([(item["year"], item["to"]) for item in remaining], [(2026, None)])
 
     def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
         def state(user):
@@ -195,9 +225,9 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": "yes"}, "alice")[0], 422)
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
         self.assertEqual(state("bob"), {"unlocked": True, "admin": False})
-        self.assertEqual(self.call(f"/api/v1/me/wrapped/{db.now().year}", user="bob")[0], 200)
+        self.assertEqual(self.call("/api/v1/me/wrapped/2026", user="bob")[0], 200)
         self.call("/api/v1/wrapped", {"unlocked": False}, "alice")
-        self.assertEqual(self.call(f"/api/v1/me/wrapped/{db.now().year}", user="bob")[0], 403)
+        self.assertEqual(self.call("/api/v1/me/wrapped/2026", user="bob")[0], 403)
 
     def test_invite_creates_an_isolated_account_only_once(self):
         code = self.code("invite")

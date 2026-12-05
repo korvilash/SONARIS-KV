@@ -92,6 +92,10 @@ MIGRATIONS = (
             unlocked INTEGER NOT NULL DEFAULT 0
         )""",
     )),
+    ("0007_wrapped_cutoff", (
+        "ALTER TABLE wrapped_editions ADD COLUMN manual_open INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE wrapped_editions ADD COLUMN teaser_at VARCHAR(32)",
+    )),
 )
 
 
