@@ -245,8 +245,8 @@
       });
     });
   };
-  SubsonicApi.prototype.getAlbumList = function (type) {
-    return this.request('getAlbumList2', { type: type, size: 48 }).then(function (r) {
+  SubsonicApi.prototype.getAlbumList = function (type, size) {
+    return this.request('getAlbumList2', { type: type, size: size || 48 }).then(function (r) {
       return asArray((r.albumList2 || {}).album);
     });
   };

@@ -1583,6 +1583,10 @@
     var title = document.createElement('h2');
     title.className = 'now-playing-title';
     title.textContent = track.title || 'Canción sin título';
+    title.title = title.textContent;
+    // Los nombres largos usan letra más pequeña para caber bajo la portada.
+    if (title.textContent.length > 48) title.classList.add('is-very-long');
+    else if (title.textContent.length > 22) title.classList.add('is-long');
     var album = document.createElement('p');
     album.className = 'now-playing-album';
     album.textContent = track.album || '';
@@ -1645,6 +1649,46 @@
     });
   }
 
+  // El destacado propone algo distinto de lo que ya está en «Escuchado recientemente».
+  function pickFeaturedAlbums(recentAlbums, lists) {
+    var used = {};
+    var picked = [];
+    function take(list) {
+      list.forEach(function (album) {
+        var id = album && album.id !== undefined ? String(album.id) : '';
+        if (!id || used[id] || picked.length === 10) return;
+        used[id] = true;
+        picked.push(album);
+      });
+    }
+    recentAlbums.slice(0, 8).forEach(function (album) { used[String(album.id)] = true; });
+    lists.forEach(take);
+    // Biblioteca tan pequeña que todo es reciente.
+    if (!picked.length) {
+      used = {};
+      take(recentAlbums);
+    }
+    return picked;
+  }
+
+  // Navidrome solo cuenta reproducciones por álbum: se suman por artista.
+  function mostPlayedArtists(frequentAlbums, artistGroups, limit) {
+    var plays = {};
+    frequentAlbums.forEach(function (album) {
+      var id = album && album.artistId;
+      if (id) plays[id] = (plays[id] || 0) + (Number(album.playCount) || 0);
+    });
+    var found = [];
+    artistGroups.forEach(function (group) {
+      (group.artist || []).forEach(function (artist) {
+        if (plays[artist.id] > 0 && !/^(various artists|varios artistas)$/i.test(artist.name || '')) {
+          found.push(artist);
+        }
+      });
+    });
+    return found.sort(function (left, right) { return plays[right.id] - plays[left.id]; }).slice(0, limit);
+  }
+
   function loadHome(generation) {
     stopHomeFeatureRotation();
     title.textContent = '';
@@ -1655,7 +1699,7 @@
       homeRequest(api.getAlbumList('newest')),
       homeRequest(api.getArtists()),
       homeRequest(api.getStarred()),
-      homeRequest(api.getAlbumList('frequent')),
+      homeRequest(api.getAlbumList('frequent', 500)),
       homeRequest(api.getAlbumList('random'))
     ]).then(function (results) {
       if (generation !== navigationGeneration) return;
@@ -1670,16 +1714,7 @@
       var favoriteSongs = favorites.song || [];
       var favoriteAlbums = favorites.album || [];
 
-      var featuredAlbums = [];
-      var featuredAlbumIds = {};
-      [recentAlbums, albums, frequentAlbums, randomAlbums].forEach(function (list) {
-        list.forEach(function (album) {
-          var id = album && album.id !== undefined ? String(album.id) : '';
-          if (!id || featuredAlbumIds[id] || featuredAlbums.length === 10) return;
-          featuredAlbumIds[id] = true;
-          featuredAlbums.push(album);
-        });
-      });
+      var featuredAlbums = pickFeaturedAlbums(recentAlbums, [randomAlbums, albums, frequentAlbums]);
       renderHomeFeature(featuredAlbums);
 
       var recent = homeSection('Escuchado recientemente', null, 'recent');
@@ -1716,15 +1751,13 @@
       if (results[2].error) appendHomeEmpty(newestAlbums, 'No se pudo cargar este apartado.');
       else if (!albums.length) appendHomeEmpty(newestAlbums, 'No hay álbumes disponibles.');
 
-      var artists = homeSection('Artistas', 'artists');
-      artistGroups.forEach(function (group) {
-        (group.artist || []).forEach(function (item) {
-          if (artists.querySelectorAll('.artist-card').length < 8) artistCard(item, artists);
-        });
-      });
-      if (results[3].error) appendHomeEmpty(artists, 'No se pudo cargar este apartado.');
-      else if (!artists.querySelector('.artist-card')) {
-        appendHomeEmpty(artists, 'No hay artistas disponibles.');
+      var artists = homeSection('Artistas más escuchados', 'artists', 'artistas');
+      var topArtists = mostPlayedArtists(frequentAlbums, artistGroups, 8);
+      topArtists.forEach(function (item) { artistCard(item, artists); });
+      if (results[3].error || results[5].error) {
+        appendHomeEmpty(artists, 'No se pudo cargar este apartado.');
+      } else if (!topArtists.length) {
+        appendHomeEmpty(artists, 'Aún no hay artistas escuchados.');
       }
 
       var favoriteSongRow = homeSection('Canciones favoritas', 'playlists', 'favorite-songs');
