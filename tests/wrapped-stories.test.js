@@ -56,3 +56,12 @@ test('every story can be turned into an image', () => {
   assert.equal(Card.describe({ type: 'intro' }, { year: 2026 }, [], 'Ana').title, 'El año de Ana');
 });
 
+test('the summary image lists five artists and five songs, each with a picture', () => {
+  const Card = require('../js/wrapped-card.js');
+  const items = Array.from({ length: 7 }, (_, i) => ({ name: 'N' + i, title: 'T' + i, artist: 'A', listen_count: 1 }));
+  const card = Card.describe({ type: 'summary' },
+    { year: 2026, listen_count: 7, listened_seconds: 600, top_artists: items, top_tracks: items }, [], '');
+  assert.deepEqual(card.sections.map((section) => section.names.length), [5, 5]);
+  assert.deepEqual(card.images.map((image) => image.kind), [...Array(5).fill('artists'), ...Array(5).fill('tracks')]);
+});
+

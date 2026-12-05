@@ -90,7 +90,7 @@
     return slides;
   }
 
-  // Una canción por historia. `null` = la del álbum, que se busca al llegar.
+  // Una canción por historia. `null` = se busca al llegar (artista o álbum en pantalla).
   // Las tres primeras se reservan para la cuenta atrás.
   function soundtrack(slides, data, extra) {
     var top = (data.top_tracks || []).map(function (track) { return track.track_id; });
@@ -106,7 +106,9 @@
       if (slide.type === 'countdown') return slide.song.track_id;
       if (slide.type === 'first') return slide.song.track_id;
       if (slide.type === 'songstory') return slide.song.track_id;
-      if (slide.type === 'winner' && slide.subject.key === 'albums') return null;
+      if ((slide.type === 'winner' || slide.type === 'top') && slide.subject.key !== 'tracks') return null;
+      if (slide.type === 'summary' && top.length) return top[0];
+      if (slide.type === 'topsongs' && top[3]) return top[3];
       if (!spare.length) return '';
       position += 1;
       return spare[(position - 1) % spare.length];
@@ -120,7 +122,7 @@
     return element;
   }
 
-  // options: { data, previous, userName, extraSongs(), albumSong(album), coverUrl(kind, item), covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
+  // options: { data, previous, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item), covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
   function open(options) {
     var data = options.data;
     var slides = buildSlides(data, options.previous, new Date());
@@ -232,8 +234,13 @@
       var slide = slides[at];
       if (tracks[at] !== null) return play(tracks[at]);
       if (albumSongs[at]) return play(albumSongs[at]);
-      if (!options.albumSong) return play('');
-      options.albumSong(slide.item).then(function (id) {
+      // En la lista suena el segundo puesto, para no repetir la del ganador.
+      var item = slide.item || slide.items[1] || slide.items[0];
+      var finder = slide.subject.key === 'artists' ? options.artistSong : options.albumSong;
+      if (!finder) return play('');
+      // Las tres primeras canciones no se adelantan a la cuenta atrás.
+      var skip = (data.top_tracks || []).slice(0, 3).map(function (track) { return track.track_id; });
+      finder(item, skip).then(function (id) {
         albumSongs[at] = id;
         if (index === at) play(id);
       }).catch(function () { /* Sigue la música anterior. */ });

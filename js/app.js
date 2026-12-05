@@ -92,6 +92,7 @@
       return api.getRandomSongs().then(function (songs) { return songs.map(function (song) { return song.id; }); });
     },
     albumSong: function (album) { return wrappedAlbumSong(album); },
+    artistSong: function (artist, skip) { return wrappedArtistSong(artist, skip); },
     coverUrl: function (kind, item) {
       return rankingMatch(kind, item).then(function (match) {
         return match && match.coverArt ? api.coverUrl(match.coverArt, 600) : null;
@@ -144,6 +145,17 @@
       return match ? api.getAlbum(match.id) : { song: [] };
     }).then(function (found) {
       var song = found.song[Math.floor(Math.random() * found.song.length)];
+      return song ? song.id : '';
+    });
+  }
+
+  function wrappedArtistSong(artist, skip) {
+    var wanted = SonarisPlaylistsView.fold(artist.name);
+    return api.search(artist.name).then(function (found) {
+      var own = found.song.filter(function (song) {
+        return SonarisPlaylistsView.fold(song.artist || '') === wanted && skip.indexOf(song.id) < 0;
+      });
+      var song = own[Math.floor(Math.random() * own.length)];
       return song ? song.id : '';
     });
   }

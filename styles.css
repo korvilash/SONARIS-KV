@@ -4315,3 +4315,20 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .stories-grand, .stories-beams, .stories-rays, .stories-flash, .stories-crown, .stories-vinyl { animation: none !important; }
 }
 
+/* Portada del Wrapped ya abierto. */
+.wrapped-launch { position: relative; min-height: 66vh; overflow: hidden; gap: .8rem; isolation: isolate; background: #0d0813; }
+.wrapped-launch::after { position: absolute; z-index: -1; inset: 0; background: radial-gradient(circle, rgba(13, 8, 19, .95) 22%, rgba(13, 8, 19, .5) 85%); content: ''; }
+.wrapped-launch .wrapped-eyebrow { margin: 0; color: #cfc6da; letter-spacing: .18em; }
+.wrapped-headline { margin: 0; color: #fff; font-size: clamp(1.5rem, 3.4vw, 2.6rem); line-height: 1.15; }
+.wrapped-launch .wrapped-year { min-height: 0; padding: 0 .1em; color: transparent; background: linear-gradient(100deg, #ff7ac8, #ffd166, #5ee0c8, #8c9bff, #ff7ac8) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; font-family: "Arial Black", "Segoe UI Black", system-ui, sans-serif; font-size: clamp(5rem, 17vw, 12rem); letter-spacing: -.05em; animation: brillo-year 7s linear infinite; }
+@keyframes brillo-year { to { background-position: 250% 0; } }
+.wrapped-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+.wrapped-fact { display: flex; min-width: 118px; flex-direction: column; padding: .7rem 1rem; border: 1px solid rgba(255, 255, 255, .14); border-radius: 16px; background: rgba(255, 255, 255, .07); }
+.wrapped-fact strong { color: #fff; font-size: 1.5rem; }
+.wrapped-fact span { color: #bdb4c9; font-size: .85rem; }
+.wrapped-launch .wrapped-play { box-shadow: 0 0 34px rgba(var(--tone), .55); animation: llamada 2.4s ease-in-out infinite; }
+@keyframes llamada { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-launch .wrapped-year, .wrapped-launch .wrapped-play { animation: none; }
+}
+

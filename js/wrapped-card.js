@@ -101,10 +101,13 @@
       card.lines = [slide.personality.why];
     } else if (slide.type === 'summary') {
       card.title = 'Mi ' + data.year + ' en Sonaris';
-      card.lines = ['Top artistas'].concat(numbered(data.top_artists || [], titleOf),
-        'Top canciones', numbered(data.top_tracks || [], titleOf),
-        Math.floor(data.listened_seconds / 60) + ' minutos');
-      card.images = (data.top_artists || []).slice(0, 3).map(function (item) { return entry('artists', item); });
+      card.sections = [['Top artistas', 'artists', data.top_artists], ['Top canciones', 'tracks', data.top_tracks]]
+        .map(function (group) {
+          return { title: group[0], kind: group[1], names: numbered(group[2] || [], titleOf) };
+        });
+      card.lines = [Math.floor(data.listened_seconds / 60) + ' minutos · ' + plays(data)];
+      card.images = (data.top_artists || []).slice(0, 5).map(function (item) { return entry('artists', item); })
+        .concat((data.top_tracks || []).slice(0, 5).map(function (item) { return entry('tracks', item); }));
     } else {
       card.title = userName ? 'El año de ' + userName : 'Mi año en música';
       card.big = String(data.year);
@@ -123,6 +126,43 @@
       image.onerror = function () { resolve(null); };
       image.src = url;
     });
+  }
+
+  // Dos listas con una imagen por puesto; los artistas, en círculo.
+  function paintSections(context, card, images, accent) {
+    var next = 0;
+    var y = 250;
+    card.sections.forEach(function (section) {
+      context.textAlign = 'left';
+      context.font = '900 46px "Arial Black", Arial, sans-serif';
+      context.fillStyle = accent;
+      context.fillText(section.title, 90, y + 46);
+      y += 70;
+      section.names.forEach(function (name) {
+        var image = images[next];
+        next += 1;
+        context.save();
+        context.beginPath();
+        if (section.kind === 'artists') context.arc(150, y + 60, 60, 0, Math.PI * 2);
+        else context.rect(90, y, 120, 120);
+        context.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        context.fill();
+        if (image) {
+          context.clip();
+          context.drawImage(image, 90, y, 120, 120);
+        }
+        context.restore();
+        context.font = '900 42px "Arial Black", Arial, sans-serif';
+        context.fillStyle = '#ffffff';
+        context.fillText(name, 245, y + 76, 750);
+        y += 132;
+      });
+      y += 20;
+    });
+    context.textAlign = 'center';
+    context.font = '900 40px "Arial Black", Arial, sans-serif';
+    context.fillStyle = '#ffffff';
+    context.fillText(card.lines[0], 540, 1790, 960);
   }
 
   function paint(canvas, card, images, theme) {
@@ -152,18 +192,23 @@
     }
 
     write(card.title, 62, colors[1], 60);
-    var shown = images.filter(Boolean);
-    if (shown.length) {
-      var size = shown.length === 1 ? 640 : 300;
-      var left = 540 - (shown.length * size + (shown.length - 1) * 30) / 2;
-      shown.forEach(function (image, position) {
-        context.drawImage(image, left + position * (size + 30), y, size, size);
-      });
-      y += size + 60;
+    if (card.sections) {
+      paintSections(context, card, images, colors[1]);
+    } else {
+      var shown = images.filter(Boolean);
+      if (shown.length) {
+        var size = shown.length === 1 ? 640 : 300;
+        var left = 540 - (shown.length * size + (shown.length - 1) * 30) / 2;
+        shown.forEach(function (image, position) {
+          context.drawImage(image, left + position * (size + 30), y, size, size);
+        });
+        y += size + 60;
+      }
+      if (card.big) write(card.big, card.big.length > 8 ? 92 : 220, '#ffffff', 40);
+      var step = card.lines.length > 8 ? 36 : 50;
+      card.lines.forEach(function (line) { write(line, step, '#ffffff', step * 0.55); });
     }
-    if (card.big) write(card.big, card.big.length > 8 ? 92 : 220, '#ffffff', 40);
-    var step = card.lines.length > 8 ? 36 : 50;
-    card.lines.forEach(function (line) { write(line, step, '#ffffff', step * 0.55); });
+    context.textAlign = 'center';
     context.font = '900 38px "Arial Black", Arial, sans-serif';
     context.fillStyle = colors[1];
     context.fillText('SONARIS WRAPPED', 540, 1860);

@@ -623,10 +623,34 @@
         var wrapped = results[0];
         var previous = results[1];
         var hero = listenNode('section', 'wrapped-launch');
+        var wall = listenNode('div', 'wrapped-wall');
+        wall.setAttribute('aria-hidden', 'true');
+        hero.appendChild(wall);
+        if (options.covers) {
+          options.covers().then(function (covers) {
+            if (!isCurrent(generation, requestGeneration)) return;
+            covers.forEach(function (cover, index) {
+              cover.style.animationDelay = (index % 7) * -1.3 + 's';
+              wall.appendChild(cover);
+            });
+          }).catch(function () { /* Sin portadas quedan los colores. */ });
+        }
+        var name = options.userName && options.userName();
         hero.appendChild(listenNode('p', 'wrapped-eyebrow', 'SONARIS LISTEN · TU AÑO EN MÚSICA'));
+        hero.appendChild(listenNode('h2', 'wrapped-headline',
+          (name ? name + ', tu' : 'Tu') + ' Wrapped está listo'));
         hero.appendChild(listenNode('p', 'wrapped-year', String(wrapped.year)));
-        hero.appendChild(listenNode('p', 'wrapped-total', wrapped.listen_count + ' escuchas · ' +
-          formatListenTime(wrapped.listened_seconds) + ' escuchados'));
+        var facts = listenNode('div', 'wrapped-facts');
+        var unique = wrapped.unique || {};
+        [[wrapped.listen_count, 'escuchas'], [formatListenTime(wrapped.listened_seconds), 'de música'],
+          [unique.artists, 'artistas'], [unique.tracks, 'canciones']].forEach(function (fact) {
+          if (fact[0] === undefined) return;
+          var tile = listenNode('div', 'wrapped-fact');
+          tile.appendChild(listenNode('strong', '', String(fact[0])));
+          tile.appendChild(listenNode('span', '', fact[1]));
+          facts.appendChild(tile);
+        });
+        hero.appendChild(facts);
         var play = listenNode('button', 'primary-button wrapped-play', 'Ver mi Wrapped');
         play.type = 'button';
         function openStories(details) {
@@ -636,6 +660,7 @@
             covers: options.covers,
             extraSongs: options.extraSongs,
             albumSong: options.albumSong,
+            artistSong: options.artistSong,
             coverUrl: options.coverUrl,
             previous: previous,
             userName: options.userName && options.userName(),
