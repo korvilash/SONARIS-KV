@@ -467,6 +467,7 @@
   function clearDetail() {
     detailHeader.textContent = '';
     detailHeader.hidden = true;
+    libraryHeading.classList.remove('is-in-card');
   }
 
   function logWelcomeGalleryError(source, error) {
@@ -1014,8 +1015,18 @@
     var text = document.createElement('p');
     text.className = 'detail-description';
     text.textContent = description || '';
+    // En álbumes, listas y artistas el nombre va dentro de la tarjeta, no encima.
+    var named = heading === 'ÁLBUM' || heading === 'PLAYLIST' || heading === 'ARTISTA';
+    if (named) {
+      var name = document.createElement('h2');
+      name.className = 'detail-name';
+      name.textContent = title.textContent;
+      copy.appendChild(label);
+      copy.appendChild(name);
+      libraryHeading.classList.add('is-in-card');
+    }
     (beforeHeading || []).forEach(function (action) { copy.appendChild(action); });
-    copy.appendChild(label);
+    if (!named) copy.appendChild(label);
     copy.appendChild(text);
     actions.forEach(function (action) { copy.appendChild(action); });
     detailHeader.appendChild(image);
