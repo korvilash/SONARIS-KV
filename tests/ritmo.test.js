@@ -902,3 +902,24 @@ test('Ritmo reports playlist cleanup failures when closing a room', async () => 
   await assert.rejects(host.close(), /Playlist .*\(id playlist-\d+\): Navidrome no disponible/);
   assert.match(host.getSnapshot().error, /Navidrome no disponible/);
 });
+
+test('the host can expel a guest without closing the room', async () => {
+  const server = { playlists: [], nextId: 0 };
+  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
+  const session = await host.createSession('Sala');
+  const guestPlayer = createPlayer();
+  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), guestPlayer));
+  await guest.joinSession(session.sessionId);
+  await host.poll();
+  assert.equal(host.getSnapshot().participants.length, 1);
+
+  await host.kickUser('guest');
+  await host.poll();
+  assert.equal(host.getSnapshot().active, true);
+  assert.equal(host.getSnapshot().participants.length, 0);
+  await guest.poll();
+  assert.equal(guest.getSnapshot().active, false);
+  assert.equal(guestPlayer.locked, false);
+  await assert.rejects(guest.joinSession(session.sessionId), /bloqueado/);
+  await host.close();
+});

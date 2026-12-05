@@ -4379,6 +4379,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 }
 .app:not(.is-connect-screen) .library-heading.is-section .create-playlist-button { margin-bottom: 1rem; }
 
+.app .tab[data-section="ritmo"][data-badge]::before,
 .app .tab[data-section="social"][data-badge]::before {
   order: 1;
   min-width: 1.25rem;
@@ -4395,3 +4396,38 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 }
 .social-friends-section { grid-column: 1 / -1; }
 .social-listening .social-action { align-self: center; }
+.app .tab[data-section="ritmo"][data-badge]::before { background: rgb(255, 126, 92); }
+
+/* Ritmo */
+.ritmo-invitations-card[hidden], .ritmo-progress[hidden] { display: none; }
+.app[data-section] .ritmo-session-hero { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.2rem; padding-block: 1.2rem; }
+.ritmo-session-hero > p, .ritmo-session-hero > h2 { flex-basis: 100%; margin-block: .15rem; }
+.ritmo-session-hero > .ritmo-leave-action { margin: .6rem 0 0 auto; }
+.ritmo-dashboard--active > .ritmo-now-playing-card { grid-column: 1 / -1; order: -3; }
+/* Lo que se usa durante la escucha va arriba; código e invitaciones, debajo. */
+.ritmo-dashboard--active > .ritmo-suggestions-card,
+.ritmo-dashboard--active > .ritmo-pending-card { order: -2; }
+.ritmo-dashboard--active > .ritmo-up-next-card,
+.ritmo-dashboard--active > .ritmo-search-card { order: -1; }
+.ritmo-dashboard--active > .ritmo-queue-mode-card { grid-column: 1 / -1; }
+.ritmo-dashboard--active > .ritmo-session-hero { order: -4; }
+.ritmo-now-playing-card .ritmo-now-playing-details { gap: 1.5rem; }
+.ritmo-now-playing-card .ritmo-track-cover { width: 168px; height: 168px; flex-basis: 168px; border-radius: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.ritmo-now-playing-card .ritmo-current-track { font-size: clamp(1.4rem, 2.4vw, 2.1rem); }
+.ritmo-progress { display: flex; align-items: center; gap: .8rem; margin-top: .9rem; }
+.ritmo-progress-track { display: block; flex: 1; height: 7px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+.ritmo-progress-fill { display: block; width: 0; height: 100%; background: rgb(var(--tone)); transition: width 1s linear; }
+.ritmo-progress-time { color: #b9b1aa; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.ritmo-up-next-card, .ritmo-search-card { align-self: stretch; }
+.ritmo-song-row { display: flex; align-items: center; gap: .8rem; padding: .45rem 0; border-top: 1px solid rgba(245, 225, 207, .08); }
+.ritmo-song-row .ritmo-suggestion-cover { width: 48px; height: 48px; flex-basis: 48px; }
+.ritmo-card .ritmo-song-row .ritmo-action { flex: 0 0 auto; min-height: 40px; margin: 0; }
+.ritmo-search-form { display: flex; align-items: center; gap: .6rem; }
+.ritmo-search-form .ritmo-input { flex: 1; min-width: 0; min-height: 48px; margin: 0 0 .6rem; }
+.ritmo-card .ritmo-search-form .ritmo-action { margin: 0 0 .6rem; }
+.ritmo-participant-chip .ritmo-action { min-height: 36px; margin: 0 0 0 .6rem; padding: .3rem .7rem; }
+@media (prefers-reduced-motion: reduce) { .ritmo-progress-fill { transition: none; } }
+
+.app[data-section] .ritmo-dashboard--lobby > .ritmo-hero { padding-block: 1.4rem; }
+.app[data-section] .ritmo-dashboard--lobby > .ritmo-hero h2 { max-width: none; }
+.ritmo-dashboard--lobby > .ritmo-hero .ritmo-warning { margin-bottom: 0; }

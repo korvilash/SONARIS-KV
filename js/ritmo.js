@@ -1091,7 +1091,7 @@
           }
           if (!guest || guest === username) return;
           var meta = parseOutboxMeta(entry.playlist.comment, activeSession.roomId, guest);
-          if (!meta) return;
+          if (!meta || nextState.kicked.indexOf(guest) !== -1) return;
           if (meta.rejected === true) {
             var invitationAt = Number(nextState.invitedAt[guest]) || nextState.started;
             if (nextState.invited.indexOf(guest) !== -1 && meta.ts >= invitationAt &&
@@ -1158,13 +1158,15 @@
           }, Promise.resolve()) : Promise.resolve();
         return processOpenQueue.then(function () {
           if (session !== activeSession) return;
-          capturePlaybackState(nextState, now);
+          // La hora se toma junto a la posición, no antes de las peticiones anteriores.
+          capturePlaybackState(nextState, Date.now());
           return api.getPlaylist(activeSession.sessionPlaylistId).then(function (roomPlaylist) {
             if (session !== activeSession) return;
             var latestState = parseState(roomPlaylist.comment);
             if (latestState && latestState.roomId === activeSession.roomId) {
               latestState.invited.forEach(function (user) {
-                if (nextState.invited.indexOf(user) === -1) nextState.invited.push(user);
+                if (nextState.invited.indexOf(user) === -1 &&
+                    latestState.kicked.indexOf(user) === -1) nextState.invited.push(user);
               });
               latestState.rejected.forEach(function (user) {
                 if (nextState.rejected.indexOf(user) === -1) nextState.rejected.push(user);
@@ -1248,6 +1250,18 @@
       });
     }
 
+    // Si el reloj de este equipo no coincide con el del anfitrión, la posición saldría
+    // desplazada. El menor retraso visto entre estados nuevos aproxima la diferencia.
+    function clockSkew(activeSession, nextState) {
+      if (activeSession.seenAt !== undefined && activeSession.seenAt !== nextState.positionAt) {
+        var delay = Date.now() - nextState.positionAt;
+        activeSession.minDelay = activeSession.minDelay === undefined ?
+          delay : Math.min(activeSession.minDelay, delay);
+      }
+      activeSession.seenAt = nextState.positionAt;
+      return Math.abs(activeSession.minDelay || 0) > 4000 ? activeSession.minDelay : 0;
+    }
+
     function guestTick(activeSession) {
       return api.getPlaylist(activeSession.sessionPlaylistId).then(null, function (error) {
         return api.getPlaylists().then(function (playlists) {
@@ -1273,7 +1287,7 @@
         return clearPendingFromState(nextState, activeSession).then(function () {
           var hostTrackId = nextState.currentTrack && nextState.currentTrack.trackId;
           var local = player.getCurrentTrack();
-          var target = estimatePosition(nextState, Date.now()) / 1000;
+          var target = estimatePosition(nextState, Date.now() - clockSkew(activeSession, nextState)) / 1000;
           var currentPlayback = player.getPlaybackState();
           var localQueue = player.getQueue();
           var localUpcoming = localQueue.tracks.slice(localQueue.index + 1);
@@ -1497,6 +1511,41 @@
       return tickPromise;
     }
 
+    function kickUser(targetUsername) {
+      if (!session || session.role !== 'host') {
+        return Promise.reject(new Error('Solo el anfitrión puede expulsar de la sala.'));
+      }
+      if (!targetUsername || targetUsername === username) {
+        return Promise.reject(new Error('El perfil seleccionado no es válido.'));
+      }
+      if (busy) return tickPromise.then(function () { return kickUser(targetUsername); });
+      var activeSession = session;
+      var nextState = JSON.parse(JSON.stringify(state));
+      if (nextState.kicked.indexOf(targetUsername) === -1) nextState.kicked.push(targetUsername);
+      nextState.participants = nextState.participants.filter(function (item) {
+        return item.user !== targetUsername;
+      });
+      nextState.invited = nextState.invited.filter(function (user) { return user !== targetUsername; });
+      // Expulsar al último invitado no debe cerrar la sala.
+      if (!nextState.participants.length) nextState.hadParticipants = false;
+      busy = true;
+      var operation = writeState(nextState, activeSession).then(function () {
+        if (session !== activeSession) return sessionSnapshot();
+        state = nextState;
+        lastError = '';
+        notify(true);
+        return sessionSnapshot();
+      });
+      tickPromise = operation.then(function (result) {
+        busy = false;
+        return result;
+      }, function (error) {
+        busy = false;
+        throw error;
+      });
+      return tickPromise;
+    }
+
     function setQueueMode(mode) {
       if (!session || session.role !== 'host') {
         return Promise.reject(new Error('Solo el anfitrión puede cambiar el modo de la cola.'));
@@ -1601,6 +1650,7 @@
       acceptSuggestion: acceptSuggestion,
       rejectSuggestion: rejectSuggestion,
       setQueueMode: setQueueMode,
+      kickUser: kickUser,
       leave: leave,
       close: close,
       poll: function () { return runTick(true); },

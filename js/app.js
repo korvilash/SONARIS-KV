@@ -47,6 +47,7 @@
   var ritmoSnapshot = { active: false, role: 'none', error: '' };
   var socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
   var socialSearchQuery = '';
+  var ritmoSearch = { query: '', songs: [], message: '' };
   var ritmoTrackCache = Object.create(null);
   var activeSection = 'home';
   var activePlaylist = null;
@@ -321,10 +322,40 @@
   }
   function handleRitmoChange(snapshot) {
     ritmoSnapshot = snapshot || { active: false, role: 'none', error: '' };
+    if (!ritmoSnapshot.active) ritmoSearch = { query: '', songs: [], message: '' };
+    updateRitmoBadge();
     refreshRitmoTrackActions();
     if (activeSection === 'ritmo' && currentRoute.type === 'section' &&
         currentRoute.section === 'ritmo') renderRitmo(ritmoSnapshot);
   }
+  function updateRitmoBadge() {
+    var tab = document.querySelector('.tab[data-section="ritmo"]');
+    if (!tab) return;
+    var pending = (ritmoSnapshot.invites || []).length;
+    if (pending) tab.setAttribute('data-badge', String(pending));
+    else tab.removeAttribute('data-badge');
+  }
+
+  function formatClock(value) {
+    var seconds = Math.max(0, Math.floor(Number(value) || 0));
+    return Math.floor(seconds / 60) + ':' + ('0' + (seconds % 60)).slice(-2);
+  }
+
+  // Anfitrión e invitados reproducen en local: la barra sigue a este reproductor.
+  function updateRitmoProgress() {
+    var bar = items.querySelector('.ritmo-progress');
+    if (!bar) return;
+    var playback = SonarisKVPlayer.getPlaybackState() || {};
+    var track = SonarisKVPlayer.getCurrentTrack();
+    var duration = Number(playback.durationSeconds) || Number(track && track.duration) || 0;
+    var position = Number(playback.positionSeconds) || 0;
+    bar.querySelector('.ritmo-progress-fill').style.width =
+      (duration ? Math.min(100, position / duration * 100) : 0) + '%';
+    bar.querySelector('.ritmo-progress-time').textContent =
+      duration ? formatClock(position) + ' / ' + formatClock(duration) : '';
+  }
+  window.setInterval(updateRitmoProgress, 1000);
+
   var socialRendered = '';
 
   // Aviso en la pestaña cuando hay solicitudes de amistad por responder.
@@ -2389,7 +2420,7 @@
       var lobbyHero = document.createElement('header');
       lobbyHero.className = 'ritmo-hero';
       lobbyHero.appendChild(text('p', 'ritmo-eyebrow', 'ESCUCHA COMPARTIDA'));
-      lobbyHero.appendChild(text('h2', '', 'Crea una sala o únete a Ritmo'));
+      lobbyHero.appendChild(text('h2', '', 'Escuchad la misma canción a la vez'));
       lobbyHero.appendChild(text('p', 'ritmo-copy',
         'El anfitrión controla la reproducción; los invitados escuchan sincronizados y pueden sugerir canciones.'));
       lobbyHero.appendChild(text('p', 'ritmo-warning',
@@ -2399,10 +2430,8 @@
       var invitations = snapshot.invites || [];
       var invitationSection = document.createElement('section');
       invitationSection.className = 'ritmo-card ritmo-invitations-card';
+      invitationSection.hidden = !invitations.length;
       invitationSection.appendChild(text('h3', 'ritmo-subheading', 'Invitaciones recibidas'));
-      if (!invitations.length) {
-        invitationSection.appendChild(text('p', 'ritmo-copy', 'No tienes invitaciones pendientes.'));
-      }
       invitations.forEach(function (invitation, index) {
         var inviter = socialSnapshot.users.filter(function (user) {
           return user.username === invitation.host;
@@ -2447,6 +2476,9 @@
       nameInput.className = 'ritmo-input';
       nameInput.setAttribute('data-ritmo-focus', 'create-name');
       createLabel.appendChild(nameInput);
+      nameInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') createCard.querySelector('button').click();
+      });
       createCard.appendChild(createLabel);
       createCard.appendChild(button('Crear sala', function () {
         var createButton = this;
@@ -2469,6 +2501,9 @@
       joinInput.className = 'ritmo-input';
       joinInput.setAttribute('data-ritmo-focus', 'join-code');
       joinLabel.appendChild(joinInput);
+      joinInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') joinCard.querySelector('button').click();
+      });
       joinCard.appendChild(joinLabel);
       joinCard.appendChild(button('Unirse a la sala', function () {
         var joinButton = this;
@@ -2479,6 +2514,7 @@
           setMessage('No se pudo unir a Ritmo: ' + error.message);
         }).then(function () { joinButton.disabled = false; });
       }, 'join', true));
+      createCard.querySelector('button').classList.add('primary-button');
       joinCards.appendChild(createCard);
       joinCards.appendChild(joinCard);
       panel.appendChild(joinCards);
@@ -2489,14 +2525,30 @@
       sessionHero.appendChild(text('p', 'ritmo-eyebrow', snapshot.role === 'host' ? 'ANFITRIÓN' : 'INVITADO'));
       sessionHero.appendChild(text('h2', '', snapshot.name || 'Sala Ritmo'));
       sessionHero.appendChild(text('p', 'ritmo-copy',
-        snapshot.role === 'host' ? 'Tú controlas la música y aceptas las sugerencias.' :
-          'Estás escuchando la reproducción del anfitrión.'));
+        snapshot.role === 'host' ?
+          'Tú controlas la música. La sala se cierra sola si todos los invitados se van.' :
+          'Escuchas lo mismo que el anfitrión. Pide canciones desde el buscador.'));
+      function displayName(user) {
+        var found = socialSnapshot.users.filter(function (item) { return item.username === user; })[0];
+        if (found) return found.nickname;
+        return user === api.username && socialSnapshot.profile ? socialSnapshot.profile.nickname : user;
+      }
+      function copyButton(label, value, focusKey) {
+        return button(label, function () {
+          var copied = window.navigator && window.navigator.clipboard ?
+            window.navigator.clipboard.writeText(value) : Promise.reject(new Error('sin portapapeles'));
+          copied.then(function () { showToast('Copiado'); }).catch(function () {
+            setMessage('No se pudo copiar. Selecciona el texto y cópialo a mano.');
+          });
+        }, focusKey);
+      }
       panel.appendChild(sessionHero);
       var shareCard = document.createElement('section');
       shareCard.className = 'ritmo-card ritmo-share-card';
       shareCard.appendChild(text('p', 'ritmo-label', 'Código para unirse'));
       shareCard.appendChild(text('strong', 'ritmo-code', snapshot.sessionId));
-      shareCard.appendChild(text('p', 'ritmo-copy', 'Invitación propia de Sonaris-KV'));
+      shareCard.appendChild(copyButton('Copiar código', snapshot.sessionId, 'copy-code'));
+      shareCard.appendChild(copyButton('Copiar invitación', snapshot.invite || '', 'copy-invite'));
       var inviteInput = document.createElement('input');
       inviteInput.type = 'text';
       inviteInput.readOnly = true;
@@ -2505,8 +2557,6 @@
       inviteInput.setAttribute('aria-label', 'Invitación de Ritmo');
       inviteInput.setAttribute('data-ritmo-focus', 'invite');
       shareCard.appendChild(inviteInput);
-      shareCard.appendChild(text('p', 'ritmo-copy',
-        'Servidor: ' + api.serverUrl + ' · Anfitrión: ' + snapshot.host));
       panel.appendChild(shareCard);
 
       var participantNames = [snapshot.host].concat(snapshot.participants.map(function (participant) {
@@ -2525,11 +2575,27 @@
         var participant = document.createElement('div');
         participant.className = 'ritmo-participant-chip';
         participant.appendChild(text('span', 'ritmo-participant-avatar',
-          (socialUser ? socialUser.nickname : username).slice(0, 1).toUpperCase()));
-        var name = text('span', 'ritmo-participant-name', socialUser ? socialUser.nickname : username);
+          displayName(username).slice(0, 1).toUpperCase()));
+        var name = text('span', 'ritmo-participant-name', displayName(username));
         participant.appendChild(name);
         participant.appendChild(text('span', 'ritmo-participant-role',
           username === snapshot.host ? 'Anfitrión' : 'Escuchando'));
+        if (snapshot.role === 'host' && username !== snapshot.host) {
+          var kick = button('Expulsar', function () {
+            if (kick.textContent !== '¿Seguro?') {
+              kick.textContent = '¿Seguro?';
+              return;
+            }
+            kick.disabled = true;
+            ritmo.kickUser(username).then(function () {
+              setMessage(displayName(username) + ' ya no está en la sala');
+            }).catch(function (error) {
+              setMessage('No se pudo expulsar: ' + error.message);
+              kick.disabled = false;
+            });
+          }, 'kick-' + username);
+          participant.appendChild(kick);
+        }
         participantList.appendChild(participant);
       });
       participantSection.appendChild(participantList);
@@ -2588,7 +2654,9 @@
           sentInvitations.appendChild(text('p', 'ritmo-copy',
             'Añade amigos desde Social para poder invitarlos directamente a esta sala.'));
         }
-        friends.forEach(function (friend, index) {
+        friends.slice().sort(function (left, right) {
+          return Number(right.online) - Number(left.online) || left.nickname.localeCompare(right.nickname);
+        }).forEach(function (friend, index) {
           var isInvited = (snapshot.invited || []).indexOf(friend.username) !== -1;
           var isRejected = (snapshot.rejected || []).indexOf(friend.username) !== -1;
           var participant = snapshot.participants.some(function (participant) {
@@ -2598,7 +2666,7 @@
             (isRejected ? 'rejected' : (isInvited ? 'pending' : 'none'));
           var row = document.createElement('div');
           row.className = 'ritmo-suggestion ritmo-invitation-row';
-          row.appendChild(text('span', '', friend.nickname));
+          row.appendChild(text('span', '', friend.nickname + (friend.online ? ' · en línea' : '')));
           if (invitationStatus !== 'none') {
             var statusLabels = {
               pending: 'Pendiente de aceptación',
@@ -2658,9 +2726,129 @@
         nowPlayingCopy.appendChild(text('span', 'ritmo-track-artist',
           currentTrack.artist || 'Artista desconocido'));
       }
+      var progress = document.createElement('div');
+      progress.className = 'ritmo-progress';
+      var track = text('span', 'ritmo-progress-track', '');
+      track.appendChild(text('span', 'ritmo-progress-fill', ''));
+      progress.appendChild(track);
+      progress.appendChild(text('span', 'ritmo-progress-time', ''));
+      progress.hidden = !currentTrackId;
       nowPlayingDetails.appendChild(nowPlayingCopy);
       nowPlayingCard.appendChild(nowPlayingDetails);
+      nowPlayingCopy.appendChild(progress);
       panel.appendChild(nowPlayingCard);
+
+      // Rellena título y portada de una canción, consultándola solo una vez.
+      function describeTrack(trackId, label, detail, cover) {
+        function show(song) {
+          label.textContent = song.title || 'Canción sin título';
+          detail.textContent = (song.artist || 'Artista desconocido') + detail.getAttribute('data-suffix');
+          setCover(cover, song.coverArt || song.albumId, 128);
+        }
+        if (ritmoTrackCache[trackId]) {
+          show(ritmoTrackCache[trackId]);
+          return;
+        }
+        label.textContent = 'Cargando canción…';
+        api.getSong(trackId).then(function (song) {
+          if (!song) throw new Error('Canción no disponible');
+          ritmoTrackCache[trackId] = song;
+          show(song);
+        }).catch(function () { label.textContent = 'Canción no disponible'; });
+      }
+
+      function songRow(parent) {
+        var row = document.createElement('div');
+        row.className = 'ritmo-song-row';
+        var cover = document.createElement('img');
+        cover.className = 'ritmo-track-cover ritmo-suggestion-cover';
+        cover.alt = '';
+        row.appendChild(cover);
+        var copy = document.createElement('div');
+        copy.className = 'ritmo-track-copy';
+        var label = text('strong', 'ritmo-suggestion-title', '');
+        var detail = text('span', 'ritmo-track-artist', '');
+        copy.appendChild(label);
+        copy.appendChild(detail);
+        row.appendChild(copy);
+        parent.appendChild(row);
+        return { row: row, cover: cover, label: label, detail: detail };
+      }
+
+      var upNextCard = document.createElement('section');
+      upNextCard.className = 'ritmo-card ritmo-up-next-card';
+      var upcoming = snapshot.playQueue || [];
+      upNextCard.appendChild(text('h3', 'ritmo-subheading', 'A continuación (' + upcoming.length + ')'));
+      if (!upcoming.length) {
+        upNextCard.appendChild(text('p', 'ritmo-copy', 'No hay más canciones en la cola.'));
+      }
+      upcoming.slice(0, 8).forEach(function (item) {
+        var parts = songRow(upNextCard);
+        parts.detail.setAttribute('data-suffix', ' · añadida por ' + displayName(item.addedBy));
+        describeTrack(item.trackId, parts.label, parts.detail, parts.cover);
+      });
+
+      var searchCard = document.createElement('section');
+      searchCard.className = 'ritmo-card ritmo-search-card';
+      var guest = snapshot.role === 'guest';
+      var actionLabel = !guest ? 'Añadir a la cola' : queueMode === 'open' ? 'Añadir' : 'Pedir';
+      searchCard.appendChild(text('h3', 'ritmo-subheading', guest ? 'Pedir una canción' : 'Añadir canciones'));
+      var searchForm = document.createElement('form');
+      searchForm.className = 'ritmo-search-form';
+      var searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'ritmo-input';
+      searchInput.placeholder = 'Título o artista';
+      searchInput.value = ritmoSearch.query;
+      searchInput.setAttribute('aria-label', 'Buscar canciones para la sala');
+      searchInput.setAttribute('data-ritmo-focus', 'room-search');
+      searchInput.addEventListener('input', function () { ritmoSearch.query = searchInput.value; });
+      var searchSubmit = document.createElement('button');
+      searchSubmit.type = 'submit';
+      searchSubmit.className = 'ritmo-action';
+      searchSubmit.textContent = 'Buscar';
+      searchForm.appendChild(searchInput);
+      searchForm.appendChild(searchSubmit);
+      searchForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var query = searchInput.value.trim();
+        if (!query) return;
+        var search = ritmoSearch = { query: query, songs: [], message: 'Buscando…' };
+        function done() {
+          if (search === ritmoSearch && activeSection === 'ritmo') renderRitmo(ritmoSnapshot);
+        }
+        done();
+        api.search(query).then(function (result) {
+          search.songs = (result.song || []).slice(0, 8);
+          search.message = search.songs.length ? '' : 'No se encontraron canciones.';
+          done();
+        }).catch(function (error) {
+          search.message = 'No se pudo buscar: ' + error.message;
+          done();
+        });
+      });
+      searchCard.appendChild(searchForm);
+      if (ritmoSearch.message) searchCard.appendChild(text('p', 'ritmo-copy', ritmoSearch.message));
+      ritmoSearch.songs.forEach(function (song) {
+        var parts = songRow(searchCard);
+        setCover(parts.cover, song.coverArt || song.albumId, 128);
+        parts.label.textContent = song.title || 'Canción sin título';
+        parts.detail.textContent = song.artist || 'Artista desconocido';
+        var add = button(actionLabel, function () {
+          if (guest) {
+            queueTracksOrSuggest([song], 0, true, add);
+            return;
+          }
+          if (SonarisKVPlayer.getCurrentTrack()) SonarisKVPlayer.addToQueue(song);
+          else SonarisKVPlayer.playQueue([song], api, 0);
+          showToast('Canción añadida a la sala');
+          ritmo.poll();
+        }, 'room-add-' + song.id);
+        parts.row.appendChild(add);
+      });
+      panel.appendChild(upNextCard);
+      panel.appendChild(searchCard);
+
       if (currentTrackId && !currentTrack) {
         api.getSong(currentTrackId).then(function (track) {
           if (!track) throw new Error('No se encontró la canción actual en Navidrome.');
@@ -2703,7 +2891,7 @@
           var artistLabel = text('span', 'ritmo-track-artist',
             cached ? (cached.artist || 'Artista desconocido') : '');
           var requester = text('span', 'ritmo-suggestion-requester',
-            'Solicitada por ' + suggestion.addedBy);
+            'Solicitada por ' + displayName(suggestion.addedBy));
           details.appendChild(label);
           details.appendChild(artistLabel);
           details.appendChild(requester);
@@ -2753,8 +2941,9 @@
         pendingSection.className = 'ritmo-card ritmo-pending-card';
         pendingSection.appendChild(text('h3', 'ritmo-subheading', 'Tus sugerencias pendientes'));
         snapshot.pending.forEach(function (suggestion) {
-          pendingSection.appendChild(text('p', 'ritmo-copy',
-            (suggestion.title || 'Canción') + ' · esperando al anfitrión'));
+          var parts = songRow(pendingSection);
+          parts.detail.setAttribute('data-suffix', ' · esperando al anfitrión');
+          describeTrack(suggestion.trackId || suggestion.id, parts.label, parts.detail, parts.cover);
         });
         panel.appendChild(pendingSection);
       }
@@ -2765,13 +2954,15 @@
         });
       }, 'leave');
       leaveButton.classList.add('ritmo-leave-action');
-      panel.appendChild(leaveButton);
+      // Arriba, a mano, sin tener que bajar hasta el final.
+      sessionHero.appendChild(leaveButton);
     }
 
     if (snapshot.error) {
       panel.appendChild(text('p', 'ritmo-error', snapshot.error));
     }
     items.appendChild(panel);
+    updateRitmoProgress();
     if (previousFocus) {
       Array.prototype.some.call(items.querySelectorAll('[data-ritmo-focus]'), function (element) {
         if (element.getAttribute('data-ritmo-focus') !== previousFocus) return false;
@@ -2850,8 +3041,8 @@
   }
 
   function showError(error) {
-    if (root.console && typeof root.console.error === 'function') {
-      root.console.error('No se pudo cargar el contenido de Navidrome.', error);
+    if (window.console && typeof window.console.error === 'function') {
+      window.console.error('No se pudo cargar el contenido de Navidrome.', error);
     }
     setMessage('No se pudo cargar el contenido. Comprueba la conexión con Navidrome.');
   }
@@ -3405,6 +3596,8 @@
     ritmoSnapshot = { active: false, role: 'none', error: '' };
     socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
     socialSearchQuery = '';
+    ritmoSearch = { query: '', songs: [], message: '' };
+    updateRitmoBadge();
     updateSocialBadge();
     ritmoTrackCache = Object.create(null);
     SonarisKVPlayer.stop();

@@ -155,7 +155,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.46-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.47-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
@@ -177,7 +177,8 @@ To use Ritmo, open its section and create a room. You can still enter an
 eight-character code / Sonaris-KV invitation, or invite an existing friend
 directly from the host room; the invited friend accepts from their Ritmo
 section, where they can also reject it. Sent invitations show whether they are
-pending, accepted, or rejected. All participants must be connected to the same
+pending, accepted, or rejected. Inside a room anyone can search songs (guests
+request them), see what plays next, and the host can expel a guest. All participants must be connected to the same
 Navidrome server with separate user accounts. Ritmo's temporary public
 playlists are visible to other users on that Navidrome instance while the room
 is active and are cleaned up when it ends or its host heartbeat expires.
