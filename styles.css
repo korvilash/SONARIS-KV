@@ -4605,3 +4605,16 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   .app:not(.is-connect-screen) .player-cover { transition: none; }
 }
 
+/* Favorito del álbum: secundario junto a "Reproducir álbum". */
+.app:not(.is-connect-screen) .detail-action.album-favorite {
+  border: 1px solid rgba(var(--tone), .55);
+  color: #f3eee8;
+  background: rgba(var(--tone), .08);
+}
+.app:not(.is-connect-screen) .detail-action.album-favorite:hover,
+.app:not(.is-connect-screen) .detail-action.album-favorite:focus-visible { background: rgba(var(--tone), .2); }
+.app:not(.is-connect-screen) .detail-action.album-favorite.is-active {
+  border-color: rgb(var(--tone));
+  background: rgba(var(--tone), .22);
+}
+

@@ -801,8 +801,9 @@
   function insertNext(track) {
     if (playbackLocked || !track) return;
     var index = queueIndex < 0 ? 0 : queueIndex + 1;
+    var previous = queue[index - 1];
     queue.splice(index, 0, track);
-    if (shuffleBaseQueue) shuffleBaseQueue = queue.slice();
+    if (shuffleBaseQueue) shuffleBaseQueue.splice(shuffleBaseQueue.indexOf(previous) + 1, 0, track);
     notifyQueue();
   }
 

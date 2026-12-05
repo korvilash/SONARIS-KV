@@ -356,6 +356,9 @@
       return lyrics.plainLyrics || lyrics.syncedLyrics.replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, '');
     });
   };
+  SubsonicApi.prototype.setAlbumStarred = function (albumId, starred) {
+    return this.request(starred ? 'star' : 'unstar', { albumId: albumId });
+  };
   SubsonicApi.prototype.setStarred = function (id, starred) {
     return this.request(starred ? 'star' : 'unstar', { id: id });
   };

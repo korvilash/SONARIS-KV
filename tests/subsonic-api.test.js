@@ -419,3 +419,23 @@ test('getPlaylist normalizes zero, one-object, and multiple song entries', async
   });
   assert.deepEqual((await many.api.getPlaylist('list-1')).entry, songs);
 });
+
+test('stars whole albums with the albumId parameter', async () => {
+  const urls = [];
+  const api = new SubsonicApi({
+    serverUrl: 'https://music.example.test',
+    username: 'u',
+    password: 'p',
+    fetch: (url) => {
+      urls.push(new URL(url));
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ 'subsonic-response': { status: 'ok' } }) });
+    }
+  });
+  await api.setAlbumStarred('album-1', true);
+  await api.setAlbumStarred('album-1', false);
+  assert.deepEqual(urls.map((url) => [url.pathname, url.searchParams.get('albumId'), url.searchParams.get('id')]), [
+    ['/rest/star.view', 'album-1', null],
+    ['/rest/unstar.view', 'album-1', null]
+  ]);
+});
+

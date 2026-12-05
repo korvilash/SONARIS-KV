@@ -866,6 +866,21 @@
     play.addEventListener('click', playSelectedTrack);
     row.appendChild(play);
 
+    var playNext = document.createElement('button');
+    playNext.type = 'button';
+    playNext.className = 'track-queue track-play-next';
+    setIcon(playNext, 'play-next');
+    playNext.setAttribute('aria-label', 'Reproducir a continuación: ' + (track.title || 'canción'));
+    playNext.title = 'Reproducir a continuación';
+    // Un invitado de Ritmo no decide el orden: solo puede sugerir.
+    playNext.hidden = isRitmoGuest();
+    playNext.addEventListener('click', function () {
+      if (isRitmoGuest()) return;
+      SonarisKVPlayer.insertNext(track);
+      setMessage('Sonará a continuación');
+    });
+    row.appendChild(playNext);
+
     var enqueue = document.createElement('button');
     enqueue.type = 'button';
     enqueue.className = 'track-queue';
@@ -1008,6 +1023,31 @@
     detailHeader.hidden = false;
   }
 
+  function albumFavoriteButton(album) {
+    var button = document.createElement('button');
+    var starred = Boolean(album.starred);
+    function update() {
+      button.className = 'detail-action album-favorite' + (starred ? ' is-active' : '');
+      setIconText(button, starred ? 'heart-filled' : 'heart',
+        starred ? 'En favoritos' : 'Añadir a favoritos', 'button-icon');
+      button.setAttribute('aria-pressed', String(starred));
+    }
+    button.type = 'button';
+    update();
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      api.setAlbumStarred(album.id, !starred).then(function () {
+        starred = !starred;
+        album.starred = starred ? new Date().toISOString() : null;
+        update();
+        setMessage(starred ? 'Álbum añadido a favoritos' : 'Álbum quitado de favoritos');
+      }).catch(showError).then(function () {
+        button.disabled = false;
+      });
+    });
+    return button;
+  }
+
   function showTracks(album, playlist) {
     libraryHeading.hidden = false;
     libraryHeading.classList.remove('is-section');
@@ -1063,7 +1103,8 @@
         });
       }
       renderDetail('ÁLBUM', album.coverArt || album.id,
-        tracks.length + ' canciones · ' + formatDuration(totalDuration), [playAlbum],
+        tracks.length + ' canciones · ' + formatDuration(totalDuration),
+        album.id ? [playAlbum, albumFavoriteButton(album)] : [playAlbum],
         albumArtist ? [albumArtist] : []);
     }
     setMessage(tracks.length + ' canciones · ' + formatDuration(totalDuration));
