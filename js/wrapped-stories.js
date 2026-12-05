@@ -479,7 +479,7 @@
         row.appendChild(art(kind, item, 'is-small'));
         var copy = node('span', 'stories-row-copy');
         copy.appendChild(node('strong', '', nameOf(kind, item)));
-        copy.appendChild(node('span', '', (kind === 'artists' ? '' : item.artist + ' · ') + plays(item.listen_count)));
+        copy.appendChild(node('span', '', (kind === 'artists' || !item.artist ? '' : item.artist + ' · ') + plays(item.listen_count)));
         row.appendChild(copy);
         reveal(parent, row);
       });

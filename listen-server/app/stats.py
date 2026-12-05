@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from .artists import prepare
+from . import library
+from .artists import fold, prepare
 from .db import from_db, to_db
 from .recap import extras
 from .schemas import format_datetime
@@ -42,8 +43,10 @@ def scope(user_id: str, start, end):
 def summary(connection, user_id: str, period: str) -> dict:
     start, end = period_bounds(period)
     where, parameters = scope(user_id, start, end)
+    identify(connection, user_id)
     totals = connection.execute(
-        "SELECT count(*), coalesce(sum(listened_seconds), 0), count(DISTINCT track_id) "
+        "SELECT count(*), coalesce(sum(listened_seconds), 0), "
+        f"count(DISTINCT {' || char(10) || '.join(TRACK_KEY)}) "
         f"FROM listens WHERE {where}", parameters
     ).fetchone()
     daily = connection.execute(
@@ -61,24 +64,58 @@ def summary(connection, user_id: str, period: str) -> dict:
     }
 
 
-# Artistas y álbumes cuentan para el artista principal; las canciones conservan el crédito completo.
+# Las canciones se identifican por título, artista principal y álbum, no por el ID:
+# al sustituir un archivo (otro formato o calidad) siguen sumando a la misma.
 MAIN_ARTIST = "main_artist_of(artist, main_artist)"
+TRACK_KEY = (f"fold_of(title)", MAIN_ARTIST, "fold_of(album)")
+ALBUM_ARTIST = "album_artist_of(title, album, artist, main_artist)"
 
 # tipo: (columnas que agrupan, columnas leídas, nombres en la respuesta)
 RANKINGS = {
-    "tracks": (("track_id", "title", "artist", "album"), ("track_id", "title", "artist"),
-               ("track_id", "title", "artist")),
+    "tracks": (TRACK_KEY, ("track_id", "title", "artist", "album"), ("track_id", "title", "artist", "album")),
     "artists": ((MAIN_ARTIST,), (MAIN_ARTIST,), ("name",)),
-    "albums": (("album", MAIN_ARTIST), ("album", "album", MAIN_ARTIST), ("album", "name", "artist")),
+    "albums": (("fold_of(album)", ALBUM_ARTIST), ("album", "album", ALBUM_ARTIST), ("album", "name", "artist")),
 }
 
 
+def identify(connection, user_id: str):
+    """Define las funciones SQL de la cuenta y devuelve cómo hallar el ID actual."""
+    main_of, known = prepare(connection, user_id)
+    catalog = library.load()
+    by_album = {}
+    for album_id, (name, _credit, _firsts) in catalog.albums.items():
+        by_album.setdefault(name, []).append(album_id)
+
+    def album_artist_of(title, album, artist, listed):
+        main = main_of(artist, listed)
+        found = catalog.song(title, album, main, known)
+        if found:
+            return catalog.album_artist(found[1], known)
+        # Canción que ya no está: vale otro álbum igual de ese artista o de varios.
+        names = [catalog.album_artist(item, known) for item in by_album.get(fold(album), ())]
+        for name in names:
+            if fold(name) == fold(main):
+                return name
+        return "" if names == [""] else main
+
+    connection.create_function("album_artist_of", 4, album_artist_of)
+
+    def current(item):
+        found = catalog.song(item["title"], item["album"], main_of(item["artist"], None), known)
+        if found:
+            item["track_id"] = found[0]
+        return item
+
+    return current
+
+
 def ranking(connection, user_id: str, kind: str, start, end, limit: int) -> list:
-    prepare(connection, user_id)
+    current = identify(connection, user_id)
     group, selected, names = RANKINGS[kind]
     where, parameters = scope(user_id, start, end)
+    # Con un único max(), SQLite toma las demás columnas de la escucha más reciente.
     rows = connection.execute(
-        f"SELECT {', '.join(selected)}, count(*), sum(listened_seconds) FROM listens "
+        f"SELECT {', '.join(selected)}, count(*), sum(listened_seconds), max(started_at) FROM listens "
         f"WHERE {where} GROUP BY {', '.join(group)} "
         f"ORDER BY count(*) DESC, sum(listened_seconds) DESC, {group[0]} LIMIT ?",
         parameters + [limit],
@@ -87,7 +124,7 @@ def ranking(connection, user_id: str, kind: str, start, end, limit: int) -> list
     for row in rows:
         item = {name: row[index] for index, name in enumerate(names)}
         item["listen_count"], item["listened_seconds"] = row[len(selected)], row[len(selected) + 1]
-        result.append(item)
+        result.append(current(item) if kind == "tracks" else item)
     return result
 
 
@@ -124,12 +161,13 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
     ).fetchone()
     top_tracks = ranking(connection, user_id, "tracks", start, until, 20)
+    current = identify(connection, user_id)
     return {
         **extras(connection, user_id, where, parameters, start, top_tracks),
-        "first_listen": None if first is None else {
+        "first_listen": None if first is None else current({
             "track_id": first[0], "title": first[1], "artist": first[2], "album": first[3],
             "started_at": format_datetime(from_db(first[4])),
-        },
+        }),
         "year": year,
         "from": format_datetime(start),
         "to": format_datetime(end),

@@ -53,10 +53,12 @@ def prepare(connection, user_id: str):
     best = {}
     for name, _count in sorted(spellings.items(), key=lambda item: (-item[1], item[0])):
         best.setdefault(fold(name), name)
-    connection.create_function(
-        "main_artist_of", 2,
-        lambda artist, listed: best.get(fold(names.get((artist, listed), artist)), artist),
-    )
+    def main_of(artist, listed):
+        return best.get(fold(names.get((artist, listed), artist)), artist)
+
+    connection.create_function("main_artist_of", 2, main_of)
+    connection.create_function("fold_of", 1, fold)
+    return main_of, known
 
 
 def remember(connection, user_id: str, artist: str, listed: str):

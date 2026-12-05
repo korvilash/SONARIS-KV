@@ -1,11 +1,11 @@
 """Cifras adicionales del Wrapped. Todas las horas y fechas son UTC."""
 from datetime import date
 
-from .artists import prepare
 from .db import from_db, to_db
 from .schemas import format_datetime
 
 ARTIST = "main_artist_of(artist, main_artist)"
+TRACK = f"fold_of(title) || char(10) || {ARTIST} || char(10) || fold_of(album)"
 
 
 def longest_streak(days: list) -> int:
@@ -21,14 +21,13 @@ def longest_streak(days: list) -> int:
 
 
 def extras(connection, user_id: str, where: str, parameters: list, start, top_tracks: list) -> dict:
-    prepare(connection, user_id)
-
+    """Requiere las funciones SQL que define stats.identify()."""
     def rows(sql, values=parameters):
         return connection.execute(sql, values).fetchall()
 
     unique = rows(
-        f"SELECT count(DISTINCT track_id), count(DISTINCT {ARTIST}), "
-        f"count(DISTINCT album || char(10) || {ARTIST}) "
+        f"SELECT count(DISTINCT {TRACK}), count(DISTINCT {ARTIST}), "
+        "count(DISTINCT fold_of(album) || char(10) || album_artist_of(title, album, artist, main_artist)) "
         f"FROM listens WHERE {where}"
     )[0]
     days = rows(
@@ -50,8 +49,9 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
     top_track_first = None
     if top_tracks:
         first = rows(
-            f"SELECT min(started_at) FROM listens WHERE {where} AND track_id = ?",
-            parameters + [top_tracks[0]["track_id"]],
+            f"SELECT min(started_at) FROM listens WHERE {where} AND fold_of(title) = fold_of(?) "
+            f"AND {ARTIST} = main_artist_of(?, NULL) AND fold_of(album) = fold_of(?)",
+            parameters + [top_tracks[0][name] for name in ("title", "artist", "album")],
         )[0][0]
         top_track_first = format_datetime(from_db(first))
 

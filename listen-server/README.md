@@ -105,6 +105,23 @@ primero que indica Navidrome); la canción conserva el crédito completo.
 
 Se calcula al consultar, así que afecta también a lo ya guardado.
 
+## Álbumes y archivos sustituidos
+
+Una canción se identifica por título, artista principal y álbum (sin distinguir
+mayúsculas, acentos ni puntuación). Si cambias el archivo por otro formato o
+calidad, sigue sumando a la misma.
+
+Para los álbumes, indica en `~/.config/sonaris-listen/env.sh` la base de
+Navidrome; se abre solo para lectura:
+
+```sh
+export SONARIS_LISTEN_NAVIDROME_DB='/ruta/a/navidrome.db'
+```
+
+Un álbum colaborativo cuenta para su artista principal y uno de "Various
+Artists" aparece sin artista. Sin esa variable se agrupa por álbum y artista de
+cada canción.
+
 ## Comandos
 
 | Comando | Función |

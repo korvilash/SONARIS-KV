@@ -1,0 +1,66 @@
+"""Lectura opcional y de solo lectura de la biblioteca de Navidrome.
+
+Aporta el artista del álbum, que no llega con las escuchas, y el ID actual de
+una canción sustituida. Sin SONARIS_LISTEN_NAVIDROME_DB (o si no se puede
+leer) los rankings funcionan solo con el historial."""
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+
+from .artists import fold, lead, main_artist
+
+VARIOUS = {"variousartists", "variosartistas", "va"}
+
+
+class Library:
+    def __init__(self, rows=()):
+        self.songs = {}  # (título, álbum) -> [(artista principal, ID, álbum de Navidrome)]
+        self.albums = {}  # álbum de Navidrome -> (nombre, artista del álbum, primeros artistas)
+        for song_id, title, artist, album, album_id, album_artist, participants in rows:
+            try:
+                names = json.loads(participants or "{}").get("artist") or []
+                first = names[0]["name"] if names else None
+            except (ValueError, KeyError, TypeError, AttributeError):
+                first = None
+            first = main_artist(artist or "", first)
+            self.songs.setdefault((fold(title or ""), fold(album or "")), []).append((first, song_id, album_id))
+            self.albums.setdefault(album_id, (fold(album or ""), album_artist or "", Counter()))[2][first] += 1
+
+    def song(self, title: str, album: str, artist: str, known: set):
+        wanted = fold(artist)
+        for first, song_id, album_id in self.songs.get((fold(title), fold(album)), ()):
+            if fold(lead(first, known)) == wanted:
+                return song_id, album_id
+        return None
+
+    def album_artist(self, album_id, known: set) -> str:
+        """El principal de un álbum colaborativo; vacío si es de varios artistas."""
+        _name, credit, firsts = self.albums[album_id]
+        if fold(credit) in VARIOUS:
+            return ""
+        # El primer intérprete de sus canciones respeta nombres como "Tyler, The Creator".
+        for first, _count in firsts.most_common():
+            if fold(credit).startswith(fold(first)):
+                return lead(first, known)
+        return lead(main_artist(credit), known)
+
+
+def load() -> Library:
+    path = os.environ.get("SONARIS_LISTEN_NAVIDROME_DB", "").strip()
+    if not path:
+        return Library()
+    try:
+        connection = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+        try:
+            return Library(connection.execute(
+                "SELECT id, title, artist, album, album_id, album_artist, participants "
+                "FROM media_file WHERE missing = 0"
+            ))
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError, ValueError) as error:
+        print(f"No se pudo leer la biblioteca de Navidrome: {error}", file=sys.stderr)
+        return Library()

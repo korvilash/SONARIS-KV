@@ -1,6 +1,8 @@
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 from threading import Thread
 import unittest
@@ -428,6 +430,43 @@ class ApiTest(unittest.TestCase):
             "Travis Scott": 3, "J Balvin": 3, "Arcángel": 3, "Simon & Garfunkel": 1,
             "Earth, Wind & Fire": 1, "D4vd": 1, "Calvin Harris": 1,
         })
+
+    def test_a_replaced_file_keeps_counting_as_the_same_song(self):
+        for number, track in enumerate(("opus-id", "flac-id")):
+            self.call("/api/v1/scrobbles", event(
+                f"a01d1411-a41e-43c2-9260-5d4cb97caa4{number}", track_id=track,
+                started_at=f"2025-03-0{number + 1}T10:00:00Z", scrobbled_at=f"2025-03-0{number + 1}T10:03:00Z",
+            ), "alice")
+        top = self.call("/api/v1/me/top/tracks", user="alice")[1]["items"]
+        self.assertEqual([(item["track_id"], item["listen_count"]) for item in top], [("flac-id", 2)])
+        self.assertEqual(self.call("/api/v1/me/stats", user="alice")[1]["unique_tracks"], 1)
+
+    def test_albums_follow_the_navidrome_album_artist(self):
+        path = self.path.parent / "navidrome.db"
+        credits = (
+            ("1", "Uno", "Drake", "Her Loss", "a", "Drake & 21 Savage"),
+            ("2", "Dos", "21 Savage", "Her Loss", "a", "Drake & 21 Savage"),
+            ("3", "Tres", "Uno Más", "GTA", "b", "Various Artists"),
+            ("4", "Cuatro", "Otra", "GTA", "b", "Various Artists"),
+            ("5", "Cinco", "Tyler, The Creator", "IGOR", "c", "Tyler, The Creator"),
+        )
+        with closing(sqlite3.connect(path)) as library, library:
+            library.execute("CREATE TABLE media_file (id, title, artist, album, album_id, "
+                            "album_artist, participants, missing DEFAULT 0)")
+            library.executemany("INSERT INTO media_file (id, title, artist, album, album_id, album_artist) "
+                                "VALUES (?, ?, ?, ?, ?, ?)", credits)
+        # Drake abre el álbum colaborativo (dos canciones suyas frente a una).
+        with closing(sqlite3.connect(path)) as library, library:
+            library.execute("INSERT INTO media_file (id, title, artist, album, album_id, album_artist) "
+                            "VALUES ('6', 'Seis', 'Drake', 'Her Loss', 'a', 'Drake & 21 Savage')")
+        for number, (_id, title, artist, album, _album_id, _credit) in enumerate(credits):
+            self.forward(1740000000 + number * 1000, track_name=title, artist_name=artist, release_name=album)
+        with mock.patch.dict("os.environ", {"SONARIS_LISTEN_NAVIDROME_DB": str(path)}):
+            top = self.call("/api/v1/me/top/albums", user="alice")[1]["items"]
+            tracks = self.call("/api/v1/me/top/tracks", user="alice")[1]["items"]
+        self.assertEqual({(item["name"], item["artist"], item["listen_count"]) for item in top},
+                         {("Her Loss", "Drake", 2), ("GTA", "", 2), ("IGOR", "Tyler, The Creator", 1)})
+        self.assertEqual({item["track_id"] for item in tracks}, {"1", "2", "3", "4", "5"})
 
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")

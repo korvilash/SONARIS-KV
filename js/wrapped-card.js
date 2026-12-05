@@ -51,7 +51,7 @@
     } else if (slide.type === 'winner') {
       card.title = slide.subject.winner;
       card.big = titleOf(slide.item);
-      card.lines = (slide.subject.key === 'artists' ? [] : [slide.item.artist]).concat(plays(slide.item));
+      card.lines = (slide.subject.key === 'artists' || !slide.item.artist ? [] : [slide.item.artist]).concat(plays(slide.item));
       card.images = [entry(slide.subject.key, slide.item)];
     } else if (slide.type === 'countdown') {
       card.title = 'Mi canción número ' + slide.place;

@@ -287,7 +287,7 @@
       var top = values.reduce(function (max, item) { return Math.max(max, item.listen_count); }, 1);
       values.forEach(function (item) {
         var label = kind === 'tracks' ? item.title + ' · ' + item.artist :
-          kind === 'albums' ? item.name + ' · ' + item.artist : item.name;
+          kind === 'albums' && item.artist ? item.name + ' · ' + item.artist : item.name;
         var row = listenNode('li', '');
         row.appendChild(listenNode('span', 'listen-ranking-name', label));
         row.appendChild(listenNode('span', 'listen-ranking-count', item.listen_count + (item.listen_count === 1 ? ' escucha' : ' escuchas')));
