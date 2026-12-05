@@ -80,8 +80,20 @@
     setMessage: setMessage,
     navigation: function () { return navigationGeneration; },
     covers: function () { return randomCovers(); },
-    artwork: function (kind, item) { return rankingArtwork(kind, item); }
+    artwork: function (kind, item) { return rankingArtwork(kind, item); },
+    streamUrl: function (id) { return api.streamUrl(id); },
+    pausePlayer: function () { return pauseForStories(); }
   });
+  // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
+  // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
+  function pauseForStories() {
+    if (SonarisKVPlayer.isPlaybackLocked()) return false;
+    if (!SonarisKVPlayer.getPlaybackState().isPlaying) return null;
+    SonarisKVPlayer.toggle();
+    return function () {
+      if (!SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.toggle();
+    };
+  }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.
   var artworkSearches = {};
   function rankingArtwork(kind, item) {

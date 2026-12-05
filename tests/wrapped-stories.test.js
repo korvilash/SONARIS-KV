@@ -1,0 +1,28 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Stories = require('../js/wrapped-stories.js');
+
+const monthly = Array.from({ length: 12 }, (_, index) => ({
+  month: index + 1, listen_count: index === 2 ? 9 : 1, listened_seconds: 60
+}));
+const artist = (name) => ({ name, listen_count: 3 });
+
+test('stories follow the order of a year recap and skip what has no data', () => {
+  const slides = Stories.buildSlides({
+    year: 2026, listen_count: 20, listened_seconds: 1200, monthly,
+    top_artists: [artist('A'), artist('B')],
+    top_albums: [{ name: 'Álbum', artist: 'A', listen_count: 2 }],
+    top_tracks: []
+  }, { listen_count: 10 }, new Date('2026-01-10T12:00:00Z'));
+  assert.deepEqual(slides.map((slide) => slide.type), [
+    'intro', 'plays', 'time', 'quiz', 'winner', 'winner', 'top', 'top', 'evolution', 'month', 'summary'
+  ]);
+  assert.equal(slides[1].average, 2);
+  assert.equal(slides[1].change, 100);
+  assert.equal(slides[9].month.month, 3);
+});
+
+test('a year without listens shows a single story', () => {
+  assert.deepEqual(Stories.buildSlides({ year: 2025, listen_count: 0, monthly: [] }, null, new Date()),
+    [{ type: 'empty' }]);
+});

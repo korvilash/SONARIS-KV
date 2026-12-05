@@ -23,6 +23,7 @@ historial de escuchas.
 | `js/lyrics.js` | Letras: Navidrome, LRCLIB, Netease (`SonarisKVLyrics`) |
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |
 | `js/listen-view.js` | Vistas Listen y Wrapped (`SonarisListenView`) |
+| `js/wrapped-stories.js` | Historias a pantalla completa del Wrapped (`SonarisWrappedStories`) |
 | `js/playlists-view.js` | Pestañas y filtro de la sección Listas (`SonarisPlaylistsView`) |
 | `js/tabs-reveal.js` | Barra de secciones al desplazarse (`SonarisTabsReveal`) |
 | `js/ritmo.js` | Escucha compartida (`SonarisKVRitmo`) |

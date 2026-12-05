@@ -622,41 +622,25 @@
         if (!isCurrent(generation, requestGeneration)) return;
         var wrapped = results[0];
         var previous = results[1];
-        var hero = document.createElement('section');
-        hero.className = 'wrapped-hero';
-        var copy = document.createElement('div');
-        copy.className = 'wrapped-copy';
-        var eyebrow = document.createElement('p');
-        eyebrow.className = 'wrapped-eyebrow';
-        eyebrow.textContent = 'SONARIS LISTEN · TU AÑO EN MÚSICA';
-        var year = document.createElement('p');
-        year.className = 'wrapped-year';
-        year.textContent = String(wrapped.year);
-        var title = document.createElement('h2');
-        title.className = 'wrapped-title';
-        title.textContent = 'WRAPPED';
-        var total = document.createElement('p');
-        total.className = 'wrapped-total';
-        total.textContent = wrapped.listen_count + ' escuchas · ' +
-          formatListenTime(wrapped.listened_seconds) + ' escuchados';
-        var comparison = document.createElement('p');
-        comparison.className = 'wrapped-comparison';
-        var currentArtist = wrapped.top_artists[0] && wrapped.top_artists[0].name;
-        var previousArtist = previous && previous.top_artists[0] && previous.top_artists[0].name;
-        comparison.textContent = previous ?
-          'Año anterior: ' + previous.listen_count + ' escuchas · ' +
-            formatListenTime(previous.listened_seconds) +
-            (currentArtist || previousArtist ? ' · Artista principal: ' +
-              (currentArtist || '—') + ' (antes: ' + (previousArtist || '—') + ')' : '') :
-          'Aún no hay un año anterior para comparar.';
-        copy.appendChild(eyebrow);
-        copy.appendChild(year);
-        copy.appendChild(title);
-        copy.appendChild(total);
-        copy.appendChild(comparison);
-        hero.appendChild(copy);
+        var hero = listenNode('section', 'wrapped-launch');
+        hero.appendChild(listenNode('p', 'wrapped-eyebrow', 'SONARIS LISTEN · TU AÑO EN MÚSICA'));
+        hero.appendChild(listenNode('p', 'wrapped-year', String(wrapped.year)));
+        hero.appendChild(listenNode('p', 'wrapped-total', wrapped.listen_count + ' escuchas · ' +
+          formatListenTime(wrapped.listened_seconds) + ' escuchados'));
+        var play = listenNode('button', 'primary-button wrapped-play', 'Ver mi Wrapped');
+        play.type = 'button';
+        play.addEventListener('click', function () {
+          root.SonarisWrappedStories.open({
+            data: wrapped,
+            previous: previous,
+            artwork: options.artwork,
+            streamUrl: options.streamUrl,
+            pausePlayer: options.pausePlayer
+          });
+        });
+        hero.appendChild(play);
         items.appendChild(hero);
-        var period = listenNode('section', 'wrapped-year-picker');
+        var picker = listenNode('section', 'wrapped-year-picker');
         var previousYear = listenNode('button', 'secondary-button', 'Año anterior');
         previousYear.type = 'button';
         previousYear.disabled = wrappedYear <= 2000;
@@ -671,35 +655,10 @@
           wrappedYear += 1;
           loadWrapped(navigation());
         });
-        period.appendChild(previousYear);
-        period.appendChild(nextYear);
-        if (state.admin) period.appendChild(lockButton(false, 'Volver a bloquear para todos'));
-        items.appendChild(period);
-        var highlights = listenNode('div', 'listen-rankings wrapped-rankings');
-        highlights.appendChild(listenRanking('Canciones favoritas', wrapped.top_tracks, 'tracks'));
-        highlights.appendChild(listenRanking('Artistas favoritos', wrapped.top_artists, 'artists'));
-        highlights.appendChild(listenRanking('Álbumes más reproducidos', wrapped.top_albums, 'albums'));
-        items.appendChild(highlights);
-        var monthly = listenNode('section', 'listen-data-card listen-activity');
-        monthly.appendChild(listenNode('h2', '', 'Evolución mensual'));
-        var chart = listenNode('ol', 'listen-chart');
-        var maximum = wrapped.monthly.reduce(function (max, month) {
-          return Math.max(max, month.listen_count);
-        }, 1);
-        wrapped.monthly.forEach(function (month) {
-          var column = listenNode('li', 'listen-chart-day');
-          var bar = listenNode('span', 'listen-chart-bar');
-          bar.style.height = Math.max(4, month.listen_count / maximum * 100) + '%';
-          bar.title = month.listen_count + ' escuchas';
-          bar.setAttribute('role', 'img');
-          bar.setAttribute('aria-label', month.month + ': ' + month.listen_count + ' escuchas');
-          column.appendChild(bar);
-          column.appendChild(listenNode('span', 'listen-chart-date', ('0' + month.month).slice(-2)));
-          chart.appendChild(column);
-        });
-        if (!wrapped.monthly.length) monthly.appendChild(listenNode('p', 'listen-empty', 'Sin escuchas en este año.'));
-        else monthly.appendChild(chart);
-        items.appendChild(monthly);
+        picker.appendChild(previousYear);
+        picker.appendChild(nextYear);
+        if (state.admin) picker.appendChild(lockButton(false, 'Volver a bloquear para todos'));
+        items.appendChild(picker);
         setMessage('');
       }).catch(function (error) {
         if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
