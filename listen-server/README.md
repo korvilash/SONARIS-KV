@@ -92,6 +92,13 @@ ListenBrainz**). Activa también el scrobble en cada app.
 - La variable es global: ese Navidrome deja de poder usar el ListenBrainz oficial.
 - Navidrome debe poder llegar a Sonaris Listen (misma red, VPN o túnel).
 
+## Canciones con varios artistas
+
+En los rankings de artistas y álbumes cuentan solo para el artista principal (el
+primero que indica Navidrome); la canción conserva el crédito completo. Sin ese
+dato se corta por `feat.`, `ft.`, `featuring`, `/`, `•` y `;`, nunca por `,` o
+`&`. Las escuchas antiguas se corrigen al volver a sonar la canción.
+
 ## Comandos
 
 | Comando | Función |

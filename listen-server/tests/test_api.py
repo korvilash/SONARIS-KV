@@ -396,6 +396,20 @@ class ApiTest(unittest.TestCase):
         with mock.patch("app.navidrome_login.verify", side_effect=OSError):
             self.assertEqual(self.login()[0], 502)
 
+    def test_collaborations_count_for_the_main_artist(self):
+        credit = "Justice feat. Tame Impala, SZA & King Gizzard"
+        self.forward(1740000000, artist_name=credit)
+        self.call("/api/v1/scrobbles", event(artist="Justice", title="Solo"), "alice")
+        # Sin marcas en el texto manda la lista de Navidrome, también para lo ya guardado.
+        self.forward(1741000000, artist_name="Duo A, Duo B", album="Other")
+        self.forward(1742000000, artist_name="Duo A, Duo B", album="Other", additional_info={
+            "duration_ms": 300000, "artist_names": ["Duo A", "Duo B"]})
+        self.forward(1743000000, artist_name="Tyler, The Creator")
+        top = self.call("/api/v1/me/top/artists", user="alice")[1]["items"]
+        self.assertEqual({item["name"]: item["listen_count"] for item in top},
+                         {"Justice": 2, "Duo A": 2, "Tyler, The Creator": 1})
+        self.assertIn(credit, [item["artist"] for item in self.stored()])
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

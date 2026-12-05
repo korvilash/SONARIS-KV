@@ -4,6 +4,8 @@ from datetime import date
 from .db import from_db, to_db
 from .schemas import format_datetime
 
+ARTIST = "main_artist_of(artist, main_artist)"
+
 
 def longest_streak(days: list) -> int:
     """Días seguidos con música; `days` son fechas ISO ordenadas y sin repetir."""
@@ -22,7 +24,8 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
         return connection.execute(sql, values).fetchall()
 
     unique = rows(
-        "SELECT count(DISTINCT track_id), count(DISTINCT artist), count(DISTINCT album || char(10) || artist) "
+        f"SELECT count(DISTINCT track_id), count(DISTINCT {ARTIST}), "
+        f"count(DISTINCT album || char(10) || {ARTIST}) "
         f"FROM listens WHERE {where}"
     )[0]
     days = rows(
@@ -36,7 +39,7 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
 
     monthly_artists = {}
     for row in rows(
-        "SELECT strftime('%Y-%m', started_at), artist, count(*) "
+        f"SELECT strftime('%Y-%m', started_at), {ARTIST}, count(*) "
         f"FROM listens WHERE {where} GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2"
     ):
         monthly_artists.setdefault(row[0], {"month": int(row[0][5:]), "name": row[1], "listen_count": row[2]})
@@ -54,8 +57,8 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
     earlier = [user_id, to_db(start)]
     if rows("SELECT 1 FROM listens WHERE user_id = ? AND started_at < ? LIMIT 1", earlier):
         new_artists = rows(
-            f"SELECT count(*) FROM (SELECT artist FROM listens WHERE {where} "
-            "EXCEPT SELECT artist FROM listens WHERE user_id = ? AND started_at < ?)",
+            f"SELECT count(*) FROM (SELECT {ARTIST} FROM listens WHERE {where} "
+            f"EXCEPT SELECT {ARTIST} FROM listens WHERE user_id = ? AND started_at < ?)",
             parameters + earlier,
         )[0][0]
 

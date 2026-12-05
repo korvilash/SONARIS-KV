@@ -166,7 +166,9 @@
     var wanted = SonarisPlaylistsView.fold(artist.name);
     return api.search(artist.name).then(function (found) {
       var own = found.song.filter(function (song) {
-        return SonarisPlaylistsView.fold(song.artist || '') === wanted && skip.indexOf(song.id) < 0;
+        var main = song.artists && song.artists[0] && song.artists[0].name;
+        return (SonarisPlaylistsView.fold(main || '') === wanted ||
+          SonarisPlaylistsView.fold(song.artist || '') === wanted) && skip.indexOf(song.id) < 0;
       });
       var song = own[Math.floor(Math.random() * own.length)];
       return song ? song.id : '';

@@ -2,6 +2,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import sqlite3
 
+from .artists import main_artist
+
 # El formato de fecha y la tabla alembic_version son los de las versiones
 # anteriores (SQLAlchemy + Alembic): las bases existentes se usan tal cual.
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
@@ -100,6 +102,9 @@ MIGRATIONS = (
         "ALTER TABLE listens ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'direct'",
         "CREATE INDEX ix_listens_user_title ON listens (user_id, title, artist)",
     )),
+    ("0009_main_artist", (
+        "ALTER TABLE listens ADD COLUMN main_artist VARCHAR(512)",
+    )),
 )
 
 
@@ -121,6 +126,7 @@ def connect(path):
     connection = sqlite3.connect(str(path), timeout=30)
     try:
         connection.row_factory = sqlite3.Row
+        connection.create_function("main_artist_of", 2, main_artist)
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA busy_timeout=30000")
         connection.execute("PRAGMA synchronous=FULL")

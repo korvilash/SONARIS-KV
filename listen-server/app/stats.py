@@ -60,12 +60,15 @@ def summary(connection, user_id: str, period: str) -> dict:
     }
 
 
+# Artistas y álbumes cuentan para el artista principal; las canciones conservan el crédito completo.
+MAIN_ARTIST = "main_artist_of(artist, main_artist)"
+
 # tipo: (columnas que agrupan, columnas leídas, nombres en la respuesta)
 RANKINGS = {
     "tracks": (("track_id", "title", "artist", "album"), ("track_id", "title", "artist"),
                ("track_id", "title", "artist")),
-    "artists": (("artist",), ("artist",), ("name",)),
-    "albums": (("album", "artist"), ("album", "album", "artist"), ("album", "name", "artist")),
+    "artists": ((MAIN_ARTIST,), (MAIN_ARTIST,), ("name",)),
+    "albums": (("album", MAIN_ARTIST), ("album", "album", MAIN_ARTIST), ("album", "name", "artist")),
 }
 
 

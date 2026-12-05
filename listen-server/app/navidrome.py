@@ -8,7 +8,7 @@ from hashlib import sha256
 from math import ceil
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from . import db, schemas
+from . import artists, db, schemas
 
 SOURCE = "navidrome"
 # ID provisional; la app busca la canción en Navidrome por título y artista.
@@ -54,6 +54,10 @@ def _listen(item) -> dict:
         raise schemas.ValidationError("track_name y artist_name son obligatorios")
     info = metadata.get("additional_info")
     info = info if isinstance(info, dict) else {}
+    names = info.get("artist_names")
+    first = names[0] if isinstance(names, list) and names else None
+    result["main_artist"] = schemas._text({"artist_names": first}, "artist_names").strip() or None \
+        if first else None
     duration = info.get("duration_ms")
     if duration is None:
         duration = (info.get("duration") or 0) * 1000
@@ -70,6 +74,7 @@ def _listen(item) -> dict:
 
 def store(connection, user_id, listen):
     title, artist, album = listen["title"], listen["artist"], listen["album"]
+    artists.remember(connection, user_id, artist, listen["main_artist"])
     if twin(connection, user_id, title, artist, listen["started_at"]):
         return
     known = connection.execute(

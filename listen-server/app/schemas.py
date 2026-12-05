@@ -66,7 +66,7 @@ def scrobble(body: dict) -> dict:
         if not result[name]:
             raise ValidationError("track_id, title, and artist must not be blank")
     result["album"] = _text(body, "album", default="").strip()
-    for name in ("artist_id", "album_id", "version"):
+    for name in ("artist_id", "album_id", "version", "main_artist"):
         result[name] = None if body.get(name) is None else (_text(body, name).strip() or None)
     result["duration_seconds"] = _integer(body, "duration_seconds", 1, 86400)
     result["listened_seconds"] = _integer(body, "listened_seconds", 0, 86400)

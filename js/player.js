@@ -451,6 +451,7 @@
       track_id: String(track.id),
       title: track.title || 'Canción sin título',
       artist: track.artist || 'Artista desconocido',
+      main_artist: track.artists && track.artists[0] && track.artists[0].name || null,
       album: track.album || '',
       artist_id: track.artistId ? String(track.artistId) : null,
       album_id: track.albumId ? String(track.albumId) : null,

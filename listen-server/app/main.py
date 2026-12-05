@@ -11,7 +11,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, db, editions, navidrome, navidrome_login, schemas, stats
+from . import accounts, artists, db, editions, navidrome, navidrome_login, schemas, stats
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -118,6 +118,7 @@ def create_scrobble(connection, user_id, listen):
     # Toma el bloqueo antes de mirar: Navidrome puede estar reenviando la misma.
     connection.execute("BEGIN IMMEDIATE")
     navidrome.adopt_track(connection, user_id, listen)
+    artists.remember(connection, user_id, listen["artist"], listen["main_artist"])
     forwarded = navidrome.twin(
         connection, user_id, listen["title"], listen["artist"], listen["started_at"], navidrome.SOURCE
     )
