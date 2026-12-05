@@ -93,8 +93,13 @@ test('friends can find profiles by nickname, request, accept, and remove friends
   assert.equal(alice.getSnapshot().users.find((user) => user.username === 'bob').isFriend, false);
   assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, false);
 
+  // Volver a ser amigos pide una solicitud nueva.
+  await alice.refresh();
   await alice.requestFriend('bob');
   await bob.refresh();
+  assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').incomingRequest, true);
+  await bob.acceptRequest('alice');
+  await alice.refresh();
   assert.equal(alice.getSnapshot().users.find((user) => user.username === 'bob').isFriend, true);
   assert.equal(bob.getSnapshot().users.find((user) => user.username === 'alice').isFriend, true);
 });
@@ -229,3 +234,50 @@ test('a refresh running at the same time does not undo a change', async () => {
   assert.deepEqual(Social.parseProfile(server.playlists[0].comment).requests, ['bob']);
 });
 
+async function friends() {
+  const world = await pair();
+  await world.alice.requestFriend('bob');
+  await world.bob.refresh();
+  await world.bob.acceptRequest('alice');
+  await world.alice.refresh();
+  return world;
+}
+
+for (const [remover, other] of [['alice', 'bob'], ['bob', 'alice']]) {
+  test(`after ${remover} removes ${other}, the removed one can ask again`, async () => {
+    const world = await friends();
+    await world[remover].removeFriend(other);
+    await world[other].refresh();
+    // El eliminado sigue viendo al otro, sin amistad ni solicitudes antiguas.
+    const view = seen(world[other], remover);
+    assert.deepEqual([view.isFriend, view.requested, view.incomingRequest], [false, false, false]);
+    await world[other].requestFriend(remover);
+    await world[remover].refresh();
+    assert.equal(seen(world[remover], other).incomingRequest, true);
+    await world[remover].acceptRequest(other);
+    await world[other].refresh();
+    assert.equal(seen(world[other], remover).isFriend, true);
+    assert.equal(seen(world[remover], other).isFriend, true);
+  });
+}
+
+test('presence does not depend on both computers having the same time', async () => {
+  const { server, alice } = await friends();
+  const playlist = server.playlists.find((item) => item.owner === 'bob');
+  const beat = (value) => {
+    const profile = JSON.parse(playlist.comment);
+    profile.lastSeen = value;
+    playlist.comment = JSON.stringify(profile);
+  };
+  const late = Date.now() - 600000;
+  const fresh = createSocial('alice', server);
+  beat(late);
+  await fresh.initialize();
+  assert.equal(seen(fresh, 'bob').online, false);
+  beat(late + 10000);
+  await fresh.refresh();
+  assert.equal(seen(fresh, 'bob').online, true);
+  beat(0);
+  await fresh.refresh();
+  assert.equal(seen(fresh, 'bob').online, false);
+});

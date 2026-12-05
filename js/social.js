@@ -32,6 +32,7 @@
         !Array.isArray(profile.friends) || !Array.isArray(profile.requests) ||
         !Array.isArray(profile.removed) ||
         (profile.rejected !== undefined && !Array.isArray(profile.rejected)) ||
+        (profile.acked !== undefined && !Array.isArray(profile.acked)) ||
         profile.friends.concat(profile.requests, profile.removed).some(function (item) {
           return typeof item !== 'string' || !item || item.length > 255;
         }) ||
@@ -82,9 +83,26 @@
     var errorMessage = '';
     var disposed = false;
     var writing = Promise.resolve();
+    var heartbeats = Object.create(null);
+
+    // Cada equipo tiene su hora: lo fiable es ver, con la nuestra, que el latido cambia.
+    function isOnline(record, now) {
+      var beat = record.profile.lastSeen;
+      var seen = heartbeats[record.username];
+      if (!seen) {
+        seen = heartbeats[record.username] = {
+          beat: beat,
+          at: Math.abs(now - beat) < ONLINE_WINDOW_MS ? now : 0
+        };
+      } else if (seen.beat !== beat) {
+        seen.beat = beat;
+        seen.at = now;
+      }
+      return beat > 0 && now - seen.at < ONLINE_WINDOW_MS;
+    }
 
     function profileSnapshot(record, now) {
-      var isOnline = now - record.profile.lastSeen < ONLINE_WINDOW_MS;
+      var online = isOnline(record, now);
       var isFriend = profile &&
         (profile.friends.indexOf(record.username) !== -1 ||
           record.profile.friends.indexOf(username) !== -1) &&
@@ -94,9 +112,9 @@
       return {
         username: record.username,
         nickname: record.profile.nickname,
-        online: isOnline,
+        online: online,
         lastSeen: record.profile.lastSeen,
-        listening: isOnline ? record.profile.listening : null,
+        listening: online ? record.profile.listening : null,
         isFriend: Boolean(isFriend),
         requested: Boolean(profile && !isFriend &&
           record.profile.friends.indexOf(username) === -1 &&
@@ -105,7 +123,6 @@
           !isFriend && !rejectedByMe && profile.removed.indexOf(record.username) === -1 &&
           record.profile.removed.indexOf(username) === -1),
         declined: (record.profile.rejected || []).indexOf(username) !== -1,
-        blocked: record.profile.removed.indexOf(username) !== -1,
         restoreFriend: Boolean(profile && profile.removed.indexOf(record.username) !== -1 &&
           record.profile.friends.indexOf(username) !== -1)
       };
@@ -189,9 +206,48 @@
           record.profile.shareListening = true;
         });
         errorMessage = '';
-        notify();
-        if (profile) startPresence();
-        return snapshot();
+        return settleRemovals().then(function () {
+          notify();
+          if (profile) startPresence();
+          return snapshot();
+        });
+      });
+    }
+
+    // Una eliminación se confirma en los dos perfiles y después se olvida: así ninguno
+    // queda escondido para el otro y cualquiera puede volver a pedir amistad.
+    function settleRemovals() {
+      if (!profile || !profileId) return Promise.resolve();
+      var next = JSON.parse(JSON.stringify(profile));
+      next.acked = next.acked || [];
+      profiles.forEach(function (record) {
+        var other = record.username;
+        if (other === username) return;
+        var removedMe = record.profile.removed.indexOf(username) !== -1;
+        var without = function (list) {
+          return list.filter(function (item) { return item !== other; });
+        };
+        if (removedMe && next.acked.indexOf(other) === -1) {
+          next.friends = without(next.friends);
+          next.requests = without(next.requests);
+          next.acked = next.acked.concat(other).slice(-MAX_RELATIONS);
+        } else if (!removedMe) {
+          next.acked = without(next.acked);
+        }
+        if ((record.profile.acked || []).indexOf(username) !== -1) {
+          next.removed = without(next.removed);
+        }
+      });
+      if (JSON.stringify(next.acked) === JSON.stringify(profile.acked || []) &&
+          next.removed.length === profile.removed.length) return Promise.resolve();
+      return api.updatePlaylist(profileId, {
+        comment: serializeProfile(next),
+        isPublic: true
+      }).then(function () {
+        profile = next;
+        profiles.forEach(function (record) {
+          if (record.username === username) record.profile = next;
+        });
       });
     }
 
@@ -241,10 +297,11 @@
     function startPresence() {
       if (timer !== null || disposed) return;
       timer = setTimer(function () {
-        loadProfiles().then(publishPresence).catch(function (error) {
+        function report(error) {
           errorMessage = error && error.message ? error.message : String(error);
           notify();
-        });
+        }
+        loadProfiles().catch(report).then(publishPresence).catch(report);
       }, PRESENCE_INTERVAL_MS);
       publishPresence().catch(function (error) {
         errorMessage = error && error.message ? error.message : String(error);
@@ -346,9 +403,10 @@
       var target = profiles.filter(function (record) {
         return record.username === targetUsername;
       })[0];
-      if (!target || target.profile.removed.indexOf(username) !== -1) {
+      if (!target) {
         return Promise.reject(new Error('No se puede enviar una solicitud a ese perfil.'));
       }
+      var removedMe = target.profile.removed.indexOf(username) !== -1;
       var isFriend = (profile.friends.indexOf(targetUsername) !== -1 ||
         target.profile.friends.indexOf(username) !== -1) &&
         profile.removed.indexOf(targetUsername) === -1 &&
@@ -359,9 +417,14 @@
       return enqueueWrite(function (next) {
         next.removed = next.removed.filter(function (item) { return item !== targetUsername; });
         next.rejected = (next.rejected || []).filter(function (item) { return item !== targetUsername; });
+        if (removedMe) {
+          next.friends = next.friends.filter(function (item) { return item !== targetUsername; });
+          next.acked = (next.acked || []).filter(function (item) { return item !== targetUsername; })
+            .concat(targetUsername).slice(-MAX_RELATIONS);
+        }
         // Si ya te lo había pedido (o ya te tiene), quedáis como amigos.
-        if (target.profile.friends.indexOf(username) !== -1 ||
-            target.profile.requests.indexOf(username) !== -1) {
+        if (!removedMe && (target.profile.friends.indexOf(username) !== -1 ||
+            target.profile.requests.indexOf(username) !== -1)) {
           if (next.friends.indexOf(targetUsername) === -1) {
             if (next.friends.length >= MAX_RELATIONS) {
               throw new Error('Se alcanzó el límite de perfiles relacionados.');

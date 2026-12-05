@@ -79,7 +79,9 @@ async function startApp() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      // Minimizada u oculta debe seguir publicando presencia, Ritmo y escuchas.
+      backgroundThrottling: false
     }
   });
 

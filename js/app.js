@@ -2253,11 +2253,13 @@
       row.className = 'social-user social-user-card';
       row.appendChild(avatar(user.username, user.nickname, false));
       var details = document.createElement('div');
-      details.className = 'social-user-details';
-      details.appendChild(text('strong', 'social-user-name', user.nickname));
+      details.className = 'social-user-details social-friend-details';
+      var identity = text('div', 'social-user-identity', '');
+      identity.appendChild(text('strong', 'social-user-name', user.nickname));
       var state = text('span', 'social-user-state ' + (user.online ? 'is-online' : 'is-offline'),
         user.online ? 'En línea' : 'Desconectado');
-      details.appendChild(state);
+      identity.appendChild(state);
+      details.appendChild(identity);
       if (user.listening) {
         appendListeningStatus(details, user.listening);
       } else if (user.online) {
@@ -2340,7 +2342,7 @@
     var query = socialSearchQuery.trim().toLowerCase();
     var results = snapshot.users.filter(function (user) {
       return (!query || user.nickname.toLowerCase().indexOf(query) !== -1) &&
-        !user.isFriend && !user.blocked && !user.incomingRequest && !user.requested;
+        !user.isFriend && !user.incomingRequest && !user.requested;
     });
     results.sort(function (left, right) {
       return left.nickname.toLowerCase().localeCompare(right.nickname.toLowerCase());

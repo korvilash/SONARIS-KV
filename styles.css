@@ -4431,3 +4431,11 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .app[data-section] .ritmo-dashboard--lobby > .ritmo-hero { padding-block: 1.4rem; }
 .app[data-section] .ritmo-dashboard--lobby > .ritmo-hero h2 { max-width: none; }
 .ritmo-dashboard--lobby > .ritmo-hero .ritmo-warning { margin-bottom: 0; }
+
+/* Amigos: nick y estado centrados a la izquierda; la canción, a su derecha. */
+.social-user-card .social-friend-details { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.5rem); }
+.social-user-identity { display: grid; flex: 0 0 clamp(8rem, 14vw, 13rem); min-width: 0; gap: .3rem; }
+.social-user-identity .social-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-friend-details > .social-listening { flex: 1; margin-top: 0; }
+.social-friend-details > .social-user-track { flex: 1; min-width: 0; }
+

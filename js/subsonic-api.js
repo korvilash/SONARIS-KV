@@ -140,7 +140,10 @@
       }
     });
 
-    return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString())
+    // Sin límite, una petición colgada dejaría parada la cola de Social y de Ritmo.
+    var limit = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ?
+      { signal: AbortSignal.timeout(30000) } : undefined;
+    return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString(), limit)
       .then(function (response) {
         if (!response.ok) {
           var httpError = new Error('El servidor respondió con HTTP ' + response.status);
