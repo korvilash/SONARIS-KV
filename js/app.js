@@ -2464,7 +2464,7 @@
       lobbyHero.appendChild(text('p', 'ritmo-copy',
         'El anfitrión controla la reproducción; los invitados escuchan sincronizados y pueden sugerir canciones.'));
       lobbyHero.appendChild(text('p', 'ritmo-warning',
-        'Todos deben usar cuentas distintas en este mismo Navidrome. Ritmo crea playlists públicas temporales visibles para los usuarios del servidor.'));
+        'Todos deben usar cuentas distintas en este mismo Navidrome y tener Sonaris Listen conectado.'));
       panel.appendChild(lobbyHero);
 
       var invitations = snapshot.invites || [];
@@ -3377,9 +3377,9 @@
       });
       ritmo = SonarisKVRitmo.create({
         api: connectedApi,
+        listen: SonarisListen,
         player: SonarisKVPlayer,
         username: username,
-        canDeleteOtherPlaylists: function () { return currentUserIsAdmin; },
         onChange: handleRitmoChange
       });
       social = SonarisKVSocial.create({

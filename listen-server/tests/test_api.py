@@ -556,6 +556,32 @@ class ApiTest(unittest.TestCase):
     def test_social_requires_a_token(self):
         self.assertEqual(self.call("/api/v1/social")[0], 401)
 
+    def ritmo(self, user, action, **data):
+        status, content, _ = self.call("/api/v1/ritmo", {"action": action, **data}, user)
+        return status, content
+
+    def test_ritmo_room_invite_request_and_close(self):
+        room = self.ritmo("alice", "create", name="Sala")[1]["sessionId"]
+        self.assertEqual(self.ritmo("bob", "join", room=room, invited=True)[0], 403)
+        self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 403)
+        self.ritmo("alice", "invite", room=room, target="bob")
+        self.assertEqual(self.call("/api/v1/ritmo", user="bob")[1]["invites"][0]["host"], "alice")
+        self.assertEqual(self.ritmo("bob", "join", room=room, invited=True)[0], 200)
+        self.assertEqual(self.ritmo("bob", "mode", room=room, mode="open")[0], 403)
+        self.ritmo("bob", "suggest", room=room, trackId="t1", requestId="r1")
+        host = self.ritmo("alice", "sync", room=room)[1]
+        self.assertEqual([item["trackId"] for item in host["requests"]], ["t1"])
+        self.assertEqual(host["participants"][0]["user"], "bob")
+        self.ritmo("alice", "resolve", room=room, requestId="r1", accepted=True)
+        self.ritmo("alice", "sync", room=room, playback={
+            "trackId": "t1", "isPlaying": True, "positionMs": 5000, "playQueue": []})
+        guest = self.ritmo("bob", "sync", room=room)[1]
+        self.assertEqual((guest["currentTrack"]["addedBy"], guest["requests"]), ("bob", []))
+        self.ritmo("alice", "kick", room=room, target="bob")
+        self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 403)
+        self.ritmo("alice", "leave", room=room)
+        self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 410)
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

@@ -203,7 +203,9 @@ existe.
 La conexión HTTP es solo para una red local de confianza (o una VPN como
 Tailscale). **No reenvíes el puerto 8765 a Internet.**
 
-## Social y acceso para tus amigos
+## Social, Ritmo y acceso para tus amigos
+
+Las salas de Ritmo (`/api/v1/ritmo`) están en memoria: reiniciar Listen las cierra.
 
 Social (nicks, amistades y canción actual) se guarda en esta base. La API es
 `GET`/`POST /api/v1/social` y solo modifica la cuenta del token.

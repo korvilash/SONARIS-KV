@@ -11,7 +11,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, artists, db, editions, navidrome, navidrome_login, schemas, stats, social
+from . import accounts, artists, db, editions, navidrome, navidrome_login, ritmo, schemas, stats, social
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -252,6 +252,7 @@ class Api:
     def __init__(self, path):
         self.path = path
         self.rate_limit = RateLimit()
+        self.rooms = ritmo.Rooms()
 
     def handle(self, method, target, headers, body, peer):
         """Devuelve (estado, contenido, cabeceras extra)."""
@@ -267,17 +268,25 @@ class Api:
                 return listenbrainz(connection, method, route, headers, body)
         if method == "POST" and route == "/api/v1/login":
             return self.login(headers, body, peer)
-        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social")
+        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
         allowed = {"/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
-                   "/api/v1/social": ("GET", "POST")}.get(route, ("GET",))
+                   "/api/v1/social": ("GET", "POST"), "/api/v1/ritmo": ("GET", "POST")}.get(route, ("GET",))
         if method not in allowed:
             raise HttpError(405, "Method Not Allowed")
         with db.connect(self.path) as connection:
             user = current_user(connection, headers)
             if route == "/api/v1/scrobbles":
                 return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
+            if route == "/api/v1/ritmo":
+                community, me, name = ritmo.member(connection, user)
+                try:
+                    if method == "GET":
+                        return 200, {"invites": self.rooms.invites(community, me)}, {}
+                    return 200, self.rooms.change(community, me, name, parse_body(headers, body)), {}
+                except ritmo.RitmoError as error:
+                    raise HttpError(error.status, error.detail) from None
             if route == "/api/v1/social":
                 try:
                     if method == "GET":

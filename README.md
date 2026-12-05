@@ -49,17 +49,9 @@ desktop interface:
   Accepted/open-queue tracks are inserted immediately after the current track
   without interrupting playback.
   Ritmo shows current and pending track artwork and keeps participant queues
-  synchronized. Ritmo uses a Sonaris-KV
-  protocol and invitation format of its own, using Navidrome as its transport
-  without requiring an additional coordination server. Everyone must use a
-  distinct account on the same Navidrome server. Ritmo creates temporary
-  public playlists containing room state and presence; other Navidrome users
-  can see them while the room is active, and Sonaris hides these technical
-  playlists from its library. Sent and received invitations have separate
-  pending, accepted, and rejected states. Each participant removes the
-  temporary playlists owned by their account when leaving; the room owner
-  removes the room state, and expired session data is swept after missed
-  heartbeats.
+  synchronized. Rooms are kept on Sonaris Listen (no Navidrome playlists), so
+  everyone needs it connected, with a distinct account on the same Navidrome
+  server. Invitations have pending, accepted and rejected states.
 - Adds a Social section stored on Sonaris Listen (no Navidrome playlists):
   a nickname nobody else can use, friend requests, presence and the song a
   friend is playing, visible only to friends. Social needs Sonaris Listen; music
@@ -150,7 +142,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.49-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.50-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
@@ -171,10 +163,9 @@ eight-character code / Sonaris-KV invitation, or invite an existing friend
 directly from the host room; the invited friend accepts from their Ritmo
 section, where they can also reject it. Sent invitations show whether they are
 pending, accepted, or rejected. Inside a room anyone can search songs (guests
-request them), see what plays next, and the host can expel a guest. All participants must be connected to the same
-Navidrome server with separate user accounts. Ritmo's temporary public
-playlists are visible to other users on that Navidrome instance while the room
-is active and are cleaned up when it ends or its host heartbeat expires.
+request them), see what plays next, and the host can expel a guest. Ritmo needs
+Sonaris Listen: a room closes when its host leaves, after five minutes without
+the host, or if Listen restarts.
 
 ## Technical reference
 

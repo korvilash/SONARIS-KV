@@ -239,11 +239,11 @@
     }
     return send(targetConfig.endpoint + path, options).then(function (response) {
       if (!response.ok) {
-        // Social explica sus rechazos (nick en uso, etc.).
-        if (path === '/api/v1/social' && response.status !== 401) {
+        // Social y Ritmo explican sus rechazos (nick en uso, sala cerrada, etc.).
+        if ((path === '/api/v1/social' || path === '/api/v1/ritmo') && response.status !== 401) {
           return response.json().catch(function () { return {}; }).then(function (content) {
             var refused = new Error(content.detail && content.detail !== 'Not Found' ? content.detail :
-              'Tu Sonaris Listen no admite Social. Actualízalo.');
+              'Tu Sonaris Listen no admite esta función. Actualízalo.');
             refused.status = response.status;
             throw refused;
           });
@@ -584,6 +584,12 @@
     return request(path + (queryString ? '?' + queryString : ''));
   }
 
+  function shared(path, change) {
+    if (!config) return Promise.reject(new Error('Sonaris Listen no está conectado.'));
+    var target = config;
+    return verifyIdentity(target).then(function () { return apiRequest(target, path, change); });
+  }
+
   function setStatusListener(listener) {
     if (typeof listener !== 'function') return function () {};
     listeners.push(listener);
@@ -632,11 +638,10 @@
       return query('/api/v1/me/activity', { limit: limit || 20 });
     },
     social: function (change) {
-      if (!config) return Promise.reject(new Error('Sonaris Listen no está conectado.'));
-      var target = config;
-      return verifyIdentity(target).then(function () {
-        return apiRequest(target, '/api/v1/social', change);
-      });
+      return shared('/api/v1/social', change);
+    },
+    ritmo: function (change) {
+      return shared('/api/v1/ritmo', change);
     },
     getWrappedState: function () {
       return request('/api/v1/wrapped');
