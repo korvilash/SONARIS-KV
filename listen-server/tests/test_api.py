@@ -482,6 +482,26 @@ class ApiTest(unittest.TestCase):
             before = stats.wrapped(connection, user_id, 2026, start, datetime(2025, 12, 31, tzinfo=timezone.utc))
             self.assertIsNone(before["first_listen"])
 
+    def test_finishing_a_wrapped_starts_and_announces_the_next_one(self):
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+
+        def post(body, user="alice"):
+            return self.call("/api/v1/wrapped", body, user)
+
+        finish = {"action": "finish", "year": 2026}
+        self.assertEqual(post(finish)[0], 409)
+        post({"year": 2026, "unlocked": True})
+        self.assertEqual(post(finish, "bob")[0], 403)
+        status, state, _ = post(finish)
+        self.assertEqual(status, 200)
+        old, new = state["editions"]
+        self.assertEqual((old["closed"], old["unlocked"]), (True, True))
+        self.assertEqual((new["year"], new["unlocked"], new["announced"]), (2027, False, True))
+        self.assertEqual(new["from"], old["to"])
+        # Repetirlo no crea más años.
+        self.assertEqual(len(post(finish)[1]["editions"]), 2)
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

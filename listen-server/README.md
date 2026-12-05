@@ -246,7 +246,11 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings y agregados mensuales del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
-| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `close`, `reopen`, `create`, `delete` o `teaser`. |
+| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete` o `teaser`. |
+
+**Finalizar** (`action: "finish"`) un Wrapped desbloqueado cierra su recuento si
+seguía abierto, empieza el del año siguiente y muestra ya su pantalla de espera.
+El terminado se puede seguir viendo con «Año anterior».
 
 Cada Wrapped cuenta las escuchas entre su inicio y su cierre. Por defecto termina el
 29 de noviembre (ese día ya no cuenta; hora UTC) y en ese momento empieza solo el

@@ -90,6 +90,27 @@ def _set_end(connection, year: int, ends_at, manual_open: bool):
                        (ends_at, int(manual_open), year))
 
 
+def finish(connection, rows: list, year: int):
+    """Da por visto un Wrapped abierto: empieza el siguiente y se anuncia su espera ya.
+
+    El terminado sigue desbloqueado para quien quiera volver a verlo."""
+    edition = next((row for row in rows if row["year"] == year), None)
+    latest = rows[-1]
+    if edition is None or year < latest["year"] - 1 or (year != latest["year"] and latest["unlocked"]):
+        raise EditionError(409, "El Wrapped ha cambiado. Vuelve a abrir la sección.")
+    if not edition["unlocked"]:
+        raise EditionError(409, "Desbloquea el Wrapped antes de finalizarlo.")
+    moment = now()
+    if year == latest["year"]:
+        end = end_of(latest)
+        closed_at = to_db(moment if end is None or end > moment else end)
+        _set_end(connection, year, closed_at, False)
+        # El siguiente empieza donde acaba este: ninguna escucha se queda fuera.
+        connection.execute("INSERT INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, 0)",
+                           (year + 1, closed_at))
+    connection.execute("UPDATE wrapped_editions SET teaser_at = ? WHERE year = ?", (to_db(moment), year + 1))
+
+
 def change(connection, payload: dict):
     """Acciones del administrador. `year` evita actuar sobre una pantalla desfasada."""
     rows = ensure(connection)
@@ -105,6 +126,9 @@ def change(connection, payload: dict):
             raise EditionError(404, "No existe el Wrapped de ese año.")
         connection.execute("UPDATE wrapped_editions SET unlocked = ? WHERE year = ?",
                            (int(payload["unlocked"]), year))
+        return
+    if action == "finish":
+        finish(connection, rows, year)
         return
     if action not in ("close", "reopen", "create", "delete", "teaser"):
         raise EditionError(422, "Invalid action")

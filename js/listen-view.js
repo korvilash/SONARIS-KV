@@ -611,6 +611,7 @@
     function changeWrapped(change) {
       return SonarisListen.changeWrapped(change).then(function () {
         if (change.action === 'create') wrappedYear = change.year;
+        else if (change.action === 'finish') wrappedYear = change.year + 1;
         else if (change.action === 'delete') wrappedYear = null;
         else wrappedYear = change.year;
         return loadWrapped(navigation());

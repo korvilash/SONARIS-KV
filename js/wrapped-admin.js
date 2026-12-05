@@ -20,6 +20,13 @@
       label: edition.unlocked ? 'Volver a bloquear para todos' : 'Desbloquear Wrapped para todos',
       payload: { year: edition.year, unlocked: !edition.unlocked }
     }];
+    // Ya lo han visto: pasar a la espera del siguiente, que empieza a contar.
+    var next = editions[editions.indexOf(edition) + 1];
+    if (edition.unlocked && (edition === latest ||
+        (next === latest && !latest.unlocked && !latest.announced))) {
+      list.push({ label: 'Finalizar Wrapped ' + edition.year, confirm: true,
+        payload: { action: 'finish', year: edition.year } });
+    }
     if (edition.year !== latest.year) return list;
     list.push(latest.closed
       ? { label: 'Reabrir el recuento de ' + latest.year, payload: { action: 'reopen', year: latest.year } }

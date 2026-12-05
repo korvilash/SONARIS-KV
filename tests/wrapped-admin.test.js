@@ -7,7 +7,11 @@ test('only the latest wrapped can be closed, followed or undone', () => {
     { year: 2026, from: '2026-01-01T00:00:00Z', to: '2026-11-29T00:00:00Z', closed: true, unlocked: true },
     { year: 2027, from: '2026-11-29T00:00:00Z', to: '2027-11-29T00:00:00Z', closed: false, unlocked: false }
   ];
-  assert.deepEqual(Admin.actions(editions, editions[0], 2027).map((a) => a.payload), [{ year: 2026, unlocked: false }]);
+  assert.deepEqual(Admin.actions(editions, editions[0], 2027).map((a) => a.payload), [
+    { year: 2026, unlocked: false }, { action: 'finish', year: 2026 }
+  ]);
+  const announced = [editions[0], Object.assign({}, editions[1], { announced: true })];
+  assert.deepEqual(Admin.actions(announced, announced[0], 2027).map((a) => a.payload), [{ year: 2026, unlocked: false }]);
   assert.deepEqual(Admin.actions(editions, editions[1], 2027).map((a) => a.payload), [
     { year: 2027, unlocked: true }, { action: 'close', year: 2027 },
     { action: 'create', year: 2028 }, { action: 'delete', year: 2027 }
