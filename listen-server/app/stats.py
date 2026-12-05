@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from .db import to_db
+from .db import from_db, to_db
 from .schemas import format_datetime
 
 
@@ -101,7 +101,15 @@ def wrapped(connection, user_id: str, year: int) -> dict:
             f"FROM listens WHERE {where} GROUP BY 1", parameters
         )
     }
+    first = connection.execute(
+        "SELECT track_id, title, artist, album, started_at "
+        f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
+    ).fetchone()
     return {
+        "first_listen": None if first is None else {
+            "track_id": first[0], "title": first[1], "artist": first[2], "album": first[3],
+            "started_at": format_datetime(from_db(first[4])),
+        },
         "year": year,
         "listen_count": sum(value[0] for value in months.values()),
         "listened_seconds": sum(value[1] for value in months.values()),

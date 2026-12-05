@@ -633,6 +633,7 @@
           root.SonarisWrappedStories.open({
             data: wrapped,
             previous: previous,
+            userName: options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
             pausePlayer: options.pausePlayer

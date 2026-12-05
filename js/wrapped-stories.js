@@ -3,6 +3,7 @@
 
   var SLIDE_MS = 15000;
   var HOLD_MS = 250;
+  var VOLUME = 30;
   var MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
     'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   var SUBJECTS = [
@@ -32,11 +33,13 @@
     var days = Math.max(1, Math.floor((end - yearStart) / 86400000) + 1);
     var change = previous && previous.listen_count
       ? Math.round((data.listen_count - previous.listen_count) * 100 / previous.listen_count) : null;
-    var slides = [
-      { type: 'intro' },
+    var slides = [{ type: 'intro' }];
+    // Los servidores sin actualizar no envían la primera escucha.
+    if (data.first_listen) slides.push({ type: 'first', song: data.first_listen });
+    slides.push(
       { type: 'plays', average: data.listen_count / days, change: change },
       { type: 'time', minutes: Math.floor(data.listened_seconds / 60) }
-    ];
+    );
     SUBJECTS.forEach(function (subject) {
       var list = data[subject.list] || [];
       if (list.length >= 2) slides.push({ type: 'quiz', subject: subject, items: list.slice(0, 4) });
@@ -62,7 +65,7 @@
     return element;
   }
 
-  // options: { data, previous, artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
+  // options: { data, previous, userName, artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
   function open(options) {
     var data = options.data;
     var slides = buildSlides(data, options.previous, new Date());
@@ -110,7 +113,22 @@
     control('Historia anterior', '‹', function () { go(index - 1); });
     control('Historia siguiente', '›', next);
     var pauseButton = control('Pausar', '❚❚', function () { setHeld(!held); });
-    var muteButton = audio ? control('Silenciar', '🔊', toggleMute) : null;
+    var muteButton = null;
+    var volume = null;
+    if (audio) {
+      muteButton = control('Silenciar', '🔊', toggleMute);
+      volume = node('input', 'stories-volume');
+      volume.type = 'range';
+      volume.min = '0';
+      volume.max = '100';
+      volume.value = String(VOLUME);
+      volume.setAttribute('aria-label', 'Volumen del Wrapped');
+      volume.addEventListener('input', function () {
+        audio.volume = Number(volume.value) / 100;
+        if (muted) toggleMute();
+      });
+      controls.appendChild(volume);
+    }
     var closeButton = control('Cerrar', '✕', close);
     frame.appendChild(bars);
     frame.appendChild(controls);
@@ -122,12 +140,12 @@
     function playSong() {
       if (!audio) return;
       audio.src = options.streamUrl(songs[songIndex % songs.length].track_id);
-      audio.volume = 0.6;
       var started = audio.play();
       if (started && started.catch) started.catch(function () { /* Sin música se ve igual. */ });
     }
 
     if (audio) {
+      audio.volume = VOLUME / 100;
       audio.addEventListener('ended', function () {
         songIndex += 1;
         playSong();
@@ -244,15 +262,28 @@
         text(parent, 'stories-note', 'Cuando escuches música aparecerá aquí tu año.');
       },
       intro: function (parent) {
+        text(parent, 'stories-wave', '👋');
+        text(parent, 'stories-title', 'Hola' + (options.userName ? ', ' + options.userName : ''));
         var covers = node('div', 'stories-covers');
         (data.top_albums || []).slice(0, 3).forEach(function (album) {
           covers.appendChild(art('albums', album, 'is-medium'));
         });
         reveal(parent, covers);
-        text(parent, 'stories-subtitle', 'Tu');
+        text(parent, 'stories-subtitle', '¿Cómo habrá sido tu año?');
         text(parent, 'stories-huge', String(data.year));
-        text(parent, 'stories-subtitle', 'en música');
-        text(parent, 'stories-note', 'Esto es lo que más ha sonado en tu año.');
+        text(parent, 'stories-pill', 'Adivinémoslo ✨');
+      },
+      first: function (parent, slide) {
+        var song = slide.song;
+        var when = new Date(song.started_at);
+        text(parent, 'stories-note', 'La primera canción que escuchaste en ' + data.year);
+        var disc = node('div', 'stories-disc');
+        disc.appendChild(art('tracks', song, 'is-large is-round'));
+        reveal(parent, disc);
+        text(parent, 'stories-title', song.title);
+        text(parent, 'stories-subtitle', song.artist);
+        text(parent, 'stories-pill', when.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }) +
+          ' a las ' + when.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }));
       },
       plays: function (parent, slide) {
         text(parent, 'stories-note', 'En ' + data.year + ' le diste al play');
@@ -297,6 +328,7 @@
           var column = node('span', 'stories-column' + (month.month === slide.best ? ' is-best' : ''));
           var bar = node('span', 'stories-column-bar');
           bar.style.height = Math.max(2, month.listen_count / max * 100) + '%';
+          bar.style.animationDelay = (month.month * 0.07) + 's';
           bar.title = MONTHS[month.month - 1] + ': ' + plays(month.listen_count);
           column.appendChild(bar);
           column.appendChild(node('span', 'stories-column-label', MONTHS[month.month - 1].charAt(0)));
@@ -339,6 +371,21 @@
       }
     };
 
+    function confetti() {
+      var colors = ['#ffd166', '#ff4d6d', '#5ad1c0', '#7aa8ff', '#ffffff'];
+      var rain = node('div', 'stories-confetti');
+      rain.setAttribute('aria-hidden', 'true');
+      for (var piece = 0; piece < 36; piece += 1) {
+        var bit = node('span', '');
+        bit.style.left = (piece * 37 % 100) + '%';
+        bit.style.background = colors[piece % colors.length];
+        bit.style.animationDelay = (piece % 9) * 0.16 + 's';
+        bit.style.animationDuration = 2.2 + (piece % 5) * 0.35 + 's';
+        rain.appendChild(bit);
+      }
+      stage.appendChild(rain);
+    }
+
     function render() {
       var slide = slides[index];
       timers.forEach(function (timer) { root.clearInterval(timer); });
@@ -346,6 +393,9 @@
       stage.textContent = '';
       var page = node('div', 'stories-page');
       stage.appendChild(page);
+      var party = slide.type === 'winner' || slide.type === 'summary' || slide.type === 'intro' ||
+        (slide.type === 'quiz' && answers[slide.subject.key] === 0);
+      if (party) confetti();
       frame.setAttribute('data-tone', String(index % 5));
       RENDERERS[slide.type](page, slide);
     }
@@ -384,6 +434,8 @@
     function onKey(event) {
       // El resto de la aplicación no debe reaccionar mientras está abierto.
       event.stopPropagation();
+      // Con el volumen enfocado, las flechas lo ajustan.
+      if (event.target === volume && event.key !== 'Escape') return;
       if (event.key === 'Escape') close();
       else if (event.key === 'ArrowRight') next();
       else if (event.key === 'ArrowLeft') go(index - 1);

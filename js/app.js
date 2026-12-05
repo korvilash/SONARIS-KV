@@ -82,7 +82,8 @@
     covers: function () { return randomCovers(); },
     artwork: function (kind, item) { return rankingArtwork(kind, item); },
     streamUrl: function (id) { return api.streamUrl(id); },
-    pausePlayer: function () { return pauseForStories(); }
+    pausePlayer: function () { return pauseForStories(); },
+    userName: function () { return api ? api.username : ''; }
   });
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).

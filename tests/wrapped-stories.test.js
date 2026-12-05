@@ -10,16 +10,17 @@ const artist = (name) => ({ name, listen_count: 3 });
 test('stories follow the order of a year recap and skip what has no data', () => {
   const slides = Stories.buildSlides({
     year: 2026, listen_count: 20, listened_seconds: 1200, monthly,
+    first_listen: { title: 'Primera', artist: 'A', started_at: '2026-01-01T00:10:00Z' },
     top_artists: [artist('A'), artist('B')],
     top_albums: [{ name: 'Álbum', artist: 'A', listen_count: 2 }],
     top_tracks: []
   }, { listen_count: 10 }, new Date('2026-01-10T12:00:00Z'));
   assert.deepEqual(slides.map((slide) => slide.type), [
-    'intro', 'plays', 'time', 'quiz', 'winner', 'winner', 'top', 'top', 'evolution', 'month', 'summary'
+    'intro', 'first', 'plays', 'time', 'quiz', 'winner', 'winner', 'top', 'top', 'evolution', 'month', 'summary'
   ]);
-  assert.equal(slides[1].average, 2);
-  assert.equal(slides[1].change, 100);
-  assert.equal(slides[9].month.month, 3);
+  assert.equal(slides[2].average, 2);
+  assert.equal(slides[2].change, 100);
+  assert.equal(slides[10].month.month, 3);
 });
 
 test('a year without listens shows a single story', () => {

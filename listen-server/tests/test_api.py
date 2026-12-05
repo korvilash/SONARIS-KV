@@ -139,6 +139,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/wrapped", {"unlocked": True}, "alice")[0], 200)
         wrapped = get("wrapped/2025")
         self.assertEqual(wrapped["listen_count"], 2)
+        self.assertEqual(wrapped["first_listen"]["title"], "Track")
+        self.assertTrue(wrapped["first_listen"]["started_at"].startswith("2025-03-01T10:00:00"))
         self.assertEqual(wrapped["monthly"][2], {"month": 3, "listen_count": 2, "listened_seconds": 300})
         self.assertEqual(len(wrapped["monthly"]), 12)
         first = get("history?limit=1")
