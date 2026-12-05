@@ -7,3 +7,4 @@ node_modules/
 __pycache__/
 releases/*.blockmap
 releases/latest.yml
+releases/.icon-ico/

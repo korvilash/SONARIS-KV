@@ -144,7 +144,7 @@ npm install
 npm run package:windows
 ```
 
-The installer is created at `releases/Sonaris-KV-0.1.61-Instalador.exe`. Run it
+The installer is created at `releases/Sonaris-KV-1.0.0-Instalador.exe`. Run it
 once on the Windows PC: it installs for the current user and adds Desktop and
 Start menu shortcuts, so later launches start without unpacking anything. It
 does not require a separate browser or Node.js installation. The app starts a local-only web server on
