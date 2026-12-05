@@ -1,0 +1,8 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Android lo ejecuta cada cierto tiempo: si cerró Termux, vuelve a arrancar los servicios.
+export PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+export PATH="$PREFIX/bin:$PATH"
+export SVDIR="$PREFIX/var/service"
+export LOGDIR="$PREFIX/var/log"
+termux-wake-lock
+service-daemon start >/dev/null 2>&1

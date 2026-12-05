@@ -58,6 +58,7 @@ install_service() {
 }
 install_service sonaris-listen service-run
 install_service sonaris-listen-backup backup-run
+install_service sonaris-listen-watchdog watchdog-run
 
 cp "$TERMUX_DIR/sonaris-listen" "$PREFIX/bin/sonaris-listen"
 chmod 700 "$PREFIX/bin/sonaris-listen"
@@ -69,15 +70,39 @@ if [ ! -f "$BOOT_FILE" ]; then
   chmod 700 "$BOOT_FILE"
 fi
 
+# Android puede cerrar Termux entero: una tarea del sistema lo vuelve a levantar.
+REVIVE="$HOME/.termux/sonaris-listen-revive.sh"
+mkdir -p "$(dirname -- "$REVIVE")"
+cp "$TERMUX_DIR/revive" "$REVIVE"
+chmod 700 "$REVIVE"
+if ! { command -v termux-job-scheduler >/dev/null 2>&1 &&
+    timeout 30 termux-job-scheduler --job-id 8765 --period-ms 900000 --persisted true \
+      --battery-not-low false --script "$REVIVE" >/dev/null 2>&1; }; then
+  printf "Aviso: sin recuperación automática. Instala la app Termux:API y ejecuta: pkg install termux-api\n"
+fi
+
 # Arranca el supervisor en esta misma sesión, sin tener que reiniciar Termux.
 service-daemon start >/dev/null 2>&1 || true
 attempt=0
-until sv status sonaris-listen >/dev/null 2>&1; do
+# sv status falla también si solo le falta el registro: se mira que haya supervisor.
+until [ -e "$SVDIR/sonaris-listen/supervise/ok" ]; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 15 ]; then
     printf "\nInstalado. Cierra Termux por completo, vuelve a abrirlo y ejecuta: sonaris-listen pair\n"
     exit 0
   fi
+  sleep 1
+done
+# Un supervisor creado sin carpeta log/ no guarda registros hasta volver a nacer.
+for name in sonaris-listen sonaris-listen-backup; do
+  if [ ! -e "$SVDIR/$name/log/supervise/ok" ]; then
+    sv exit "$name" >/dev/null 2>&1 || true
+  fi
+done
+attempt=0
+until [ -e "$SVDIR/sonaris-listen-watchdog/supervise/ok" ] && sv up sonaris-listen >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
+  [ "$attempt" -lt 20 ] || break
   sleep 1
 done
 sonaris-listen restart

@@ -14,7 +14,7 @@ TERMUX_DIR="$SONARIS_LISTEN_PROJECT/listen-server/termux"
 cd "$SONARIS_LISTEN_PROJECT/listen-server"
 
 services() {
-  for name in sonaris-listen sonaris-listen-backup sonaris-listen-tunnel; do
+  for name in sonaris-listen sonaris-listen-backup sonaris-listen-watchdog sonaris-listen-tunnel; do
     if [ -x "$SVDIR/$name/run" ]; then
       sv "$1" "$name"
     fi
@@ -35,11 +35,13 @@ case "$command" in
   restore)
     [ "$#" -eq 1 ] || { printf "Uso: sonaris-listen restore RUTA_DEL_BACKUP\n" >&2; exit 2; }
     case "$1" in /*) source=$1 ;; *) source="$OLDPWD/$1" ;; esac
+    sv down sonaris-listen-watchdog 2>/dev/null || true
     sv down sonaris-listen-backup
     sv down sonaris-listen
     python -m app.backup restore "$source" --confirm
     sv up sonaris-listen
     sv up sonaris-listen-backup
+    sv up sonaris-listen-watchdog 2>/dev/null || true
     ;;
   update) exec sh "$TERMUX_DIR/update.sh" ;;
   tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;

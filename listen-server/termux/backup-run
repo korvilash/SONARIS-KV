@@ -2,11 +2,11 @@
 exec 2>&1
 . "$HOME/.config/sonaris-listen/env.sh"
 cd "$SONARIS_LISTEN_PROJECT/listen-server" || exit 1
-INTERVAL="${SONARIS_LISTEN_BACKUP_INTERVAL:-86400}"
+INTERVAL="${SONARIS_LISTEN_BACKUP_INTERVAL:-21600}"
 
 while :
 do
-  if python -m app.backup create; then
+  if python -m app.backup create --if-changed; then
     sleep "$INTERVAL"
   else
     printf "Sonaris Listen backup failed; retrying in one hour.\n"

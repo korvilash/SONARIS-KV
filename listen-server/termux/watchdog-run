@@ -1,0 +1,24 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runsv reinicia un proceso que muere; esto reinicia el que sigue vivo pero no responde.
+exec 2>&1
+. "$HOME/.config/sonaris-listen/env.sh"
+export SVDIR="$PREFIX/var/service"
+failures=0
+
+while :
+do
+  sleep 60
+  if python -c 'import os, urllib.request as u
+host = os.environ.get("SONARIS_LISTEN_HOST", "0.0.0.0")
+host = "127.0.0.1" if host in ("0.0.0.0", "") else host
+u.build_opener(u.ProxyHandler({})).open("http://%s:%s/healthz" % (host, os.environ.get("SONARIS_LISTEN_PORT", "8765")), timeout=20)' 2>/dev/null; then
+    failures=0
+  else
+    failures=$((failures + 1))
+    if [ "$failures" -ge 3 ]; then
+      printf "Sonaris Listen no responde; se reinicia.\n"
+      sv force-restart sonaris-listen
+      failures=0
+    fi
+  fi
+done

@@ -376,6 +376,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             traceback.print_exc(file=sys.stderr)
             status, content, extra = 500, {"detail": "Error interno de Sonaris Listen."}, {}
+            if self.path.startswith("/1/"):
+                # Sin `code`, Navidrome daría la escucha por enviada y la borraría de su cola.
+                status, content = 503, {"code": 503, "error": content["detail"]}
         self.reply(status, content, extra)
 
     def reply(self, status, content, headers):

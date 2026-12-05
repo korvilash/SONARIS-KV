@@ -502,6 +502,12 @@ class ApiTest(unittest.TestCase):
         # Repetirlo no crea más años.
         self.assertEqual(len(post(finish)[1]["editions"]), 2)
 
+    def test_a_server_failure_keeps_the_listen_in_navidrome_queue(self):
+        with mock.patch("app.navidrome.submit", side_effect=sqlite3.OperationalError("disk full")), \
+                mock.patch("traceback.print_exc"):
+            status, body, _ = self.forward()
+        self.assertEqual((status, body["code"]), (503, 503))
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

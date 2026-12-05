@@ -196,7 +196,8 @@
   function putPending(record) {
     return openDatabase().then(function (database) {
       return new Promise(function (resolve, reject) {
-        var transaction = database.transaction(STORE_NAME, 'readwrite');
+        // strict: en disco antes de darla por guardada, aunque se vaya la luz.
+        var transaction = database.transaction(STORE_NAME, 'readwrite', { durability: 'strict' });
         transaction.objectStore(STORE_NAME).put(record);
         transaction.oncomplete = resolve;
         transaction.onerror = function () {
@@ -316,6 +317,18 @@
       return again ? flush() : status;
     });
     return flushPromise;
+  }
+
+  // Si el servidor no estaba al iniciar sesión, se vuelve a intentar entrar.
+  var reconnectPending = null;
+  function keepAlive() {
+    if (config || !currentIdentity) return flush();
+    reconnectPending = reconnectPending || reconnect();
+    if (!reconnectPending) return flush();
+    return reconnectPending.then(function (status) {
+      reconnectPending = null;
+      return status;
+    });
   }
 
   function retryRejected() {
@@ -478,7 +491,13 @@
     currentIdentity = server && username ? identityKey(server, username) : null;
     verifiedConfigKey = null;
     var reconnecting = !config && currentIdentity && reconnect();
-    if (reconnecting) return reconnecting;
+    if (reconnecting) {
+      reconnectPending = reconnecting;
+      return reconnecting.then(function (status) {
+        reconnectPending = null;
+        return status;
+      });
+    }
     if (config && currentIdentity) {
       return verifyIdentity(config).then(function () {
         return flush();
@@ -534,10 +553,10 @@
   }
 
   if (root.addEventListener) {
-    root.addEventListener('online', function () { flush(); });
-    root.addEventListener('focus', function () { flush(); });
+    root.addEventListener('online', function () { keepAlive(); });
+    root.addEventListener('focus', function () { keepAlive(); });
   }
-  if (root.setInterval) root.setInterval(function () { flush(); }, 30000);
+  if (root.setInterval) root.setInterval(function () { keepAlive(); }, 30000);
 
   root.SonarisListen = {
     configure: configure,

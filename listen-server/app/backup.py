@@ -92,11 +92,22 @@ def restore_database(source_path: Path):
     print(f"Backup restaurado y verificado: {live_path}")
 
 
+def unchanged(folder: Path) -> bool:
+    """True si la base no se ha escrito desde la última copia de esa carpeta."""
+    live = database_path()
+    copies = sorted(folder.glob("listen-*.sqlite3"))
+    if not copies:
+        return False
+    written = [path.stat().st_mtime for path in (live, Path(str(live) + "-wal")) if path.exists()]
+    return bool(written) and max(written) < copies[-1].stat().st_mtime
+
+
 def main():
     parser = argparse.ArgumentParser(prog="python -m app.backup")
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create", help="Create a consistent SQLite backup")
     create.add_argument("--output", type=Path)
+    create.add_argument("--if-changed", action="store_true", help="Omitir si no hay datos nuevos")
     verify = commands.add_parser("verify", help="Check a SQLite backup")
     verify.add_argument("path", type=Path)
     restore = commands.add_parser("restore", help="Restore a backup while the API is stopped")
@@ -106,6 +117,8 @@ def main():
 
     if args.command == "create":
         destination = args.output or default_destination()
+        if args.if_changed and unchanged(destination.parent):
+            return
         backup_database(destination)
     elif args.command == "verify":
         check_integrity(args.path.expanduser().resolve())

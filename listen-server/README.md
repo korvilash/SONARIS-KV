@@ -146,6 +146,22 @@ La "primera canción del año" del Wrapped es la primera escucha desde el 1 de e
 
 ## Para que Android no lo detenga
 
+El instalador deja tres defensas: `runsv` reinicia Listen si muere, un vigilante
+lo reinicia si deja de responder y, con Termux:API, una tarea de Android cada 15
+minutos vuelve a levantar los servicios si el sistema cerró Termux. Aun así:
+
+- En Android 12 o posterior, activa **Desactivar restricciones de procesos
+  secundarios** en las opciones de desarrollador.
+- Tras reiniciar el teléfono, desbloquéalo una vez.
+
+## Qué pasa con las escuchas si algo falla
+
+Cada escucha aceptada ya está en disco (SQLite WAL con `synchronous=FULL`). Si
+Listen está apagado o falla, Sonaris KV la guarda en su cola y Navidrome en la
+suya, y la reenvían después. Las copias se hacen cada 6 horas si hay datos
+nuevos; están en el mismo teléfono, así que copia alguna fuera de él.
+
+
 - Desactiva la optimización de batería para Termux.
 - Para arrancar al encender el teléfono, instala **Termux:Boot** desde la misma
   fuente y ábrelo una vez; el instalador ya dejó el script en
