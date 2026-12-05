@@ -106,7 +106,7 @@ def wrapped(connection, user_id: str, year: int) -> dict:
         "SELECT track_id, title, artist, album, started_at "
         f"FROM listens WHERE {where} ORDER BY started_at, id LIMIT 1", parameters
     ).fetchone()
-    top_tracks = ranking(connection, user_id, "tracks", start, end, 10)
+    top_tracks = ranking(connection, user_id, "tracks", start, end, 20)
     return {
         **extras(connection, user_id, where, parameters, start, top_tracks),
         "first_listen": None if first is None else {

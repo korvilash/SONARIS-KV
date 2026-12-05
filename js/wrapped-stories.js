@@ -47,14 +47,21 @@
       slides.push({ type: 'clock', parts: insights.dayParts(data.hours, -now.getTimezoneOffset() / 60) });
     }
     SUBJECTS.forEach(function (subject) {
+      if (subject.key === 'tracks') return;
       var list = data[subject.list] || [];
       if (list.length >= 2) slides.push({ type: 'quiz', subject: subject, items: list.slice(0, 4) });
       if (list.length) slides.push({ type: 'winner', subject: subject, item: list[0] });
     });
-    if (data.top_track_first && data.top_tracks && data.top_tracks[0]) {
+    var songs = data.top_tracks || [];
+    for (var place = Math.min(3, songs.length); place >= 1; place -= 1) {
+      slides.push({ type: 'countdown', place: place, song: songs[place - 1] });
+    }
+    if (songs.length) slides.push({ type: 'topsongs', items: songs.slice(0, 20) });
+    if (data.top_track_first && songs[0]) {
       slides.push({ type: 'songstory', song: data.top_tracks[0], since: data.top_track_first });
     }
     SUBJECTS.forEach(function (subject) {
+      if (subject.key === 'tracks') return;
       var list = data[subject.list] || [];
       if (list.length) slides.push({ type: 'top', subject: subject, items: list.slice(0, 5) });
     });
@@ -90,7 +97,7 @@
     return element;
   }
 
-  // options: { data, previous, userName, artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
+  // options: { data, previous, userName, covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
   function open(options) {
     var data = options.data;
     var slides = buildSlides(data, options.previous, new Date());
@@ -101,6 +108,14 @@
     var closed = false;
     var answers = {};
     var timers = [];
+    var expanded = false;
+    // Portadas al azar para la ruleta de la cuenta atrás.
+    var pool = [];
+    if (options.covers) {
+      options.covers().then(function (images) {
+        pool = images.map(function (image) { return image.src; }).filter(Boolean);
+      }).catch(function () { /* La ruleta usa colores. */ });
+    }
     var opener = document.activeElement;
     var shell = document.getElementById('app-shell');
     // Si había música sonando se pausa y se retoma al cerrar.
@@ -212,6 +227,10 @@
     }
 
     function go(target) {
+      if (expanded) {
+        expanded = false;
+        setHeld(false);
+      }
       index = Math.max(0, Math.min(slides.length - 1, target));
       elapsed = 0;
       fills.forEach(function (fill, position) { fill.style.width = position < index ? '100%' : '0%'; });
@@ -295,6 +314,59 @@
       document.body.appendChild(link);
       link.click();
       link.remove();
+    }
+
+    // Ruleta de portadas que frena y se detiene en la canción.
+    function roulette(parent, slide, page) {
+      var wheel = node('div', 'stories-roulette');
+      var spin = node('img', 'stories-roulette-cover');
+      spin.alt = '';
+      wheel.appendChild(spin);
+      reveal(parent, wheel);
+      var status = text(parent, 'stories-subtitle', 'Buscando…');
+      var step = 0;
+      var steps = 22;
+
+      function show() {
+        wheel.textContent = '';
+        wheel.className = 'stories-roulette is-found';
+        wheel.appendChild(art('tracks', slide.song, 'is-large'));
+        status.textContent = '';
+        var number1 = node('p', 'stories-place', '#' + slide.place);
+        page.insertBefore(number1, wheel);
+        text(page, 'stories-title', slide.song.title);
+        text(page, 'stories-subtitle', slide.song.artist);
+        text(page, 'stories-pill', plays(slide.song.listen_count));
+        if (slide.place === 1) confetti();
+      }
+
+      var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function turn() {
+        step += 1;
+        if (step > steps || still) return show();
+        if (pool.length) spin.src = pool[Math.floor(Math.random() * pool.length)];
+        wheel.className = 'stories-roulette is-spinning is-tone-' + (step % 4);
+        timers.push(root.setTimeout(turn, 60 + Math.pow(step / steps, 3) * 320));
+      }
+      turn();
+    }
+
+    function showAll(items) {
+      expanded = true;
+      setHeld(true);
+      stage.textContent = '';
+      var page = node('div', 'stories-page stories-scroll');
+      stage.appendChild(page);
+      page.appendChild(node('p', 'stories-title', 'Tu top ' + items.length));
+      rows(page, 'tracks', items);
+      var back = node('button', 'stories-option is-main', 'Volver');
+      back.type = 'button';
+      back.addEventListener('click', function () {
+        expanded = false;
+        setHeld(false);
+        render();
+      });
+      page.appendChild(back);
     }
 
     function rows(parent, kind, items) {
@@ -431,6 +503,18 @@
         text(parent, 'stories-huge is-word', slide.personality.name);
         text(parent, 'stories-subtitle', slide.personality.why);
       },
+      countdown: function (parent, slide) {
+        text(parent, 'stories-note', slide.place === 1 ? 'Y tu canción más escuchada es…'
+          : 'Tu canción número ' + slide.place + ' es…');
+        roulette(parent, slide, parent);
+      },
+      topsongs: function (parent, slide) {
+        text(parent, 'stories-title', 'Tus canciones');
+        rows(parent, 'tracks', slide.items.slice(0, 5));
+        if (slide.items.length > 5) {
+          action(parent, 'Ver mi top ' + slide.items.length, function () { showAll(slide.items); });
+        }
+      },
       empty: function (parent) {
         text(parent, 'stories-title', 'Sin escuchas en ' + data.year);
         text(parent, 'stories-note', 'Cuando escuches música aparecerá aquí tu año.');
@@ -518,13 +602,26 @@
       },
       summary: function (parent) {
         text(parent, 'stories-title', 'Mi ' + data.year + ' en Sonaris');
+        var faces = node('div', 'stories-faces');
+        (data.top_artists || []).slice(0, 3).forEach(function (artist) {
+          faces.appendChild(art('artists', artist, 'is-medium'));
+        });
+        reveal(parent, faces);
+        var sleeves = node('div', 'stories-sleeves');
+        (data.top_tracks || []).slice(0, 5).forEach(function (track) {
+          sleeves.appendChild(art('tracks', track, 'is-small'));
+        });
+        reveal(parent, sleeves);
         var columns = node('div', 'stories-summary');
         [['Top artistas', 'artists', data.top_artists], ['Top canciones', 'tracks', data.top_tracks]]
           .forEach(function (group) {
             var column = node('div', '');
             column.appendChild(node('span', 'stories-label', group[0]));
             (group[2] || []).slice(0, 5).forEach(function (item, position) {
-              column.appendChild(node('strong', '', (position + 1) + '  ' + nameOf(group[1], item)));
+              var entry = node('span', 'stories-summary-row');
+              entry.appendChild(art(group[1], item, 'is-tiny'));
+              entry.appendChild(node('strong', '', (position + 1) + '  ' + nameOf(group[1], item)));
+              column.appendChild(entry);
             });
             columns.appendChild(column);
           });
@@ -590,7 +687,7 @@
     var press = null;
     var wasHeld = false;
     stage.addEventListener('pointerdown', function (event) {
-      if (event.target.closest('button')) return;
+      if (event.target.closest('button, .stories-scroll')) return;
       wasHeld = held;
       press = { at: Date.now(), x: event.clientX };
       setHeld(true);

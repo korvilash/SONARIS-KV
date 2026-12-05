@@ -633,6 +633,7 @@
           root.SonarisWrappedStories.open({
             data: Object.assign({}, wrapped, { details: details }),
             createPlaylist: options.createPlaylist,
+            covers: options.covers,
             previous: previous,
             userName: options.userName && options.userName(),
             artwork: options.artwork,

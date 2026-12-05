@@ -23,6 +23,17 @@ test('stories follow the order of a year recap and skip what has no data', () =>
   assert.equal(slides[10].month.month, 3);
 });
 
+test('songs are revealed as a countdown before the full list', () => {
+  const songs = ['Uno', 'Dos', 'Tres', 'Cuatro'].map((title) => ({ title, artist: 'A', listen_count: 1 }));
+  const slides = Stories.buildSlides({
+    year: 2026, listen_count: 4, listened_seconds: 60, monthly, top_artists: [], top_albums: [], top_tracks: songs
+  }, null, new Date('2026-02-01T00:00:00Z'));
+  assert.deepEqual(slides.filter((slide) => slide.type === 'countdown').map((slide) => [slide.place, slide.song.title]),
+    [[3, 'Tres'], [2, 'Dos'], [1, 'Uno']]);
+  assert.equal(slides.find((slide) => slide.type === 'topsongs').items.length, 4);
+  assert.ok(!slides.some((slide) => slide.type === 'quiz'));
+});
+
 test('a year without listens shows a single story', () => {
   assert.deepEqual(Stories.buildSlides({ year: 2025, listen_count: 0, monthly: [] }, null, new Date()),
     [{ type: 'empty' }]);

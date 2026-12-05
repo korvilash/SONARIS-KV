@@ -101,7 +101,7 @@
   }
   // Género y año de las canciones más escuchadas, según Navidrome.
   function wrappedTrackDetails(tracks) {
-    return Promise.all((tracks || []).map(function (track) {
+    return Promise.all((tracks || []).slice(0, 10).map(function (track) {
       return api.search(track.title + ' ' + track.artist).then(function (found) {
         var song = found.song.filter(function (entry) { return entry.id === track.track_id; })[0] || {};
         return { genre: song.genre || '', year: Number(song.year) || 0, listen_count: track.listen_count };
