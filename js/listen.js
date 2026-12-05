@@ -4,6 +4,7 @@
   var CONFIG_KEY = 'sonaris-kv.listen-config.v1';
   // Dirección e identidad (sin secretos) para volver a entrar con Navidrome.
   var LOGIN_KEY = 'sonaris-kv.listen-login.v1';
+  var OPT_OUT_KEY = 'sonaris-kv.listen-optout';
   var sessionProof = null;
   var DATABASE_NAME = 'sonaris-kv-listen';
   var STORE_NAME = 'outbox';
@@ -238,6 +239,15 @@
     }
     return send(targetConfig.endpoint + path, options).then(function (response) {
       if (!response.ok) {
+        // Social explica sus rechazos (nick en uso, etc.).
+        if (path === '/api/v1/social' && response.status !== 401) {
+          return response.json().catch(function () { return {}; }).then(function (content) {
+            var refused = new Error(content.detail && content.detail !== 'Not Found' ? content.detail :
+              'Tu Sonaris Listen no admite Social. Actualízalo.');
+            refused.status = response.status;
+            throw refused;
+          });
+        }
         var error = new Error(response.status === 401
           ? 'Este dispositivo ya no está autorizado. Vuelve a conectarlo con un código nuevo.'
           : 'La API de Sonaris Listen respondió con HTTP ' + response.status + '.');
@@ -347,6 +357,8 @@
     try {
       root.localStorage.removeItem(CONFIG_KEY);
       root.localStorage.removeItem(LOGIN_KEY);
+      // Quien se desconecta a propósito no se vuelve a conectar solo.
+      root.localStorage.setItem(OPT_OUT_KEY, '1');
     } catch (error) {
       return error;
     }
@@ -457,6 +469,7 @@
     return enroll(endpoint, '/api/v1/login', { salt: proof.salt, token: proof.token }, persist)
       .then(function (result) {
         try {
+          root.localStorage.removeItem(OPT_OUT_KEY);
           root.localStorage.setItem(LOGIN_KEY, JSON.stringify({
             endpoint: endpoint, identity: identity, persist: Boolean(persist)
           }));
@@ -484,13 +497,41 @@
     });
   }
 
+  // Sin configurar nada: se busca Listen junto al propio Navidrome. La prueba de
+  // sesión solo viaja a ese mismo equipo.
+  function discover() {
+    var server;
+    try {
+      if (root.localStorage.getItem(OPT_OUT_KEY)) return null;
+      server = new root.URL(currentIdentityServer);
+    } catch (error) {
+      return null;
+    }
+    if (!sessionProof) return null;
+    var candidates = [currentIdentityServer.replace(/\/+$/, '') + '/listen'];
+    if (isPrivateHost(server.hostname)) candidates.push('http://' + server.hostname + ':' + DEFAULT_PORT);
+    var identity = currentIdentity;
+    function attempt(index) {
+      var endpoint = candidates[index];
+      if (!endpoint || identity !== currentIdentity) return Promise.resolve(getStatus());
+      if (checkTarget(endpoint)) return attempt(index + 1);
+      return send(endpoint + '/healthz', { method: 'GET' }).then(function (response) {
+        return response.ok ? response.json() : null;
+      }).then(function (health) {
+        if (!health || health.service !== 'sonaris-listen') return attempt(index + 1);
+        return login(endpoint, false).then(function (result) { return result.status; });
+      }).catch(function () { return attempt(index + 1); });
+    }
+    return attempt(0);
+  }
+
   function setIdentity(server, username, proof) {
     sessionProof = proof || null;
     currentIdentityServer = server ? String(server).trim() : null;
     currentIdentityUsername = username ? String(username).trim() : null;
     currentIdentity = server && username ? identityKey(server, username) : null;
     verifiedConfigKey = null;
-    var reconnecting = !config && currentIdentity && reconnect();
+    var reconnecting = !config && currentIdentity && (reconnect() || discover());
     if (reconnecting) {
       reconnectPending = reconnecting;
       return reconnecting.then(function (status) {
@@ -589,6 +630,13 @@
     },
     getActivity: function (limit) {
       return query('/api/v1/me/activity', { limit: limit || 20 });
+    },
+    social: function (change) {
+      if (!config) return Promise.reject(new Error('Sonaris Listen no está conectado.'));
+      var target = config;
+      return verifyIdentity(target).then(function () {
+        return apiRequest(target, '/api/v1/social', change);
+      });
     },
     getWrappedState: function () {
       return request('/api/v1/wrapped');

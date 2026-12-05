@@ -60,15 +60,10 @@ desktop interface:
   temporary playlists owned by their account when leaving; the room owner
   removes the room state, and expired session data is swept after missed
   heartbeats.
-- Requires a one-time Sonaris-KV nickname after the first Navidrome login and
-  adds a Social section to find profiles on that same server, send/accept friend
-  requests, and see friends' listening status while they are connected. Users
-  can change their nickname in Social. Social profiles and listening status
-  use public Navidrome playlists, so their metadata may be visible to users of
-  that server. These persistent profile playlists store friendship and request
-  data and are kept separate from Ritmo's temporary room playlists. Ritmo hosts
-  can invite added friends directly, and recipients can accept invitations in
-  Ritmo without entering a room code.
+- Adds a Social section stored on Sonaris Listen (no Navidrome playlists):
+  a nickname nobody else can use, friend requests, presence and the song a
+  friend is playing, visible only to friends. Social needs Sonaris Listen; music
+  keeps working without it. Ritmo hosts can invite added friends directly.
 - Refreshes the desktop presentation of Ritmo and Social with clear room,
   participant, invitation, friendship, request, and listening states, while
   preserving their existing interaction flows.
@@ -155,7 +150,7 @@ npm install
 npm run package:windows
 ```
 
-The executable is created at `releases/Sonaris-KV-0.1.48-Windows.exe`. Copy it
+The executable is created at `releases/Sonaris-KV-0.1.49-Windows.exe`. Copy it
 to the Windows PC and double-click it; it does not require a separate browser
 or Node.js installation. The app starts a local-only web server on
 `http://127.0.0.1:38765`, so allow that origin in Navidrome's CORS settings if
@@ -163,15 +158,13 @@ the server rejects desktop connections. The port must be available. Windows may 
 not code-signed. The prebuilt executable is available from the
 [GitHub Releases page](https://github.com/korvilash/SONARIS-KV/releases/latest).
 
-After connecting to Navidrome for the first time, choose a nick to create the
-account's one Sonaris-KV profile. Open Social to find another profile on the
-same Navidrome server and send a friend request, which can be accepted or
-rejected; the Social tab shows how many are waiting. You can play the song a
-friend is listening to. Nicknames must be unique among
-the profiles visible on that server; use the Social section to change your
-nickname. Your current song is shared while you are connected. Profile metadata
-and listening status are stored in public Navidrome playlist comments and may
-be visible to other users of that server.
+Social needs a Sonaris Listen server. Sonaris looks for it automatically at
+`<your Navidrome address>/listen` (or port 8765 on a local network); you can also
+connect it from the Listen tab. Choose a nick once: it cannot be repeated,
+ignoring case, accents and spaces. Connecting also records your listens in
+Listen. Profiles and friendships from older versions are moved automatically
+and the old playlist is deleted; a friendship is restored once both people have
+updated.
 
 To use Ritmo, open its section and create a room. You can still enter an
 eight-character code / Sonaris-KV invitation, or invite an existing friend

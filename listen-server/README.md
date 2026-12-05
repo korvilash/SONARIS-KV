@@ -203,6 +203,21 @@ existe.
 La conexión HTTP es solo para una red local de confianza (o una VPN como
 Tailscale). **No reenvíes el puerto 8765 a Internet.**
 
+## Social y acceso para tus amigos
+
+Social (nicks, amistades y canción actual) se guarda en esta base. La API es
+`GET`/`POST /api/v1/social` y solo modifica la cuenta del token.
+
+La app busca Listen en `<dirección de Navidrome>/listen`. Si publicas Navidrome
+con nginx, añade dentro de su bloque `server` y recarga con `nginx -s reload`:
+
+```nginx
+location /listen/ {
+    proxy_pass http://127.0.0.1:8765/;
+    proxy_set_header CF-Connecting-IP $remote_addr;
+}
+```
+
 ## Acceso desde fuera de casa (Cloudflare Tunnel)
 
 La API pasa a escuchar solo en `127.0.0.1` y no se abren puertos en el router.

@@ -508,6 +508,54 @@ class ApiTest(unittest.TestCase):
             status, body, _ = self.forward()
         self.assertEqual((status, body["code"]), (503, 503))
 
+    def social(self, user, action=None, **data):
+        body = None if action is None else {"action": action, **data}
+        status, content, _ = self.call("/api/v1/social", body, user)
+        return status, content
+
+    def seen(self, user, other):
+        return next(item for item in self.social(user)[1]["users"] if item["username"] == other)
+
+    def test_social_nicknames_are_unique_ignoring_case_accents_and_spaces(self):
+        self.assertEqual(self.social("alice", "create", nickname="Lúna Roja")[0], 200)
+        for copy in ("luna roja", "LUNAROJA", "  Luna\u200b Roja "):
+            self.assertIn(self.social("bob", "create", nickname=copy)[0], (409, 422), copy)
+        self.assertEqual(self.social("bob", "create", nickname="Sol")[0], 200)
+        self.assertEqual(self.social("bob", "nickname", nickname="luna roja")[0], 409)
+        self.assertEqual(self.social("alice", "nickname", nickname="LUNA ROJA")[0], 200)
+
+    def test_social_friendship_needs_both_sides_and_hides_songs_from_others(self):
+        self.social("alice", "create", nickname="Luna")
+        self.social("bob", "create", nickname="Sol")
+        song = {"title": "Tema", "artist": "A", "playing": True}
+        self.social("alice", "presence", listening=song)
+        self.assertEqual((self.seen("bob", "alice")["online"], self.seen("bob", "alice")["listening"]), (True, None))
+        self.social("bob", "request", target="alice")
+        self.assertEqual(self.social("bob", "accept", target="alice")[0], 409)
+        self.assertTrue(self.seen("alice", "bob")["incomingRequest"])
+        self.social("alice", "reject", target="bob")
+        self.assertTrue(self.seen("bob", "alice")["declined"])
+        self.social("alice", "request", target="bob")
+        self.assertTrue(self.seen("bob", "alice")["isFriend"])
+        self.assertEqual(self.seen("bob", "alice")["listening"]["title"], "Tema")
+        self.social("alice", "remove", target="bob")
+        self.assertFalse(self.seen("bob", "alice")["isFriend"])
+        self.social("bob", "request", target="alice")
+        self.assertTrue(self.seen("alice", "bob")["incomingRequest"])
+        self.social("alice", "offline")
+        self.assertFalse(self.seen("bob", "alice")["online"])
+
+    def test_social_imports_old_friendships_only_when_both_bring_them(self):
+        self.social("alice", "create", nickname="Luna")
+        self.social("alice", "import", targets=["bob"])
+        self.social("bob", "create", nickname="Sol")
+        self.assertTrue(self.seen("bob", "alice")["incomingRequest"])
+        self.social("bob", "import", targets=["alice"])
+        self.assertTrue(self.seen("alice", "bob")["isFriend"])
+
+    def test_social_requires_a_token(self):
+        self.assertEqual(self.call("/api/v1/social")[0], 401)
+
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)

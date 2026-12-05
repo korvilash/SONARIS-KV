@@ -340,3 +340,22 @@ test('a token is accepted from any URL registered for the account', async () => 
   await fixture.listen.configure('192.168.1.25', 'token', false);
   assert.equal(fixture.listen.isConfigured(), true);
 });
+
+test('finds Listen next to Navidrome without any setup, and respects forgetting it', async () => {
+  const fixture = createListen({
+    fetch(url) {
+      const body = url.endsWith('/healthz') ? { service: 'sonaris-listen' }
+        : url.endsWith('/api/v1/login') ? { token: 'listen-token' }
+          : { navidrome_server: 'https://music.example.test', navidrome_username: 'listener' };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    }
+  });
+  const proof = () => ({ salt: 'abc123', token: 'proof' });
+  await fixture.listen.setIdentity('https://music.example.test', 'listener', proof);
+  assert.equal(fixture.listen.getEndpoint(), 'https://music.example.test/listen');
+  await fixture.listen.forget();
+  fixture.requests.length = 0;
+  await fixture.listen.setIdentity('https://music.example.test', 'listener', proof);
+  assert.equal(fixture.listen.isConfigured(), false);
+  assert.equal(fixture.requests.length, 0);
+});

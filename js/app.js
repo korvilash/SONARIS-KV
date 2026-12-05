@@ -2180,6 +2180,44 @@
       });
     }
 
+    if (!snapshot.hasProfile) {
+      var setup = text('section', 'social-section social-discovery-section', '');
+      if (!snapshot.ready) {
+        setup.appendChild(text('h3', 'social-subheading', 'Social necesita Sonaris Listen'));
+        setup.appendChild(text('p', 'social-copy', snapshot.error ||
+          'Conéctalo en la pestaña Listen y vuelve aquí. Tu música sigue funcionando igual.'));
+      } else {
+        setup.appendChild(text('h3', 'social-subheading', 'Elige tu nick'));
+        setup.appendChild(text('p', 'social-copy', 'Es único: nadie más puede tener el mismo.'));
+        var setupForm = text('form', 'social-search', '');
+        var setupInput = document.createElement('input');
+        setupInput.type = 'text';
+        setupInput.minLength = 2;
+        setupInput.maxLength = 24;
+        setupInput.value = snapshot.suggestedNickname || '';
+        setupInput.setAttribute('aria-label', 'Nick');
+        setupInput.setAttribute('data-social-focus', 'nickname-new');
+        var setupButton = text('button', 'primary-button social-action', 'Crear mi perfil');
+        setupButton.type = 'submit';
+        setupForm.appendChild(setupInput);
+        setupForm.appendChild(setupButton);
+        setupForm.addEventListener('submit', function (event) {
+          event.preventDefault();
+          setupButton.disabled = true;
+          social.createProfile(setupInput.value).then(function () {
+            setMessage('');
+          }).catch(function (error) {
+            setMessage(error.message);
+            setupButton.disabled = false;
+          });
+        });
+        setup.appendChild(setupForm);
+      }
+      panel.appendChild(setup);
+      items.appendChild(panel);
+      return;
+    }
+
     var profileHero = document.createElement('header');
     profileHero.className = 'social-profile-hero';
     var profileIdentity = document.createElement('div');
@@ -2206,7 +2244,7 @@
     profileCopy.appendChild(text('p', 'ritmo-eyebrow', 'PERFIL SONARIS-KV'));
     profileCopy.appendChild(text('h2', '', snapshot.profile ? snapshot.profile.nickname : 'Perfil social'));
     profileCopy.appendChild(text('p', 'social-copy',
-      'Tu nick es único en este servidor de Navidrome.'));
+      'Tu nick es único: nadie más puede usarlo.'));
     profileIdentity.appendChild(profileCopy);
     profileHero.appendChild(profileIdentity);
     profileHero.appendChild(metrics);
@@ -2235,7 +2273,7 @@
       profileHero.appendChild(nicknameForm);
     }
     profileHero.appendChild(text('p', 'social-warning',
-      'Mientras estás conectado, tu perfil y la canción que escuchas son visibles para los usuarios de este servidor.'));
+      'Tu nick lo ven los usuarios de este servidor; la canción que escuchas, solo tus amigos.'));
     panel.appendChild(profileHero);
 
     var friendsSection = document.createElement('section');
@@ -3321,7 +3359,7 @@
     rememberSessionButton.disabled = true;
     api.ping().then(function () {
       var connectedApi = api;
-      SonarisListen.setIdentity(serverUrl, username, function () {
+      var listenReady = SonarisListen.setIdentity(serverUrl, username, function () {
         return connectedApi.sessionProof();
       });
       if (typeof SonarisKVPlayer.setVolumePreferenceContext === 'function') {
@@ -3346,12 +3384,20 @@
       });
       social = SonarisKVSocial.create({
         api: connectedApi,
+        listen: SonarisListen,
         player: SonarisKVPlayer,
         username: username,
         onChange: handleSocialChange
       });
       socialSearchQuery = '';
-      return adminRoleRequest.then(function () { return social.initialize(); }).then(function () {
+      // Social vive en Listen: se le da un momento para conectar sin frenar la entrada.
+      var listenSoon = Promise.race([
+        Promise.resolve(listenReady).catch(function () {}),
+        new Promise(function (resolve) { window.setTimeout(resolve, 6000); })
+      ]);
+      return Promise.all([adminRoleRequest, listenSoon]).then(function () {
+        return social.initialize();
+      }).then(function () {
         if (shouldRememberSession) {
           storageError = SonarisLoginStorage.save({
             serverUrl: serverUrl,
@@ -3384,7 +3430,11 @@
       }).then(function () {
         stopWelcomeGallery(true);
         if (storageError) logLoginStorageError(storageError);
-        if (!socialSnapshot.hasProfile) {
+        if (socialSnapshot.ready && !socialSnapshot.hasProfile) {
+          socialProfileNickname.value = socialSnapshot.suggestedNickname || '';
+          if (socialSnapshot.suggestedNickname) {
+            socialProfileError.textContent = 'Tu nick anterior ya está en uso. Elige otro.';
+          }
           connectForm.hidden = true;
           connectGallery.hidden = true;
           connectView.classList.remove('has-connect-gallery');

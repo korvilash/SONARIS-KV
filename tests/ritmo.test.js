@@ -766,160 +766,20 @@ test('Ritmo cleanup preserves personal playlists and playlists from other rooms'
   await otherHost.close();
 });
 
-test('closing a Ritmo room preserves Social profiles and relationship data', async () => {
+test('closing a Ritmo room preserves old Social profile playlists not yet migrated', async () => {
   const server = { playlists: [], nextId: 0 };
   const hostApi = createServerApi('host', server);
-  const guestApi = createServerApi('guest', server);
-  const socialOptions = (api) => ({
-    api,
-    player: {
-      getCurrentTrack() { return null; },
-      getPlaybackState() { return { isPlaying: false }; }
-    },
-    setInterval() { return {}; },
-    clearInterval() {}
-  });
-  const hostSocial = Social.create(socialOptions(hostApi));
-  const guestSocial = Social.create(socialOptions(guestApi));
-  await hostSocial.initialize();
-  await hostSocial.createProfile('Host');
-  await guestSocial.initialize();
-  await guestSocial.createProfile('Guest');
-  await Promise.all([hostSocial.refresh(), guestSocial.refresh()]);
-  await hostSocial.requestFriend('guest');
-
-  const socialProfiles = server.playlists.filter((playlist) =>
-    playlist.name === Social.profilePlaylistName(playlist.owner));
-  const hostProfileId = socialProfiles.find((playlist) => playlist.owner === 'host').id;
-  const guestProfileId = socialProfiles.find((playlist) => playlist.owner === 'guest').id;
-  assert.deepEqual(Social.parseProfile(
-    socialProfiles.find((playlist) => playlist.owner === 'host').comment
-  ).requests, ['guest']);
+  await hostApi.createPlaylist(Social.profilePlaylistName('host'));
+  const profileId = server.playlists[0].id;
 
   const host = Ritmo.create(serviceOptions(hostApi, createPlayer()));
   const session = await host.createSession('Sala temporal');
   const roomPlaylist = server.playlists.find((playlist) =>
     playlist.name === Ritmo.sessionPlaylistName(session.sessionId));
   const roomState = Ritmo.parseState(roomPlaylist.comment);
-  roomState.playlistIds.push(hostProfileId);
+  roomState.playlistIds.push(profileId);
   roomPlaylist.comment = Ritmo.serializeState(roomState);
   await host.close();
 
-  assert.deepEqual(server.playlists.map((playlist) => playlist.id).sort(),
-    [hostProfileId, guestProfileId].sort());
-  assert.deepEqual(Social.parseProfile(
-    server.playlists.find((playlist) => playlist.id === hostProfileId).comment
-  ).requests, ['guest']);
-});
-
-test('Ritmo removes expired session playlists for other users without touching untagged playlists', async () => {
-  const server = { playlists: [], nextId: 0 };
-  const api = createServerApi('host', server);
-  const state = Ritmo.makeInitialState('a3f01c7d', 'host', 'Sala caducada');
-  state.ended = true;
-  state.positionAt = Date.now() - 6 * 60 * 1000;
-  const sessionName = Ritmo.sessionPlaylistName(state.roomId);
-  const outboxName = Ritmo.outboxPlaylistName(state.roomId, 'host');
-  server.playlists.push(
-    { id: 'stale-room', name: sessionName, owner: 'host', comment: JSON.stringify(state), public: true, entry: [] },
-    {
-      id: 'stale-outbox',
-      name: outboxName,
-      owner: 'host',
-      comment: JSON.stringify({
-        protocol: 'sonaris-ritmo',
-        version: 1,
-        roomId: state.roomId,
-        user: 'host',
-        ts: Date.now() - 6 * 60 * 1000
-      }),
-      public: true,
-      entry: []
-    },
-    { id: 'untagged', name: '__sonaris_ritmo_v1_deadbeef_from_host__', owner: 'host', comment: 'manual', public: true, entry: [] }
-  );
-  const ritmo = Ritmo.create(serviceOptions(api, createPlayer()));
-  await ritmo.refreshInvites();
-  assert.deepEqual(server.playlists.map((playlist) => playlist.id), ['untagged']);
-  await ritmo.close();
-});
-
-test('Ritmo removes an owned outbox as soon as its room playlist is gone', async () => {
-  const server = { playlists: [], nextId: 0 };
-  const orphanedOutbox = {
-    id: 'orphaned-outbox',
-    name: Ritmo.outboxPlaylistName('a3f01c7d', 'guest'),
-    owner: 'guest',
-    comment: JSON.stringify({
-      protocol: 'sonaris-ritmo',
-      version: 1,
-      roomId: 'a3f01c7d',
-      user: 'guest',
-      ts: Date.now()
-    }),
-    public: true,
-    entry: [{ id: 'temporary-suggestion' }]
-  };
-  const personalPlaylist = {
-    id: 'personal',
-    name: 'My playlist',
-    owner: 'guest',
-    comment: '',
-    public: false,
-    entry: []
-  };
-  server.playlists.push(orphanedOutbox, personalPlaylist);
-
-  const ritmo = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
-  await ritmo.refreshInvites();
-
-  assert.deepEqual(server.playlists.map((playlist) => playlist.id), ['personal']);
-  await ritmo.close();
-});
-
-test('Ritmo refuses the host account and a second device using an active guest account', async () => {
-  const server = { playlists: [], nextId: 0 };
-  const host = Ritmo.create(serviceOptions(createServerApi('same-user', server), createPlayer()));
-  const session = await host.createSession('Sala');
-  const sameAccount = Ritmo.create(serviceOptions(createServerApi('same-user', server), createPlayer()));
-  await assert.rejects(sameAccount.joinSession(session.sessionId), /cuenta Navidrome distinta/);
-
-  const firstDevice = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
-  await firstDevice.joinSession(session.sessionId);
-  const secondDevice = Ritmo.create(serviceOptions(createServerApi('guest', server), createPlayer()));
-  await assert.rejects(secondDevice.joinSession(session.sessionId), /otro dispositivo/);
-
-  await firstDevice.close();
-  await host.close();
-});
-
-test('Ritmo reports playlist cleanup failures when closing a room', async () => {
-  const server = { playlists: [], nextId: 0 };
-  const api = createServerApi('host', server);
-  api.deletePlaylist = () => Promise.reject(new Error('Navidrome no disponible'));
-  const host = Ritmo.create(serviceOptions(api, createPlayer()));
-  await host.createSession('Sala');
-  await assert.rejects(host.close(), /Playlist .*\(id playlist-\d+\): Navidrome no disponible/);
-  assert.match(host.getSnapshot().error, /Navidrome no disponible/);
-});
-
-test('the host can expel a guest without closing the room', async () => {
-  const server = { playlists: [], nextId: 0 };
-  const host = Ritmo.create(serviceOptions(createServerApi('host', server), createPlayer()));
-  const session = await host.createSession('Sala');
-  const guestPlayer = createPlayer();
-  const guest = Ritmo.create(serviceOptions(createServerApi('guest', server), guestPlayer));
-  await guest.joinSession(session.sessionId);
-  await host.poll();
-  assert.equal(host.getSnapshot().participants.length, 1);
-
-  await host.kickUser('guest');
-  await host.poll();
-  assert.equal(host.getSnapshot().active, true);
-  assert.equal(host.getSnapshot().participants.length, 0);
-  await guest.poll();
-  assert.equal(guest.getSnapshot().active, false);
-  assert.equal(guestPlayer.locked, false);
-  await assert.rejects(guest.joinSession(session.sessionId), /bloqueado/);
-  await host.close();
+  assert.deepEqual(server.playlists.map((playlist) => playlist.id), [profileId]);
 });

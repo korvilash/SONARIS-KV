@@ -98,10 +98,13 @@ python run.py
   reenvía a un Navidrome fijado en el servidor (variable o cuentas admin), nunca
   a una dirección elegida por el cliente. Mantener HTTPS fuera de la red local.
 - El token de Listen solo se guarda en el dispositivo si el usuario lo elige.
-- Ritmo y Social usan playlists **públicas** de Navidrome como transporte: no
-  meter ahí datos sensibles. Las playlists internas (prefijos
-  `__sonaris_ritmo_v1_` y `__sonaris_social_v1_profile__`) se ocultan de la
-  biblioteca. Cambiar el formato afecta a clientes ya desplegados.
+- Ritmo usa playlists **públicas** de Navidrome como transporte: no meter ahí
+  datos sensibles. Social vive en Sonaris Listen (`app/social.py`): nicks únicos,
+  amistad solo si la piden ambos y canción actual visible solo para amigos. Las
+  playlists internas (prefijos `__sonaris_ritmo_v1_` y la antigua
+  `__sonaris_social_v1_profile__`, que se migra y borra) se ocultan de la
+  biblioteca. Cambiar un formato afecta a clientes ya desplegados.
+- La búsqueda automática de Listen solo prueba el mismo equipo que Navidrome.
 - Nunca versionar claves, tokens o bases de datos.
 
 ## Al publicar una versión

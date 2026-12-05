@@ -11,7 +11,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, artists, db, editions, navidrome, navidrome_login, schemas, stats
+from . import accounts, artists, db, editions, navidrome, navidrome_login, schemas, stats, social
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -267,16 +267,26 @@ class Api:
                 return listenbrainz(connection, method, route, headers, body)
         if method == "POST" and route == "/api/v1/login":
             return self.login(headers, body, peer)
-        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped")
+        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
-        allowed = {"/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST")}.get(route, ("GET",))
+        allowed = {"/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
+                   "/api/v1/social": ("GET", "POST")}.get(route, ("GET",))
         if method not in allowed:
             raise HttpError(405, "Method Not Allowed")
         with db.connect(self.path) as connection:
             user = current_user(connection, headers)
             if route == "/api/v1/scrobbles":
                 return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
+            if route == "/api/v1/social":
+                try:
+                    if method == "GET":
+                        return 200, social.snapshot(connection, user), {}
+                    payload = parse_body(headers, body)
+                    connection.execute("BEGIN IMMEDIATE")
+                    return 200, social.change(connection, user, payload), {}
+                except social.SocialError as error:
+                    raise HttpError(error.status, error.detail) from None
             if method == "POST":
                 return 200, set_wrapped_lock(connection, user, parse_body(headers, body)), {}
             with STATS_LOCK:

@@ -105,6 +105,18 @@ MIGRATIONS = (
     ("0009_main_artist", (
         "ALTER TABLE listens ADD COLUMN main_artist VARCHAR(512)",
     )),
+    ("0010_social", (
+        """CREATE TABLE social_profiles (
+            community TEXT NOT NULL, username TEXT NOT NULL, display_name TEXT NOT NULL,
+            nickname TEXT NOT NULL, nick_key TEXT NOT NULL UNIQUE,
+            listening TEXT, last_seen REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY (community, username))""",
+        """CREATE TABLE social_links (
+            community TEXT NOT NULL, low TEXT NOT NULL, high TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'friends', 'rejected')),
+            requester TEXT NOT NULL,
+            PRIMARY KEY (community, low, high))""",
+    )),
 )
 
 
