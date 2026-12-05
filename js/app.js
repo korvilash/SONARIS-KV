@@ -3062,7 +3062,10 @@
   function renderQueue(tracks, currentIndex) {
     var queueItems = document.getElementById('queue-items');
     queueItems.textContent = '';
+    // La cola empieza en la canción que suena; las anteriores siguen disponibles con "anterior".
+    var first = Math.max(0, currentIndex);
     tracks.forEach(function (track, index) {
+      if (index < first) return;
       var row = document.createElement('div');
       row.className = 'queue-row' + (index === currentIndex ? ' is-current' : '');
       var cover = document.createElement('img');
@@ -3092,8 +3095,9 @@
         move.type = 'button';
         setIcon(move, control[0]);
         move.setAttribute('aria-label', control[2]);
-        move.disabled = SonarisKVPlayer.isPlaybackLocked() ||
-          control[1] < 0 || control[1] >= tracks.length;
+        // La que suena no se mueve y ninguna puede colocarse por encima de ella.
+        move.disabled = SonarisKVPlayer.isPlaybackLocked() || index === currentIndex ||
+          control[1] <= currentIndex || control[1] < 0 || control[1] >= tracks.length;
         move.addEventListener('click', function () { SonarisKVPlayer.moveInQueue(index, control[1]); });
         row.appendChild(move);
       });
