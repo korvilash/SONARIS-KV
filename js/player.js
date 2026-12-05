@@ -638,6 +638,8 @@
   }
 
   function startTrack(track, compatibilityStream, syncState) {
+    // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
+    if (!track || !currentApi) return;
     playbackGeneration += 1;
     currentTrack = track;
     fallbackUsed = !!compatibilityStream;
@@ -680,7 +682,7 @@
   }
 
   function play(track, api, compatibilityStream) {
-    if (playbackLocked) return;
+    if (playbackLocked || !api) return;
     currentApi = api;
     queue = [track];
     queueIndex = 0;
@@ -702,7 +704,7 @@
   }
 
   function playQueue(tracks, api, startIndex) {
-    if (playbackLocked) return;
+    if (playbackLocked || !api) return;
     currentApi = api;
     queue = (tracks || []).slice();
     if (!queue.length) {

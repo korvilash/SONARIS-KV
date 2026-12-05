@@ -877,6 +877,11 @@
     playNext.hidden = isRitmoGuest();
     playNext.addEventListener('click', function () {
       if (isRitmoGuest()) return;
+      // Con el reproductor parado no hay barra ni cola a la vista: se reproduce ya.
+      if (!SonarisKVPlayer.getCurrentTrack()) {
+        SonarisKVPlayer.playQueue([track], api, 0);
+        return;
+      }
       SonarisKVPlayer.insertNext(track);
       setMessage('Sonará a continuación');
     });
@@ -891,6 +896,10 @@
     enqueue.addEventListener('click', function () {
       if (isRitmoGuest()) {
         queueTracksOrSuggest([track], 0, true, enqueue);
+        return;
+      }
+      if (!SonarisKVPlayer.getCurrentTrack()) {
+        SonarisKVPlayer.playQueue([track], api, 0);
         return;
       }
       SonarisKVPlayer.addToQueue(track);

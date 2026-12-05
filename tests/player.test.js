@@ -683,3 +683,14 @@ test('a failed Listen save is retried after Navidrome already accepted the scrob
   assert.equal(fixture.listenSubmissions.length, 2);
   assert.equal(fixture.listenSubmissions[1].event_id, fixture.listenSubmissions[0].event_id);
 });
+
+test('queuing with nothing playing and moving through the queue does not fail', () => {
+  const fixture = createPlayer();
+  fixture.player.addToQueue({ id: 'a', title: 'A', duration: 100 });
+  fixture.player.insertNext({ id: 'b', title: 'B', duration: 100 });
+  fixture.element('next-track').click();
+  fixture.element('previous-track').click();
+  fixture.player.removeFromQueue(0);
+  fixture.player.playQueue([{ id: 'c', title: 'C', duration: 100 }], null, 0);
+  assert.equal(fixture.streamRequests.length, 0);
+});
