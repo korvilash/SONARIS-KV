@@ -78,6 +78,15 @@
   var nowPlayingTrackId = null;
   var appToastTimer = null;
   var playlistsView = SonarisPlaylistsView.create({ items: document.getElementById('library-items') });
+  var searchView = SonarisSearchView.create({
+    items: document.getElementById('library-items'),
+    getApi: function () { return api; },
+    setCover: setCover,
+    setMessage: setMessage,
+    openArtist: function (artist) { openArtist(artist); },
+    openAlbum: function (album) { openAlbum(album); },
+    playSong: function (song, control) { queueTracksOrSuggest([song], 0, true, control); }
+  });
   var sectionMemory = SonarisSectionMemory.create();
   var pendingScroll = null;
   var listenView = SonarisListenView.create({
@@ -3253,6 +3262,13 @@
         });
         setMessage('');
       });
+    } else if (section === 'search') {
+      // Se llega desde el buscador, no desde una pestaña.
+      document.querySelectorAll('.tab').forEach(function (tab) { tab.classList.remove('is-active'); });
+      title.textContent = 'Buscar';
+      libraryHeading.classList.remove('is-section');
+      searchView.render();
+      loader = Promise.resolve();
     } else if (section === 'now-playing') {
       title.textContent = 'Canción actual';
       renderNowPlaying(SonarisKVPlayer.getCurrentTrack());
@@ -3376,9 +3392,23 @@
     var songs = result.song || [];
     var albums = result.album || [];
     var artists = result.artist || [];
-    albums.forEach(function (album) { albumCard(album, items); });
-    songs.forEach(function (song) { trackRow(song); });
-    artists.forEach(function (artist) { artistCard(artist, items); });
+    // Las canciones de un género usan esta misma vista, pero no son una búsqueda.
+    var fromSearch = currentRoute.type === 'search';
+    function remember(type, item, selector) {
+      if (fromSearch) searchView.track(items.lastChild, type, item, selector);
+    }
+    albums.forEach(function (album) {
+      albumCard(album, items);
+      remember('album', album);
+    });
+    songs.forEach(function (song) {
+      trackRow(song);
+      remember('song', song, '.track-title-link, .track-play');
+    });
+    artists.forEach(function (artist) {
+      artistCard(artist, items);
+      remember('artist', artist);
+    });
     var count = songs.length + albums.length + artists.length;
     setMessage(count ? count + ' resultados' : 'No se encontraron resultados.');
   }
@@ -3679,7 +3709,20 @@
 
   document.getElementById('search-form').addEventListener('submit', function (event) {
     event.preventDefault();
-    search(document.getElementById('search-query').value);
+    var query = document.getElementById('search-query').value;
+    if (query.trim()) search(query);
+    else showRecentSearches();
+  });
+
+  // Pinchar el buscador vacío, o borrarlo, enseña las búsquedas recientes.
+  function showRecentSearches() {
+    if (document.getElementById('search-query').value.trim() ||
+        (activeSection === 'search' && currentRoute.type === 'section')) return;
+    loadSection('search');
+  }
+  document.getElementById('search-query').addEventListener('click', showRecentSearches);
+  document.getElementById('search-query').addEventListener('input', function () {
+    if (activeSection === 'search' || currentRoute.type === 'search') showRecentSearches();
   });
 
   createPlaylistButton.addEventListener('click', function () { openPlaylistEditor(); });

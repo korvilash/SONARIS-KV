@@ -4501,3 +4501,22 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 
 /* Firma del pie, más discreta. */
 .app:not(.is-connect-screen) .brand-watermark { opacity: .65; transform: scale(.85); box-shadow: none; }
+
+/* Búsquedas recientes: lo que se abrió desde los resultados. */
+.recent-searches { grid-column: 1 / -1; min-width: 0; }
+.recent-searches-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
+.recent-searches-heading h2 { margin: 0; font-size: 1.25rem; }
+.app:not(.is-connect-screen) .recent-searches-clear { min-height: 36px; padding: .35rem .9rem; border-radius: 999px; color: var(--muted); background: transparent; font-size: .9rem; }
+.app:not(.is-connect-screen) .recent-searches-clear:hover { color: #fff; background: rgba(255, 255, 255, .07); }
+.recent-search-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: .6rem; }
+.recent-search { display: flex; align-items: center; min-width: 0; padding-right: .4rem; border: 1px solid rgba(255, 255, 255, .05); border-radius: 14px; background: #1a1a1a; }
+.recent-search:hover, .recent-search:focus-within { border-color: rgba(var(--tone), .45); background: rgba(var(--tone), .1); }
+.app:not(.is-connect-screen) .recent-search-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .85rem; padding: .55rem; border: 0; border-radius: 13px; background: transparent; text-align: left; }
+.recent-search-cover { flex: 0 0 auto; width: 64px; height: 64px; border-radius: 9px; object-fit: cover; background-color: #262626; }
+.recent-search-cover.is-artist { border-radius: 50%; }
+.recent-search-copy { display: flex; min-width: 0; flex-direction: column; gap: .2rem; }
+.recent-search-copy > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app:not(.is-connect-screen) .recent-search-remove { flex: 0 0 auto; width: 36px; min-width: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; font-size: 1.3rem; opacity: 0; }
+.app:not(.is-connect-screen) .recent-search-remove:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+.app:not(.is-connect-screen) .recent-search:hover .recent-search-remove,
+.app:not(.is-connect-screen) .recent-search:focus-within .recent-search-remove { opacity: 1; }
