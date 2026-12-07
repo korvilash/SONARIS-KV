@@ -124,6 +124,22 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/scrobbles", ["list"], "alice")[0], 422)
         self.assertEqual(self.call("/api/v1/scrobbles", {"title": "x" * 70000}, "alice")[0], 413)
 
+    def test_tracks_over_twenty_minutes_are_not_stored_or_counted(self):
+        long = event("00000000-0000-4000-8000-000000000001", title="Mix",
+                     duration_seconds=1201, listened_seconds=240)
+        status, content = self.call("/api/v1/scrobbles", long, user="alice")[:2]
+        self.assertEqual((status, content["ignored"]), (200, True))
+        self.assertEqual(self.forward(additional_info={"duration_ms": 1201000})[0], 200)
+        self.assertEqual(self.call("/api/v1/me/history", user="alice")[1], [])
+        limit = event("00000000-0000-4000-8000-000000000002",
+                      duration_seconds=1200, listened_seconds=240)
+        self.assertEqual(self.call("/api/v1/scrobbles", limit, user="alice")[0], 201)
+        # Una guardada por un servidor anterior sigue en la base, pero no cuenta.
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE listens SET duration_seconds = 3600")
+        self.assertEqual(self.call("/api/v1/me/history", user="alice")[1], [])
+        self.assertEqual(self.call("/api/v1/me/stats", user="alice")[1]["listen_count"], 0)
+
     def test_rankings_wrapped_and_pagination_use_real_listens(self):
         self.call("/api/v1/scrobbles", event(), "alice")
         self.call("/api/v1/scrobbles", event(

@@ -90,6 +90,8 @@ python run.py
 - Solo se guardan hashes de tokens e invitaciones.
 - El umbral de escucha es `min(50% de la duración, 240 s)`; cliente y servidor
   deben coincidir.
+- Las pistas de más de 20 min (1200 s) no se guardan ni cuentan en Listen:
+  `MAX_SONG_SECONDS` en el servidor y el mismo corte en `js/player.js`.
 - Los scripts de `termux/` son `sh` para Android; mantener finales de línea LF.
 
 ## Privacidad y seguridad (no relajar)

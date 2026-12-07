@@ -73,6 +73,8 @@ def _listen(item) -> dict:
 
 
 def store(connection, user_id, listen):
+    if listen["duration_seconds"] > schemas.MAX_SONG_SECONDS:
+        return
     title, artist, album = listen["title"], listen["artist"], listen["album"]
     artists.remember(connection, user_id, artist, listen["main_artist"])
     if twin(connection, user_id, title, artist, listen["started_at"]):

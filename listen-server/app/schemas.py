@@ -7,6 +7,10 @@ PERIODS = (
     "this_year", "last_year", "all_time",
 )
 
+# Por encima de 20 minutos (sesiones, mezclas, audiolibros) no es una canción:
+# no se guarda ni cuenta en las estadísticas. Las apps usan el mismo límite.
+MAX_SONG_SECONDS = 1200
+
 
 class ValidationError(ValueError):
     pass

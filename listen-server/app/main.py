@@ -117,6 +117,9 @@ def current_user(connection, headers, expected="bearer"):
 
 
 def create_scrobble(connection, user_id, listen):
+    if listen["duration_seconds"] > schemas.MAX_SONG_SECONDS:
+        # Se acepta para que las apps anteriores la quiten de su cola.
+        return 200, {"accepted": True, "duplicate": False, "ignored": True, "listen_id": None}, {}
     listen_id = str(uuid4())
     # Toma el bloqueo antes de mirar: Navidrome puede estar reenviando la misma.
     connection.execute("BEGIN IMMEDIATE")

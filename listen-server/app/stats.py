@@ -4,7 +4,7 @@ from . import library
 from .artists import fold, prepare
 from .db import from_db, to_db
 from .recap import extras
-from .schemas import format_datetime
+from .schemas import MAX_SONG_SECONDS, format_datetime
 
 
 def period_bounds(period: str, now: datetime = None):
@@ -33,7 +33,8 @@ def period_bounds(period: str, now: datetime = None):
 
 
 def scope(user_id: str, start, end):
-    where, parameters = "user_id = ?", [user_id]
+    # El filtro de duración oculta las que se guardaron antes de existir el límite.
+    where, parameters = "user_id = ? AND duration_seconds <= ?", [user_id, MAX_SONG_SECONDS]
     if start is not None:
         where += " AND started_at >= ? AND started_at < ?"
         parameters += [to_db(start), to_db(end)]

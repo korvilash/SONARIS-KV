@@ -72,6 +72,10 @@ export SONARIS_LISTEN_NAVIDROME_URL='http://192.168.1.5:4533'
 
 La app debe usar esa misma dirección o una de las de la cuenta administradora.
 
+Las pistas de más de 20 minutos (sesiones, mezclas, audiolibros) no se guardan,
+vengan de Sonaris o de otra app, y las que ya estuvieran guardadas no aparecen en
+el historial, las estadísticas ni el Wrapped (siguen en la base de datos).
+
 ## Escuchas desde otras apps (Symphonium, web de Navidrome…)
 
 Navidrome puede reenviar a Sonaris Listen lo que se escucha en cualquier cliente
