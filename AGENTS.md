@@ -28,6 +28,7 @@ historial de escuchas.
 | `js/wrapped-card.js` | Imagen descargable de cada historia (`SonarisWrappedCard`) |
 | `js/wrapped-stories.js` | Historias a pantalla completa del Wrapped (`SonarisWrappedStories`) |
 | `js/playlists-view.js` | Pestañas y filtro de la sección Listas (`SonarisPlaylistsView`) |
+| `js/section-memory.js` | Lo que queda abierto en cada sección (`SonarisSectionMemory`) |
 | `js/tabs-reveal.js` | Barra de secciones al desplazarse (`SonarisTabsReveal`) |
 | `js/ritmo.js` | Escucha compartida (`SonarisKVRitmo`) |
 | `js/social.js` | Perfiles y amigos (`SonarisKVSocial`) |

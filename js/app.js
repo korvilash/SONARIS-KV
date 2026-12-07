@@ -78,6 +78,8 @@
   var nowPlayingTrackId = null;
   var appToastTimer = null;
   var playlistsView = SonarisPlaylistsView.create({ items: document.getElementById('library-items') });
+  var sectionMemory = SonarisSectionMemory.create();
+  var pendingScroll = null;
   var listenView = SonarisListenView.create({
     items: items,
     title: title,
@@ -1165,7 +1167,7 @@
     activePlaylist = null;
     var generation = ++navigationGeneration;
     setMessage('Cargando canciones…');
-    api.getAlbum(album.id).then(function (details) {
+    return api.getAlbum(album.id).then(function (details) {
       if (generation === navigationGeneration) showTracks(details);
     }).catch(function (error) {
       if (generation === navigationGeneration) showError(error);
@@ -1180,7 +1182,7 @@
     var generation = ++navigationGeneration;
     returnPlaylistId = openedFromList ? id : null;
     setMessage('Cargando canciones…');
-    api.getPlaylist(id).then(function (playlist) {
+    return api.getPlaylist(id).then(function (playlist) {
       if (generation !== navigationGeneration) return;
       showTracks(playlist, playlist);
     }).catch(function (error) {
@@ -1246,7 +1248,7 @@
     currentRoute = { type: 'artist', artist: artist };
     var generation = ++navigationGeneration;
     setMessage('Cargando discografía…');
-    api.getArtist(artist.id).then(function (details) {
+    return api.getArtist(artist.id).then(function (details) {
       if (generation !== navigationGeneration) return;
       showArtist(details);
       api.getArtistInfo(artist.id).then(function (info) {
@@ -1273,17 +1275,36 @@
       });
       currentRoute = route;
       loadSection(route.section, true);
-    } else if (route.type === 'album') {
-      openAlbum(route.album, false);
-    } else if (route.type === 'artist') {
-      openArtist(route.artist, false);
-    } else if (route.type === 'playlist') {
-      openPlaylist(route.id, false);
-    } else if (route.type === 'search') {
-      search(route.query, false);
-    } else if (route.type === 'genre') {
-      openGenre(route.genre, false);
+    } else {
+      openRoute(route);
     }
+  }
+
+  // Vuelve a pintar una vista de detalle sin tocar el historial.
+  function openRoute(route) {
+    if (route.type === 'album') return openAlbum(route.album, false);
+    if (route.type === 'artist') return openArtist(route.artist, false);
+    if (route.type === 'playlist') return openPlaylist(route.id, false);
+    if (route.type === 'search') return search(route.query, false);
+    return openGenre(route.genre, false);
+  }
+
+  // La altura solo se recupera si no se ha navegado a otro sitio entretanto.
+  function restoreScroll(loading, scrollY) {
+    var pending = { generation: navigationGeneration, y: scrollY };
+    pendingScroll = pending;
+    loading.then(function () {
+      if (pending.generation === navigationGeneration) window.scrollTo(0, pending.y);
+      if (pendingScroll === pending) pendingScroll = null;
+    });
+  }
+
+  // Pulsar la sección en la que ya estás lleva a su portada. «Canción actual»
+  // enseña siempre lo que suena.
+  function showSection(section) {
+    var saved = section === activeSection || section === 'now-playing' ?
+      null : sectionMemory.take(section);
+    loadSection(section, false, saved);
   }
 
   function playlistCard(playlist, target, compact, readOnly) {
@@ -2118,6 +2139,8 @@
       activePlaylist = null;
       setMessage('Playlist eliminada de Navidrome');
       loadSection('playlists');
+      // Otra sección podía tener abierta la playlist que ya no existe.
+      sectionMemory.clear();
     }).catch(function (error) {
       document.getElementById('playlist-delete-error').textContent = error.message;
     }).then(function () {
@@ -3168,8 +3191,14 @@
     setMessage('No se pudo cargar el contenido. Comprueba la conexión con Navidrome.');
   }
 
-  function loadSection(section, restoreRoute) {
+  function loadSection(section, restoreRoute, saved) {
     if (section !== 'home') stopHomeFeatureRotation();
+    if (!restoreRoute && activeSection && activeSection !== section) {
+      // Si la vista aún se estaba recuperando, vale la altura que iba a tener.
+      sectionMemory.save(activeSection, currentRoute, routeHistory,
+        pendingScroll && pendingScroll.generation === navigationGeneration ?
+          pendingScroll.y : window.pageYOffset);
+    }
     navigationGeneration += 1;
     var generation = navigationGeneration;
     if (!restoreRoute) {
@@ -3197,6 +3226,12 @@
     items.classList.toggle('is-social', section === 'social');
     items.classList.toggle('is-listen', section === 'listen' || section === 'wrapped');
     items.classList.remove('is-search-results');
+    if (saved && saved.route.type !== 'section') {
+      routeHistory = saved.history;
+      currentRoute = { type: 'section', section: section };
+      restoreScroll(openRoute(saved.route), saved.scrollY);
+      return;
+    }
     setMessage('Cargando…');
     var loader;
     if (section === 'home') {
@@ -3298,7 +3333,7 @@
       title.textContent = 'Descubrir';
       loader = loadDiscovery(generation);
     }
-    loader.then(function () {
+    var loading = loader.then(function () {
       if (restoreRoute && generation === navigationGeneration && section !== 'playlists') {
         var tabs = document.querySelectorAll('.tab');
         var tabToFocus = null;
@@ -3312,6 +3347,7 @@
     }).catch(function (error) {
       if (generation === navigationGeneration) showError(error);
     });
+    if (saved) restoreScroll(loading, saved.scrollY);
   }
 
   function openNowPlaying() {
@@ -3353,7 +3389,7 @@
     currentRoute = { type: 'search', query: query.trim() };
     var generation = ++navigationGeneration;
     setMessage('Buscando…');
-    api.search(query.trim()).then(function (result) {
+    return api.search(query.trim()).then(function (result) {
       if (generation === navigationGeneration) renderSearch(result);
     }).catch(function (error) {
       if (generation === navigationGeneration) showError(error);
@@ -3370,7 +3406,7 @@
     backButton.hidden = false;
     backButton.focus();
     setMessage('Cargando canciones del género ' + genre + '…');
-    api.getSongsByGenre(genre).then(function (songs) {
+    return api.getSongsByGenre(genre).then(function (songs) {
       if (generation !== navigationGeneration) return;
       renderSearch({ song: songs });
       title.textContent = 'Género: ' + genre;
@@ -3626,7 +3662,7 @@
     tab.addEventListener('click', function () {
       document.querySelectorAll('.tab').forEach(function (item) { item.classList.remove('is-active'); });
       tab.classList.add('is-active');
-      loadSection(tab.dataset.section);
+      showSection(tab.dataset.section);
     });
   });
 
@@ -3745,6 +3781,8 @@
     SonarisListen.setIdentity(null, null);
     listenView.reset();
     playlistsView.reset();
+    sectionMemory.clear();
+    activeSection = 'home';
     api = null;
     connectForm.reset();
     connectForm.hidden = false;
