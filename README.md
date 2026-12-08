@@ -68,7 +68,9 @@ desktop interface:
 - Loads lyrics automatically from LRCLIB, falling back to Navidrome; prefers timed LRC,
   synchronizes lines to playback, and caches results locally. Album credits
   stored as lyrics are ignored. Track title, artist, album and duration are
-  sent to LRCLIB; Navidrome credentials are never sent to it.
+  sent to LRCLIB; Navidrome credentials are never sent to it. As a last resort
+  it asks Netease, through a `/sonaris-letras/buscar` route on your own server
+  (optional; without it Netease is skipped).
 - Offers recently played and frequently played albums when the corresponding
   Subsonic endpoints are available.
 - Keeps cover-art addresses stable during a session so the browser cache is
@@ -141,7 +143,7 @@ npm install
 npm run package:windows
 ```
 
-The installer is created at `releases/Sonaris-KV-1.0.6-Instalador.exe`. Run it
+The installer is created at `releases/Sonaris-KV-1.0.7-Instalador.exe`. Run it
 once on the Windows PC: it installs for the current user and adds Desktop and
 Start menu shortcuts, so later launches start without unpacking anything. It
 does not require a separate browser or Node.js installation. The app starts a local-only web server on
