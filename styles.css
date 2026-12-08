@@ -4520,3 +4520,22 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .app:not(.is-connect-screen) .recent-search-remove:hover { color: #fff; background: rgba(255, 255, 255, .1); }
 .app:not(.is-connect-screen) .recent-search:hover .recent-search-remove,
 .app:not(.is-connect-screen) .recent-search:focus-within .recent-search-remove { opacity: 1; }
+
+/* Pantalla de carga mientras se entra sola con la sesión recordada. */
+.boot-splash { display: none; }
+.is-restoring .boot-splash {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #000; color: #d0d0d0;
+}
+.is-restoring #app-shell { visibility: hidden; }
+.boot-splash img {
+  width: 168px; max-width: 40vw; height: auto;
+  animation: boot-pulse 1.6s ease-in-out infinite;
+}
+.boot-splash p { margin: 20px 0 0; font-size: 1rem; letter-spacing: 0.04em; }
+@keyframes boot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }

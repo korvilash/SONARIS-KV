@@ -398,7 +398,11 @@
       renderRitmo(ritmoSnapshot);
     }
   }
+  function finishRestoring() {
+    document.documentElement.classList.remove('is-restoring');
+  }
   function enterConnectedLibrary(storageError) {
+    finishRestoring();
     socialProfileSetup.hidden = true;
     connectForm.hidden = false;
     connectView.hidden = true;
@@ -3590,6 +3594,7 @@
           if (socialSnapshot.suggestedNickname) {
             socialProfileError.textContent = 'Tu nick anterior ya está en uso. Elige otro.';
           }
+          finishRestoring();
           connectForm.hidden = true;
           connectGallery.hidden = true;
           connectView.classList.remove('has-connect-gallery');
@@ -3601,6 +3606,7 @@
         enterConnectedLibrary(storageError);
       });
     }).catch(function (connectionError) {
+      finishRestoring();
       stopWelcomeGallery(true);
       if (social) {
         social.close().catch(function (error) {
@@ -3866,11 +3872,18 @@
       if (filled) {
         isRestoringSession = true;
         connectForm.requestSubmit();
-      } else if (!passwordInput.value) {
+        // Si el formulario no llegó a enviarse, no hay nada que esperar.
+        if (!api) finishRestoring();
+        return;
+      }
+      finishRestoring();
+      if (!passwordInput.value) {
+        passwordInput.focus();
         connectError.textContent = 'Se recordó el servidor y el usuario. Introduce la contraseña para conectar.';
       }
     });
   } else {
+    finishRestoring();
     serverInput.focus();
   }
 
