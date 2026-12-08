@@ -723,21 +723,22 @@ test('seeking a stream without a finite duration does nothing instead of throwin
   assert.equal(fixture.seekCalls.filter((value) => !Number.isFinite(value)).length, 0);
 });
 
-test('the mouse wheel over the volume bar changes it in steps of five', () => {
+test('the mouse wheel over the volume bar changes it one point at a time', () => {
   const fixture = createPlayer();
   const slider = fixture.element('volume-control');
+  const level = () => Math.round(fixture.audio.volume * 100);
   slider.wheel(-100);
-  assert.equal(fixture.audio.volume, 0.55);
+  assert.equal(level(), 51);
   slider.wheel(100);
   slider.wheel(100);
-  assert.equal(fixture.audio.volume, 0.45);
-  // Un panel táctil: varios avances pequeños valen una muesca.
-  [-15, -15].forEach((delta) => slider.wheel(delta));
-  assert.equal(fixture.audio.volume, 0.45);
+  assert.equal(level(), 49);
+  // Un panel táctil: hace falta recorrer lo mismo que una muesca.
+  for (let i = 0; i < 6; i += 1) slider.wheel(-15);
+  assert.equal(level(), 49);
   slider.wheel(-15);
-  assert.equal(fixture.audio.volume, 0.5);
-  for (let i = 0; i < 30; i += 1) slider.wheel(-100);
-  assert.equal(fixture.audio.volume, 1);
-  for (let i = 0; i < 30; i += 1) slider.wheel(100);
-  assert.equal(fixture.audio.volume, 0);
+  assert.equal(level(), 50);
+  for (let i = 0; i < 60; i += 1) slider.wheel(100);
+  assert.equal(level(), 0);
+  for (let i = 0; i < 110; i += 1) slider.wheel(-100);
+  assert.equal(level(), 100);
 });
