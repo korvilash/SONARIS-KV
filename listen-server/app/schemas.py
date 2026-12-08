@@ -28,7 +28,11 @@ def parse_datetime(value, name: str) -> datetime:
         parsed = datetime.fromisoformat(text)
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValidationError(f"{name} must include a UTC offset")
-        return parsed.astimezone(timezone.utc)
+        parsed = parsed.astimezone(timezone.utc)
+        # Fuera de este margen las cuentas con fechas se desbordan (reloj estropeado).
+        if not 1900 <= parsed.year <= 9998:
+            raise ValidationError(f"{name} is out of range")
+        return parsed
     except ValidationError:
         raise
     except (ValueError, OverflowError):

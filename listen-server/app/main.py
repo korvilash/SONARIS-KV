@@ -424,9 +424,12 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     # Un hilo por conexión sin tope agotaría la memoria del teléfono.
     max_connections = 32
+    # En un pico las demás esperan turno; solo se cortan si no se libera ninguna.
+    slot_wait_seconds = 5
+    request_queue_size = 128
 
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
+        if not self.slots.acquire(timeout=self.slot_wait_seconds):
             self.shutdown_request(request)
             return
         try:

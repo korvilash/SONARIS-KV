@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
@@ -597,6 +597,28 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 403)
         self.ritmo("alice", "leave", room=room)
         self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 410)
+
+    def test_dates_that_would_overflow_are_rejected_instead_of_failing(self):
+        for moment in ("0001-01-01T00:00:00Z", "1899-12-31T23:59:59Z", "9999-12-31T23:59:59Z"):
+            body = event(started_at=moment, scrobbled_at=moment)
+            self.assertEqual(self.call("/api/v1/scrobbles", body, "alice")[0], 422, moment)
+
+    def test_a_burst_above_the_connection_limit_waits_for_its_turn(self):
+        self.server.slots = BoundedSemaphore(2)
+        results = []
+
+        def ask():
+            try:
+                results.append(self.call("/healthz")[0])
+            except OSError as error:
+                results.append(type(error).__name__)
+
+        threads = [Thread(target=ask) for _ in range(30)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(results, [200] * 30)
 
     def test_health_and_unknown_routes(self):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
