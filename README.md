@@ -65,7 +65,7 @@ desktop interface:
   read-only.
 - Navigates to album and artist pages from track metadata and player context
   controls when Navidrome supplies the corresponding IDs.
-- Loads lyrics automatically from Navidrome, then LRCLIB; prefers timed LRC,
+- Loads lyrics automatically from LRCLIB, falling back to Navidrome; prefers timed LRC,
   synchronizes lines to playback, and caches results locally. Album credits
   stored as lyrics are ignored. Track title, artist, album and duration are
   sent to LRCLIB; Navidrome credentials are never sent to it.
@@ -141,7 +141,7 @@ npm install
 npm run package:windows
 ```
 
-The installer is created at `releases/Sonaris-KV-1.0.5-Instalador.exe`. Run it
+The installer is created at `releases/Sonaris-KV-1.0.6-Instalador.exe`. Run it
 once on the Windows PC: it installs for the current user and adds Desktop and
 Start menu shortcuts, so later launches start without unpacking anything. It
 does not require a separate browser or Node.js installation. The app starts a local-only web server on

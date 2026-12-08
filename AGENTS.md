@@ -20,7 +20,7 @@ historial de escuchas.
 | `js/app.js` | UI: vistas, renderizado, navegación, teclado (fichero muy grande) |
 | `js/player.js` | Reproducción (`<audio>`), cola, scrobble, letras (`SonarisKVPlayer`) |
 | `js/subsonic-api.js` | Cliente Subsonic con MD5 propio (`SubsonicApi`) |
-| `js/lyrics.js` | Letras: Navidrome y LRCLIB (`SonarisKVLyrics`) |
+| `js/lyrics.js` | Letras: LRCLIB y, de respaldo, Navidrome (`SonarisKVLyrics`) |
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |
 | `js/listen-view.js` | Vistas Listen y Wrapped (`SonarisListenView`) |
 | `js/wrapped-admin.js` | Controles del administrador del Wrapped (`SonarisWrappedAdmin`) |
