@@ -803,14 +803,15 @@
     if (playbackLocked) return;
     trackHadSeek = true;
     var fraction = Math.max(0, Math.min(1000, Number(value) || 0)) / 1000;
-    if (audio.duration) audio.currentTime = audio.duration * fraction;
+    // Un stream transcodificado puede no tener duración finita.
+    if (isFinite(audio.duration)) audio.currentTime = audio.duration * fraction;
   }
 
   function seekToPosition(targetSeconds) {
     if (playbackLocked || !currentTrack) return;
     trackHadSeek = true;
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
-    if (loaded && audio.duration) {
+    if (loaded && isFinite(audio.duration)) {
       audio.currentTime = Math.min(targetSeconds, Math.max(0, audio.duration - 1));
     }
   }

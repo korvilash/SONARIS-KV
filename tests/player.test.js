@@ -45,6 +45,7 @@ function createPlayer(lyricsService, localStorage) {
     load() {}
   };
   const media = {
+    setDuration(value) { audio.duration = value; },
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
@@ -703,4 +704,20 @@ test('queuing with nothing playing and moving through the queue does not fail', 
   fixture.player.removeFromQueue(0);
   fixture.player.playQueue([{ id: 'c', title: 'C', duration: 100 }], null, 0);
   assert.equal(fixture.streamRequests.length, 0);
+});
+
+test('seeking a stream without a finite duration does nothing instead of throwing', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  const seek = fixture.element('seek-bar');
+  [Infinity, NaN].forEach((duration) => {
+    fixture.media.setDuration(duration);
+    seek.value = '0';
+    seek.dispatch('input');
+    seek.dispatch('change');
+    seek.value = '500';
+    seek.dispatch('input');
+    seek.dispatch('change');
+  });
+  assert.equal(fixture.seekCalls.filter((value) => !Number.isFinite(value)).length, 0);
 });
