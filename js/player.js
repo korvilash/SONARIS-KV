@@ -907,6 +907,12 @@
   audio.addEventListener('timeupdate', function () {
     if (loaded) updateProgress(audio.currentTime, audio.duration);
   });
+  // Las teclas de medios del teclado pausan y reanudan el audio sin pasar por los botones.
+  function syncPlayButton() {
+    if (loaded) setPlayButton(!audio.paused);
+  }
+  audio.addEventListener('play', syncPlayButton);
+  audio.addEventListener('pause', syncPlayButton);
   audio.addEventListener('ended', function () {
     maybeScrobble(audio.currentTime, audio.duration, true);
     finishTrack();
@@ -922,6 +928,13 @@
       showPlaybackError(new Error('Error de audio ' + code));
     }
   });
+
+  // Teclas «anterior» y «siguiente» del teclado; pausa y reproducir ya las atiende el audio.
+  var mediaKeys = root.navigator && root.navigator.mediaSession;
+  if (mediaKeys) {
+    mediaKeys.setActionHandler('previoustrack', function () { previous(); });
+    mediaKeys.setActionHandler('nexttrack', function () { next(true); });
+  }
 
   playButton.addEventListener('click', toggle);
   fullPlayButton.addEventListener('click', toggle);

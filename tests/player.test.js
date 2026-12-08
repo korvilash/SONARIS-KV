@@ -49,6 +49,8 @@ function createPlayer(lyricsService, localStorage) {
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
+    // Lo que hace una tecla de medios: actuar sobre el audio, sin tocar la interfaz.
+    external(action) { audio[action](); events[action](); },
     fail(code) { audio.error = { code }; events.error(); }
   };
   const document = {
@@ -93,8 +95,10 @@ function createPlayer(lyricsService, localStorage) {
       return elements[id];
     }
   };
+  const mediaKeys = {};
   const context = {
     document,
+    navigator: { mediaSession: { setActionHandler(action, handler) { mediaKeys[action] = handler; } } },
     localStorage,
     Math: math,
     SubsonicApi: {
@@ -138,6 +142,7 @@ function createPlayer(lyricsService, localStorage) {
     scrobbles,
     listenSubmissions,
     seekCalls,
+    mediaKeys,
     volumeCalls,
     audio,
     play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
@@ -741,4 +746,32 @@ test('the mouse wheel over the volume bar changes it one point at a time', () =>
   assert.equal(level(), 0);
   for (let i = 0; i < 110; i += 1) slider.wheel(-100);
   assert.equal(level(), 100);
+});
+
+test('the play button follows the keyboard media keys', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  const buttons = ['play-toggle', 'full-toggle'].map((id) => fixture.element(id));
+  const state = () => buttons.map((button) => button.getAttribute('data-playing')).join();
+  assert.equal(state(), 'true,true');
+  fixture.media.external('pause');
+  assert.equal(state(), 'false,false');
+  assert.equal(buttons[0].getAttribute('aria-label'), 'Reproducir');
+  fixture.media.external('play');
+  assert.equal(state(), 'true,true');
+});
+
+test('the keyboard next and previous keys move through the queue', () => {
+  const fixture = createPlayer();
+  const api = { streamUrl: (id) => id, scrobble: () => Promise.resolve() };
+  const songs = ['a', 'b', 'c'].map((id) => ({ id, title: id, duration: 200 }));
+  fixture.player.playQueue(songs, api, 0);
+  fixture.mediaKeys.nexttrack();
+  fixture.mediaKeys.nexttrack();
+  assert.equal(fixture.player.getCurrentTrack().id, 'c');
+  fixture.mediaKeys.previoustrack();
+  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+  fixture.player.setPlaybackLocked(true);
+  fixture.mediaKeys.nexttrack();
+  assert.equal(fixture.player.getCurrentTrack().id, 'b');
 });
