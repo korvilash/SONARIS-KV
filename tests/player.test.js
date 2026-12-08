@@ -68,6 +68,7 @@ function createPlayer(lyricsService, localStorage) {
           addEventListener(name, callback) { listeners[name] = callback; },
           dispatch(name) { if (listeners[name]) listeners[name]({ target: this }); },
           click() { if (listeners.click) listeners.click(); },
+          wheel(deltaY) { listeners.wheel({ deltaY, deltaMode: 0, preventDefault() {} }); },
           appendChild(child) { (this.children || (this.children = [])).push(child); },
           setAttribute(name, value) { attributes[name] = String(value); },
           getAttribute(name) { return attributes[name]; },
@@ -720,4 +721,23 @@ test('seeking a stream without a finite duration does nothing instead of throwin
     seek.dispatch('change');
   });
   assert.equal(fixture.seekCalls.filter((value) => !Number.isFinite(value)).length, 0);
+});
+
+test('the mouse wheel over the volume bar changes it in steps of five', () => {
+  const fixture = createPlayer();
+  const slider = fixture.element('volume-control');
+  slider.wheel(-100);
+  assert.equal(fixture.audio.volume, 0.55);
+  slider.wheel(100);
+  slider.wheel(100);
+  assert.equal(fixture.audio.volume, 0.45);
+  // Un panel táctil: varios avances pequeños valen una muesca.
+  [-15, -15].forEach((delta) => slider.wheel(delta));
+  assert.equal(fixture.audio.volume, 0.45);
+  slider.wheel(-15);
+  assert.equal(fixture.audio.volume, 0.5);
+  for (let i = 0; i < 30; i += 1) slider.wheel(-100);
+  assert.equal(fixture.audio.volume, 1);
+  for (let i = 0; i < 30; i += 1) slider.wheel(100);
+  assert.equal(fixture.audio.volume, 0);
 });

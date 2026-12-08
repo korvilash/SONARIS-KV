@@ -963,6 +963,19 @@
   bindSeekBar(seekBar);
   bindSeekBar(fullSeekBar);
   volumeSlider.addEventListener('input', function () { setVolume(volumeSlider.value); });
+  // Tras usar el ratón se suelta el foco: si no, queda el aro del teclado alrededor.
+  volumeSlider.addEventListener('pointerup', function () { if (volumeSlider.blur) volumeSlider.blur(); });
+  // Rueda del ratón sobre el altavoz o la barra: 5 puntos por muesca. Un panel táctil
+  // manda muchos avances pequeños, que se suman hasta valer una.
+  var wheelTravel = 0;
+  (volumeSlider.parentNode || volumeSlider).addEventListener('wheel', function (event) {
+    if (!event.deltaY) return;
+    event.preventDefault();
+    wheelTravel += event.deltaMode ? event.deltaY * 40 : event.deltaY;
+    if (Math.abs(wheelTravel) < 40) return;
+    setVolume(Math.round(volume * 100) + (wheelTravel < 0 ? 5 : -5));
+    wheelTravel = 0;
+  }, { passive: false });
   volumeButton.addEventListener('click', function () {
     setVolume(volume === 0 ? previousVolume * 100 : 0);
   });

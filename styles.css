@@ -3483,11 +3483,21 @@ body { background: #121212; }
 #volume-mute[data-muted="true"] .volume-wave { display: none; }
 #volume-mute[data-muted="true"] .volume-muted-mark { display: block; }
 #volume-control {
-  width: clamp(68px, 7vw, 100px);
+  width: clamp(96px, 10.5vw, 150px);
   height: 24px;
   padding: 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+/* Sin el dibujo ni el recuadro por defecto: se mezclaban con la pista propia. */
+#volume-control,
+#volume-control:focus {
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
 }
 .seek-bar {
   flex: 1 1 auto;
@@ -4369,6 +4379,9 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .app:not(.is-connect-screen) .player-bar #volume-control::-webkit-slider-thumb { opacity: 0; transition: opacity .15s ease; }
 .app:not(.is-connect-screen) .player-bar input[type="range"]:hover::-webkit-slider-thumb,
 .app:not(.is-connect-screen) .player-bar input[type="range"]:focus-visible::-webkit-slider-thumb { opacity: 1; }
+/* La regla que oculta el tirador del volumen lleva su id y ganaba a las dos anteriores. */
+.app:not(.is-connect-screen) .player-bar #volume-control:hover::-webkit-slider-thumb,
+.app:not(.is-connect-screen) .player-bar #volume-control:focus-visible::-webkit-slider-thumb { opacity: 1; }
 @media (max-width: 900px) {
   .app:not(.is-connect-screen) .player-bar {
     grid-template-columns: minmax(0, 1fr) auto;
