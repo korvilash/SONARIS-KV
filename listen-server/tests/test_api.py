@@ -598,6 +598,62 @@ class ApiTest(unittest.TestCase):
         self.ritmo("alice", "leave", room=room)
         self.assertEqual(self.ritmo("bob", "sync", room=room)[0], 410)
 
+    def ritmo_pair(self):
+        room = self.ritmo("alice", "create", name="Sala")[1]["sessionId"]
+        self.ritmo("alice", "invite", room=room, target="bob")
+        self.ritmo("bob", "join", room=room, invited=True)
+        return room
+
+    def test_ritmo_guest_waits_for_a_change_and_the_heartbeat_does_not_wake_it(self):
+        import time
+        room = self.ritmo_pair()
+        playing = {"trackId": "t1", "isPlaying": True, "positionMs": 5000, "playQueue": []}
+        self.ritmo("alice", "sync", room=room, playback=playing)
+        rev = self.ritmo("bob", "sync", room=room)[1]["rev"]
+        # Un latido normal (la posición avanza lo esperado) no cambia la revisión.
+        time.sleep(0.2)
+        self.ritmo("alice", "sync", room=room, playback={**playing, "positionMs": 5200})
+        self.assertEqual(self.ritmo("bob", "sync", room=room)[1]["rev"], rev)
+        # Si no cambia nada, la espera termina por tiempo.
+        started = time.monotonic()
+        self.assertEqual(self.ritmo("bob", "sync", room=room, since=rev, hold=0.4)[1]["rev"], rev)
+        self.assertGreaterEqual(time.monotonic() - started, 0.35)
+        # Una pausa del anfitrión despierta enseguida al invitado.
+        result = {}
+        waiting = Thread(target=lambda: result.update(
+            view=self.ritmo("bob", "sync", room=room, since=rev, hold=5)[1]))
+        started = time.monotonic()
+        waiting.start()
+        time.sleep(0.3)
+        self.ritmo("alice", "sync", room=room, playback={**playing, "isPlaying": False, "positionMs": 5300})
+        waiting.join(3)
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertFalse(result["view"]["isPlaying"])
+        self.assertGreater(result["view"]["rev"], rev)
+
+    def test_ritmo_seek_and_host_delay_are_reflected_in_the_position(self):
+        room = self.ritmo_pair()
+        playing = {"trackId": "t1", "isPlaying": True, "positionMs": 5000, "playQueue": []}
+        self.ritmo("alice", "sync", room=room, playback=playing)
+        rev = self.ritmo("bob", "sync", room=room)[1]["rev"]
+        self.ritmo("alice", "sync", room=room, playback={**playing, "positionMs": 60000, "delayMs": 400})
+        view = self.ritmo("bob", "sync", room=room)[1]
+        self.assertGreater(view["rev"], rev)
+        self.assertGreaterEqual(view["positionAgeMs"], 400)
+
+    def test_ritmo_held_guest_is_released_when_the_host_closes_the_room(self):
+        import time
+        room = self.ritmo_pair()
+        rev = self.ritmo("bob", "sync", room=room)[1]["rev"]
+        result = {}
+        waiting = Thread(target=lambda: result.update(
+            status=self.ritmo("bob", "sync", room=room, since=rev, hold=5)[0]))
+        waiting.start()
+        time.sleep(0.3)
+        self.ritmo("alice", "leave", room=room)
+        waiting.join(3)
+        self.assertEqual(result["status"], 410)
+
     def test_dates_that_would_overflow_are_rejected_instead_of_failing(self):
         for moment in ("0001-01-01T00:00:00Z", "1899-12-31T23:59:59Z", "9999-12-31T23:59:59Z"):
             body = event(started_at=moment, scrobbled_at=moment)

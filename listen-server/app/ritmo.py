@@ -4,7 +4,7 @@ Son temporales y viven en memoria: si Listen se reinicia, se cierran. El anfitri
 publica lo que suena; los invitados lo copian y piden canciones. La antigüedad de la
 posición se mide aquí, así no importa la hora de cada equipo."""
 import secrets
-from threading import Lock
+from threading import Condition, Lock
 import time
 
 from . import social
@@ -16,6 +16,13 @@ MAX_ROOMS = 200
 MAX_INVITES = 100
 MAX_QUEUE = 64
 MAX_UPCOMING = 30
+# Un invitado puede dejar la petición abierta hasta que cambie algo: así se entera al instante
+# sin sondear cada pocos segundos. Se limita para no agotar los hilos del servidor.
+MAX_HOLD_SECONDS = 8
+MAX_HOLDS = 12
+# Más de esto entre lo esperado y lo publicado es un salto del anfitrión, no el paso del tiempo.
+SEEK_MS = 800
+MAX_DELAY_MS = 3000
 
 
 class RitmoError(Exception):
@@ -44,7 +51,13 @@ def _text(value, name: str, maximum=200) -> str:
 class Rooms:
     def __init__(self):
         self.lock = Lock()
+        self.changed = Condition(self.lock)
+        self.holds = 0
         self.rooms = {}
+
+    def _bump(self, room):
+        room["rev"] += 1
+        self.changed.notify_all()
 
     def invites(self, community, me):
         with self.lock:
@@ -69,9 +82,12 @@ class Rooms:
                 if room is not None:
                     if room["hostKey"] == me:
                         del self.rooms[(community, room_id)]
+                        # Despierta a los invitados que esperan: la sala ya no existe.
+                        self.changed.notify_all()
                     else:
                         room["participants"].pop(me, None)
                         room["joined"].discard(me)
+                        self._bump(room)
                 return {}
             if room is None:
                 raise RitmoError(410, "El anfitrión ha cerrado la sala.")
@@ -84,9 +100,41 @@ class Rooms:
                 return {}
             if me != room["hostKey"]:
                 self._guest(room, me, name, action, payload)
+                if action == "sync":
+                    started = now()
+                    room = self._hold(community, room_id, room, me, name, payload)
+                    view = self._view(room, me)
+                    # Tiempo que la petición estuvo esperando: el invitado lo resta para medir la red.
+                    view["heldMs"] = int((now() - started) * 1000)
+                    return view
             else:
                 self._host(room, me, action, payload)
             return self._view(room, me)
+
+    def _hold(self, community, room_id, room, me, name, payload):
+        """Si el invitado ya tiene la última versión, espera a que cambie algo (o a que pase el tiempo)."""
+        since, hold = payload.get("since"), payload.get("hold")
+        if (not isinstance(since, int) or isinstance(since, bool) or since != room["rev"]
+                or not isinstance(hold, (int, float)) or isinstance(hold, bool) or hold <= 0
+                or self.holds >= MAX_HOLDS):
+            return room
+        deadline = now() + min(float(hold), MAX_HOLD_SECONDS)
+        self.holds += 1
+        try:
+            while True:
+                remaining = deadline - now()
+                if remaining <= 0 or room["rev"] != since:
+                    break
+                self.changed.wait(remaining)
+                room = self.rooms.get((community, room_id))
+                if room is None:
+                    raise RitmoError(410, "El anfitrión ha cerrado la sala.")
+                if me in room["kicked"]:
+                    raise RitmoError(403, "El anfitrión te ha expulsado de la sala.")
+        finally:
+            self.holds -= 1
+        self._seat(room, me, name)
+        return room
 
     def _sweep(self):
         moment = now()
@@ -108,6 +156,7 @@ class Rooms:
             "hadParticipants": room["hadParticipants"],
             "invited": [item["name"] for item in room["invited"].values()],
             "rejected": [item["name"] for item in room["invited"].values() if item["rejected"]],
+            "rev": room["rev"],
             "currentTrack": room["currentTrack"], "isPlaying": room["isPlaying"],
             "positionMs": room["positionMs"], "positionAgeMs": int((now() - room["positionAt"]) * 1000),
             "playQueue": room["playQueue"],
@@ -128,7 +177,7 @@ class Rooms:
         title = str(payload.get("name") or "").strip()[:80] or "Sala de escucha"
         room_id = secrets.token_hex(4)
         room = {
-            "id": room_id, "name": title, "host": name, "hostKey": me, "hostSeen": now(),
+            "id": room_id, "rev": 0, "name": title, "host": name, "hostKey": me, "hostSeen": now(),
             "queueMode": "requests", "participants": {}, "hadParticipants": False,
             "invited": {}, "kicked": set(), "joined": set(), "queue": [],
             "currentTrack": None, "isPlaying": False, "positionMs": 0, "positionAt": now(), "playQueue": [],
@@ -144,8 +193,11 @@ class Rooms:
         invitation = room["invited"].get(me)
         if invited_only and (invitation is None or invitation["rejected"]):
             raise RitmoError(403, "Esta invitación de Ritmo no está dirigida a tu perfil.")
+        known = me in room["participants"]
         self._seat(room, me, name)
         room["joined"].add(me)
+        if not known:
+            self._bump(room)
         return self._view(room, me)
 
     def _seat(self, room, me, name):
@@ -183,6 +235,7 @@ class Rooms:
             room["kicked"].add(target)
             room["participants"].pop(target, None)
             room["invited"].pop(target, None)
+            self._bump(room)
             # Expulsar al último invitado no debe cerrar la sala.
             if not room["participants"]:
                 room["hadParticipants"] = False
@@ -190,6 +243,7 @@ class Rooms:
             if payload.get("mode") not in ("open", "requests"):
                 raise RitmoError(422, "El modo de cola seleccionado no es válido.")
             room["queueMode"] = payload["mode"]
+            self._bump(room)
         elif action == "resolve":
             request_id = _text(payload.get("requestId"), "la solicitud", 80)
             item = next((entry for entry in room["queue"]
@@ -197,6 +251,7 @@ class Rooms:
             if item is None:
                 raise RitmoError(409, "La solicitud ya no está pendiente.")
             item["status"] = "accepted" if payload.get("accepted") is True else "rejected"
+            self._bump(room)
         else:
             raise RitmoError(422, "Acción no válida.")
 
@@ -210,6 +265,7 @@ class Rooms:
         if not current and len(room["invited"]) >= MAX_INVITES:
             raise RitmoError(409, "La sala alcanzó el límite de invitaciones.")
         room["kicked"].discard(key)
+        self._bump(room)
         moment = int(time.time() * 1000)
         room["invited"][key] = {
             "name": target.strip(), "rejected": False,
@@ -228,6 +284,7 @@ class Rooms:
             "addedAt": int(time.time() * 1000), "status": None,
         })
         del room["queue"][:-MAX_QUEUE]
+        self._bump(room)
 
     def _playback(self, room, value):
         if value is None:
@@ -242,8 +299,19 @@ class Rooms:
         current = value.get("trackId")
         position = value.get("positionMs")
         valid = isinstance(position, (int, float)) and 0 <= position < 10 ** 10
+        # El anfitrión indica cuánto tardó su mensaje en llegar: esa posición ya es más antigua.
+        delay = value.get("delayMs")
+        delay = min(max(float(delay), 0.0), MAX_DELAY_MS) if isinstance(delay, (int, float)) \
+            and not isinstance(delay, bool) else 0.0
+        before = (room["currentTrack"], room["isPlaying"], room["playQueue"])
+        expected = room["positionMs"] + (
+            (now() - room["positionAt"]) * 1000 if room["isPlaying"] else 0)
         room["currentTrack"] = track(_text(current, "la canción")) if current else None
         room["isPlaying"] = value.get("isPlaying") is True
         room["positionMs"] = position if valid else 0
-        room["positionAt"] = now()
+        room["positionAt"] = now() - delay / 1000
         room["playQueue"] = [track(_text(item, "la canción")) for item in value["playQueue"][:MAX_UPCOMING]]
+        # Los invitados solo se despiertan por cambios reales, no por el latido periódico.
+        if (before != (room["currentTrack"], room["isPlaying"], room["playQueue"])
+                or abs(room["positionMs"] + delay - expected) > SEEK_MS):
+            self._bump(room)

@@ -211,6 +211,14 @@ Tailscale). **No reenvíes el puerto 8765 a Internet.**
 
 Las salas de Ritmo (`/api/v1/ritmo`) están en memoria: reiniciar Listen las cierra.
 
+Para que el invitado oiga lo mismo que el anfitrión casi al instante, Listen no obliga a sondear:
+cada sala tiene un número de revisión (`rev`) que sube cuando cambia algo real (pausa, reanudar, salto,
+cambio de canción o de cola, participantes, solicitudes). Un invitado que envía `sync` con `since`
+(la última `rev` recibida) y `hold` (segundos, hasta 8) deja la petición abierta hasta que cambie o
+venza el tiempo; la respuesta indica `heldMs` (lo que esperó, para medir la red). El anfitrión puede
+indicar `delayMs` en `playback` (lo que tarda su mensaje en llegar) para que la edad de la posición sea
+exacta. Los clientes antiguos que no envían `since` siguen funcionando como antes.
+
 Social (nicks, amistades y canción actual) se guarda en esta base. La API es
 `GET`/`POST /api/v1/social` y solo modifica la cuenta del token.
 

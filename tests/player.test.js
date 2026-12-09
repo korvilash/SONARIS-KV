@@ -49,6 +49,7 @@ function createPlayer(lyricsService, localStorage) {
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
+    rate() { return audio.playbackRate === undefined ? 1 : audio.playbackRate; },
     // Lo que hace una tecla de medios: actuar sobre el audio, sin tocar la interfaz.
     external(action) { audio[action](); events[action](); },
     fail(code) { audio.error = { code }; events.error(); }
@@ -791,4 +792,55 @@ test('pressing play after the last track ended starts a fresh scrobble session',
   fixture.media.external('play');
   assert.equal(fixture.streamRequests.length, opens + 1);
   assert.equal(calls[0], false, 'now playing is reported again');
+});
+
+test('a Ritmo guest catches up by speeding up a little and only jumps when far behind', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 300 };
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, 20, true);
+  fixture.media.at(20);
+  const jumps = fixture.seekCalls.length;
+  // El anfitrión va 0,5 s por delante: acelera, no salta.
+  fixture.player.setSynchronizedPlayback(track, api, 20.5, true);
+  assert.equal(fixture.seekCalls.length, jumps);
+  assert.ok(fixture.media.rate() > 1 && fixture.media.rate() <= 1.08, String(fixture.media.rate()));
+  // Alcanzado, vuelve a la velocidad normal.
+  fixture.media.at(20.5);
+  assert.equal(fixture.media.rate(), 1);
+  // Si va por detrás, frena.
+  fixture.player.setSynchronizedPlayback(track, api, 20.2, true);
+  assert.ok(fixture.media.rate() < 1 && fixture.media.rate() >= 0.92, String(fixture.media.rate()));
+  // Mucha diferencia: salto de verdad, a la velocidad normal.
+  fixture.player.setSynchronizedPlayback(track, api, 120, true);
+  assert.equal(fixture.seekCalls.at(-1), 120);
+  assert.equal(fixture.media.rate(), 1);
+  // Al salir de la sala termina el seguimiento.
+  fixture.player.setSynchronizedPlayback(track, api, 120.5, true);
+  fixture.player.setPlaybackLocked(false);
+  assert.equal(fixture.media.rate(), 1);
+});
+
+test('a Ritmo guest paused by the host is placed exactly, and resumes at the host position', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 300 };
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, 20, true);
+  fixture.media.at(23);
+  // El anfitrión pausó en 21: el invitado ya iba 2 s por delante, se coloca en el punto exacto.
+  fixture.player.setSynchronizedPlayback(track, api, 21, false);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.seekCalls.at(-1), 21);
+  // Al reanudar el anfitrión, el invitado ya está donde toca antes de sonar.
+  fixture.player.setSynchronizedPlayback(track, api, 21.4, true);
+  assert.equal(fixture.seekCalls.at(-1), 21.4);
+  assert.equal(fixture.media.state(), 'PLAYING');
 });

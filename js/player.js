@@ -479,16 +479,26 @@
     transcodeButton.hidden = fallbackUsed;
   }
 
+  // En Ritmo el audio se coloca en el punto del anfitrión en cuanto hay metadatos, antes de que
+  // suene nada: empezar desde 0:00 y saltar después se oye como un tropiezo.
+  var startPending = false;
+
+  function applySyncStart() {
+    if (!startPending) return;
+    startPending = false;
+    var target = syncRef ? hostPosition() : (synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
+    if (target > 0.3) audio.currentTime = isFinite(audio.duration) ? clampToTrack(target) : target;
+  }
+
   function loadAudio(compatibilityStream) {
     loaded = true;
     audio.src = currentApi.streamUrl(currentTrack.id, compatibilityStream ?
       { format: 'mp3', maxBitRate: 320 } : undefined);
     audio.volume = volume;
+    startPending = Boolean(synchronizedPlayback);
     audio.play().then(function () {
       if (synchronizedPlayback) {
-        if (synchronizedPlayback.positionSeconds > 0) {
-          audio.currentTime = synchronizedPlayback.positionSeconds;
-        }
+        applySyncStart();
         if (!synchronizedPlayback.isPlaying) audio.pause();
       }
       startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
@@ -549,6 +559,8 @@
     currentTrack = track;
     fallbackUsed = !!compatibilityStream;
     synchronizedPlayback = syncState || null;
+    syncRef = syncState ? { position: syncState.positionSeconds, at: Date.now(), playing: syncState.isPlaying } : null;
+    setSyncRate(1);
     nowPlayingSent = false;
     trackFinished = false;
     scrobbled = false;
@@ -822,6 +834,7 @@
 
   function setPlaybackLocked(locked) {
     playbackLocked = Boolean(locked);
+    if (!playbackLocked) endSync();
     [
       playButton, fullPlayButton, previousButton, nextButton, shuffleButton, repeatButton,
       document.getElementById('full-previous'), document.getElementById('full-next'),
@@ -838,6 +851,67 @@
       else if (!shouldPlay && !audio.paused) audio.pause();
     }
     setPlayButton(Boolean(shouldPlay));
+  }
+
+  // Seguimiento del anfitrión (Ritmo). En vez de saltar cada vez que hay diferencia, el invitado
+  // acelera o frena un poco (como mucho un 8 %, sin cambiar el tono) hasta alcanzarlo, y solo
+  // salta si la diferencia es grande. La posición del anfitrión se extrapola con el reloj local,
+  // así se sigue corrigiendo entre una actualización de Listen y la siguiente.
+  var SYNC_DEADBAND = 0.15;
+  var SYNC_SETTLED = 0.05;
+  var SYNC_RATE_MAX = 0.08;
+  var SYNC_GAIN = 0.5;
+  var SYNC_HARD = 1.0;
+  var SYNC_HARD_COOLDOWN_MS = 3000;
+  var SYNC_PAUSED_TOLERANCE = 0.3;
+  var syncRef = null;
+  var lastHardSeekAt = 0;
+
+  function hostPosition() {
+    return syncRef.position + (syncRef.playing ? (Date.now() - syncRef.at) / 1000 : 0);
+  }
+
+  function setSyncRate(rate) {
+    if (audio.playbackRate === rate) return;
+    try { audio.playbackRate = rate; } catch (error) { /* Sin cambio de velocidad en este navegador. */ }
+  }
+
+  function endSync() {
+    syncRef = null;
+    setSyncRate(1);
+  }
+
+  function seekAudio(target) {
+    audio.currentTime = target;
+  }
+
+  function followHost() {
+    if (!syncRef || !loaded || !currentTrack) return;
+    if (!syncRef.playing || audio.paused) {
+      setSyncRate(1);
+      return;
+    }
+    var drift = hostPosition() - audio.currentTime;
+    var size = Math.abs(drift);
+    if (size > SYNC_HARD) {
+      setSyncRate(1);
+      if (Date.now() - lastHardSeekAt > SYNC_HARD_COOLDOWN_MS && isFinite(audio.duration)) {
+        lastHardSeekAt = Date.now();
+        trackHadSeek = true;
+        seekAudio(clampToTrack(hostPosition()));
+      }
+      return;
+    }
+    if (size < (audio.playbackRate === 1 ? SYNC_DEADBAND : SYNC_SETTLED)) {
+      setSyncRate(1);
+      return;
+    }
+    setSyncRate(1 + Math.max(-SYNC_RATE_MAX, Math.min(SYNC_RATE_MAX, drift * SYNC_GAIN)));
+  }
+
+  function clampToTrack(target) {
+    var length = getDuration();
+    return length ? Math.min(target, Math.max(0, length - 1)) : target;
   }
 
   function setSynchronizedQueue(tracks) {
@@ -870,17 +944,23 @@
       shuffleBaseQueue = null;
       notifyQueue();
     }
-    if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
+    syncRef = { position: targetPositionSeconds, at: Date.now(), playing: Boolean(shouldPlay) };
+    var wasPlaying = loaded && !audio.paused;
+    if (!shouldPlay) setPlayingState(false);
+    // Parado, o a punto de reanudar, el salto no se oye: se coloca en el punto exacto antes de sonar.
+    if ((!shouldPlay || !wasPlaying) && Math.abs(positionSeconds - targetPositionSeconds) > SYNC_PAUSED_TOLERANCE &&
+        audio.duration) {
       trackHadSeek = true;
-      if (audio.duration) {
-        audio.currentTime = Math.min(targetPositionSeconds, Math.max(0, audio.duration - 1));
-      }
+      seekAudio(clampToTrack(targetPositionSeconds));
     }
-    setPlayingState(Boolean(shouldPlay));
+    if (shouldPlay) setPlayingState(true);
+    followHost();
   }
 
   function stop() {
     playbackGeneration += 1;
+    syncRef = null;
+    setSyncRate(1);
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -910,6 +990,7 @@
 
   audio.addEventListener('timeupdate', function () {
     if (loaded) updateProgress(audio.currentTime, audio.duration);
+    followHost();
   });
   // Las teclas de medios del teclado pausan y reanudan el audio sin pasar por los botones.
   function syncPlayButton() {
@@ -924,7 +1005,11 @@
     }
     syncPlayButton();
   });
-  audio.addEventListener('pause', syncPlayButton);
+  audio.addEventListener('loadedmetadata', applySyncStart);
+  audio.addEventListener('pause', function () {
+    if (syncRef) setSyncRate(1);
+    syncPlayButton();
+  });
   audio.addEventListener('ended', function () {
     maybeScrobble(audio.currentTime, audio.duration, true);
     finishTrack();
