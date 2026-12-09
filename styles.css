@@ -4552,3 +4552,19 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   50% { opacity: 0.65; transform: scale(0.94); }
 }
 @media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }
+
+/* ---- Canción sonando: se reconoce de un vistazo al volver a un álbum o a una playlist ---- */
+.playing-eq { display: inline-flex; width: 18px; height: 18px; align-items: flex-end; justify-content: center; gap: 3px; }
+.playing-eq i { display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(.3); transform-origin: bottom; animation: playing-eq 1s ease-in-out infinite; }
+.playing-eq i:nth-child(2) { animation-duration: .75s; animation-delay: -.4s; }
+.playing-eq i:nth-child(3) { animation-duration: 1.2s; animation-delay: -.7s; }
+@keyframes playing-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+/* En pausa las barras quedan quietas: se ve cuál es, pero que no suena. */
+.track-row.is-paused .playing-eq i { animation: none; transform: scaleY(.45); opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .playing-eq i { animation: none; transform: scaleY(.7); } }
+.playing-indicator { width: 1.4rem; flex: 0 0 1.4rem; }
+/* El hueco del indicador se conserva siempre: las filas no se descolocan al cambiar de canción. */
+.playing-indicator[hidden] { display: grid !important; visibility: hidden; }
+.app:not(.is-connect-screen) .track-row.is-playing { border-color: rgba(var(--tone), .5); background: linear-gradient(100deg, rgba(var(--tone), .3), rgba(var(--tone), .09) 70%); box-shadow: inset 4px 0 var(--accent); }
+.app:not(.is-connect-screen) .track-row.is-playing .track-title-link, .track-row.is-playing .card-title { color: var(--accent); font-weight: 800; }
+.track-row.is-playing .track-number { visibility: hidden; }
