@@ -775,3 +775,20 @@ test('the keyboard next and previous keys move through the queue', () => {
   fixture.mediaKeys.nexttrack();
   assert.equal(fixture.player.getCurrentTrack().id, 'b');
 });
+
+test('pressing play after the last track ended starts a fresh scrobble session', () => {
+  const fixture = createPlayer();
+  const calls = [];
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble(id, time, submission) { calls.push(submission); return Promise.resolve(); }
+  };
+  fixture.player.play({ id: 'song-1', title: 'One', duration: 180 }, api);
+  fixture.media.setDuration(180);
+  fixture.media.end();
+  const opens = fixture.streamRequests.length;
+  calls.length = 0;
+  fixture.media.external('play');
+  assert.equal(fixture.streamRequests.length, opens + 1);
+  assert.equal(calls[0], false, 'now playing is reported again');
+});

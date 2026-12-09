@@ -53,6 +53,7 @@
   var loaded = false;
   var fallbackUsed = false;
   var nowPlayingSent = false;
+  var trackFinished = false;
   var scrobbled = false;
   var scrobblePending = false;
   var nextScrobbleAttempt = 0;
@@ -472,6 +473,7 @@
   }
 
   function showPlaybackError(error) {
+    if (error && error.name === 'AbortError') return;
     var detail = error && error.message ? error.message : String(error || 'Error desconocido');
     setMessage('No se pudo reproducir: ' + detail);
     transcodeButton.hidden = fallbackUsed;
@@ -548,6 +550,7 @@
     fallbackUsed = !!compatibilityStream;
     synchronizedPlayback = syncState || null;
     nowPlayingSent = false;
+    trackFinished = false;
     scrobbled = false;
     scrobblePending = false;
     nextScrobbleAttempt = 0;
@@ -672,6 +675,7 @@
       next(false);
       return;
     }
+    trackFinished = true;
     setPlayButton(false);
     setMessage('Reproducción finalizada');
   }
@@ -911,7 +915,15 @@
   function syncPlayButton() {
     if (loaded) setPlayButton(!audio.paused);
   }
-  audio.addEventListener('play', syncPlayButton);
+  audio.addEventListener('play', function () {
+    // Dar a play tras acabar la última canción reanuda el mismo <audio> desde 0:00;
+    // sin una pista nueva se reutilizaban el scrobble y el «now playing» ya enviados.
+    if (trackFinished && currentTrack) {
+      startTrack(currentTrack, fallbackUsed);
+      return;
+    }
+    syncPlayButton();
+  });
   audio.addEventListener('pause', syncPlayButton);
   audio.addEventListener('ended', function () {
     maybeScrobble(audio.currentTime, audio.duration, true);
