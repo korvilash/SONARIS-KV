@@ -151,7 +151,8 @@
   }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.
   var artworkSearches = {};
-  var playlistRemovalPending = false;
+  var playlistEditPending = false;
+  var draggedTrack = null;
   // Botón que espera la segunda pulsación; sobrevive a los repintados de Social y Ritmo.
   var armedConfirm = '';
   function rankingMatch(kind, item) {
@@ -933,10 +934,11 @@
       // Con el reproductor parado no hay barra ni cola a la vista: se reproduce ya.
       if (!SonarisKVPlayer.getCurrentTrack()) {
         SonarisKVPlayer.playQueue([track], api, 0);
+        showToast('Reproduciendo ' + quotedTitle(track));
         return;
       }
       SonarisKVPlayer.insertNext(track);
-      setMessage('Sonará a continuación');
+      showToast(quotedTitle(track) + ' sonará a continuación');
     });
     row.appendChild(playNext);
 
@@ -953,10 +955,11 @@
       }
       if (!SonarisKVPlayer.getCurrentTrack()) {
         SonarisKVPlayer.playQueue([track], api, 0);
+        showToast('Reproduciendo ' + quotedTitle(track));
         return;
       }
       SonarisKVPlayer.addToQueue(track);
-      setMessage('Añadida a la cola');
+      showToast(quotedTitle(track) + ' añadida a la cola');
     });
     row.appendChild(enqueue);
 
@@ -987,7 +990,7 @@
         track.starred = isStarred ? new Date().toISOString() : null;
         updateFavoriteButton();
         setMessage(isStarred ? 'Añadida a favoritos' : 'Quitada de favoritos');
-        if (!isStarred && activeSection === 'playlists') {
+        if (!isStarred && !playlist && activeSection === 'playlists') {
           row.remove();
           playlistsView.refresh();
         }
@@ -1005,14 +1008,18 @@
       remove.setAttribute('aria-label', 'Quitar de la playlist: ' + (track.title || 'canción'));
       remove.addEventListener('click', function (event) {
         // El segundo clic de un doble clic caería sobre la canción que sube a ese sitio.
-        if (playlistRemovalPending || event.detail > 1) return;
-        playlistRemovalPending = true;
+        if (playlistEditPending || event.detail > 1) return;
+        playlistEditPending = true;
         api.updatePlaylist(playlist.id, { songIndexesToRemove: [index] })
-          .then(function () { return openPlaylist(playlist.id, false); })
+          .then(function () {
+            showToast(quotedTitle(track) + ' quitada de la playlist');
+            return openPlaylist(playlist.id, false);
+          })
           .catch(showError)
-          .then(function () { playlistRemovalPending = false; });
+          .then(function () { playlistEditPending = false; });
       });
       row.appendChild(remove);
+      makeReorderable(row, playlist, index);
     }
 
     if (track.duration) {
@@ -1022,6 +1029,94 @@
       row.appendChild(duration);
     }
     contentTarget(target).appendChild(row);
+  }
+
+  function quotedTitle(track) {
+    return '«' + (track.title || 'Canción sin título') + '»';
+  }
+
+  // Arrastrar una fila de una playlist propia cambia su puesto.
+  function makeReorderable(row, playlist, index) {
+    function dropsAfter(event) {
+      var box = row.getBoundingClientRect();
+      return event.clientY > box.top + box.height / 2;
+    }
+    function clearMarks() {
+      row.classList.remove('is-drop-before', 'is-drop-after');
+    }
+    function accepts() {
+      return draggedTrack !== null && draggedTrack.playlist === playlist;
+    }
+    row.draggable = true;
+    row.classList.add('is-reorderable');
+    Array.prototype.forEach.call(row.querySelectorAll('img'), function (image) { image.draggable = false; });
+    row.addEventListener('dragstart', function (event) {
+      if (playlistEditPending) {
+        event.preventDefault();
+        return;
+      }
+      draggedTrack = { playlist: playlist, index: index };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(index));
+      row.classList.add('is-dragging');
+    });
+    row.addEventListener('dragend', function () {
+      draggedTrack = null;
+      row.classList.remove('is-dragging');
+    });
+    row.addEventListener('dragover', function (event) {
+      if (!accepts()) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      clearMarks();
+      if (draggedTrack.index !== index) row.classList.add(dropsAfter(event) ? 'is-drop-after' : 'is-drop-before');
+    });
+    row.addEventListener('dragleave', function (event) {
+      if (!row.contains(event.relatedTarget)) clearMarks();
+    });
+    row.addEventListener('drop', function (event) {
+      clearMarks();
+      if (!accepts()) return;
+      event.preventDefault();
+      var from = draggedTrack.index;
+      var to = index + (dropsAfter(event) ? 1 : 0);
+      if (from < to) to -= 1;
+      draggedTrack = null;
+      if (from !== to) movePlaylistTrack(playlist, from, to);
+    });
+  }
+
+  function movePlaylistTrack(playlist, from, to) {
+    if (playlistEditPending) return;
+    playlistEditPending = true;
+    var generation = navigationGeneration;
+    var shown = (playlist.entry || []).map(function (track) { return String(track.id); });
+    function render(updated) {
+      if (generation !== navigationGeneration) return;
+      // Redibujar no debe devolver la lista al principio.
+      var scrolled = [];
+      for (var node = items; node; node = node.parentElement) scrolled.push([node, node.scrollTop]);
+      showTracks(updated, updated);
+      scrolled.forEach(function (entry) { entry[0].scrollTop = entry[1]; });
+    }
+    // Se guarda la lista entera: antes se comprueba que no haya cambiado en otro sitio.
+    api.getPlaylist(playlist.id).then(function (current) {
+      var ids = current.entry.map(function (track) { return String(track.id); });
+      if (ids.join('\n') !== shown.join('\n')) {
+        render(current);
+        showToast('La playlist había cambiado. Vuelve a mover la canción.');
+        return;
+      }
+      var moved = current.entry.splice(from, 1)[0];
+      current.entry.splice(to, 0, moved);
+      return api.replacePlaylist(playlist.id, current.entry.map(function (track) { return track.id; }))
+        .then(function () {
+          render(current);
+          showToast(quotedTitle(moved) + ' movida al puesto ' + (to + 1));
+        });
+    }).catch(function (error) {
+      showToast('No se pudo cambiar el orden: ' + error.message);
+    }).then(function () { playlistEditPending = false; });
   }
 
   function homeFavoriteItem(name, coverId, target, play, label) {

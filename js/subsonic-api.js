@@ -144,7 +144,7 @@
     return pending[key];
   };
 
-  SubsonicApi.prototype.send = function (method, params) {
+  SubsonicApi.prototype.send = function (method, params, post) {
     var salt = this.makeSalt();
     var query = new URLSearchParams({
       u: this.username,
@@ -166,7 +166,16 @@
     // Sin límite, una petición colgada dejaría parada la cola de Social y de Ritmo.
     var limit = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ?
       { signal: AbortSignal.timeout(30000) } : undefined;
-    return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString(), limit)
+    var url = this.serverUrl + '/rest/' + method + '.view';
+    if (post) {
+      // Formulario (OpenSubsonic formPost): una lista larga de canciones no cabe en la URL.
+      limit = limit || {};
+      limit.method = 'POST';
+      limit.body = query;
+    } else {
+      url += '?' + query.toString();
+    }
+    return this.fetch(url, limit)
       .then(function (response) {
         if (!response.ok) {
           var httpError = new Error('El servidor respondió con HTTP ' + response.status);
@@ -320,6 +329,11 @@
   };
   SubsonicApi.prototype.createPlaylist = function (name, songIds, comment) {
     return this.request('createPlaylist', { name: name, comment: comment, songId: songIds || [] });
+  };
+  // createPlaylist con playlistId sustituye las canciones: es la forma de reordenarlas.
+  SubsonicApi.prototype.replacePlaylist = function (id, songIds) {
+    this.pending = Object.create(null);
+    return this.send('createPlaylist', { playlistId: id, songId: songIds }, true);
   };
   SubsonicApi.prototype.updatePlaylist = function (id, changes) {
     changes = changes || {};

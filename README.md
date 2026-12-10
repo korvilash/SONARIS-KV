@@ -34,6 +34,8 @@ desktop interface:
 - Provides playlist details, album artwork, track ordering, duration totals,
   and server-synchronized playlist creation, name/description edits, track
   additions/removals, and deletion.
+- Reorders your own playlists by dragging a song up or down with the mouse; the
+  new order is saved in Navidrome.
 - Keeps a persistent player with previous/next, shuffle that restores playlist
   order when disabled, separate playlist/song repeat modes, volume, seek, album
   and playlist playback, plus a locally managed, reorderable queue. Volume
@@ -143,7 +145,7 @@ npm install
 npm run package:windows
 ```
 
-The installer is created at `releases/Sonaris-KV-2.0.6-Instalador.exe`. Run it
+The installer is created at `releases/Sonaris-KV-2.0.7-Instalador.exe`. Run it
 once on the Windows PC: it installs for the current user and adds Desktop and
 Start menu shortcuts, so later launches start without unpacking anything. It
 does not require a separate browser or Node.js installation. The app starts a local-only web server on

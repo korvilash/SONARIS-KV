@@ -923,6 +923,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .track-cover { width: 50px; height: 50px; flex: 0 0 50px; border-radius: 7px; background: #202a23; object-fit: cover; }
 .track-duration { min-width: 3.2rem; color: #bdc8c0; font-size: .9rem; text-align: right; white-space: nowrap; }
 .playlist-track-row .track-cover { width: 56px; height: 56px; flex-basis: 56px; }
+.track-row.is-reorderable { cursor: grab; }
+.track-row.is-dragging { opacity: .45; }
+.app[data-section] .track-row.is-reorderable.is-drop-before { box-shadow: inset 0 4px 0 var(--accent); }
+.app[data-section] .track-row.is-reorderable.is-drop-after { box-shadow: inset 0 -4px 0 var(--accent); }
 .track-play, .track-favorite, .track-queue { width: 44px; min-width: 44px; min-height: 44px; padding: .4rem; color: #e8f0ea; background: #26332b; }
 .track-add-playlist { display: inline-grid; place-items: center; }
 .track-add-playlist .ui-icon { width: 24px; height: 24px; }

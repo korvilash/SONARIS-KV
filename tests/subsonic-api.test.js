@@ -22,6 +22,24 @@ test('Subsonic authentication token uses md5(password + salt)', () => {
   assert.equal(SubsonicApi.md5('secretfixed-salt'), '9fe6f34cac87f84c765c85e8263b63bb');
 });
 
+test('reordering a playlist posts the whole song list in the body', async () => {
+  const requests = [];
+  const api = new SubsonicApi({
+    serverUrl: 'https://music.example.test',
+    username: 'listener',
+    password: 'secret',
+    fetch: async (url, init) => {
+      requests.push({ url, init });
+      return { ok: true, json: async () => ({ 'subsonic-response': { status: 'ok' } }) };
+    }
+  });
+  await api.replacePlaylist('pl1', ['c', 'a', 'b']);
+  assert.equal(requests[0].url, 'https://music.example.test/rest/createPlaylist.view');
+  assert.equal(requests[0].init.method, 'POST');
+  assert.equal(requests[0].init.body.get('playlistId'), 'pl1');
+  assert.deepEqual(requests[0].init.body.getAll('songId'), ['c', 'a', 'b']);
+});
+
 test('cover art URLs are reused for browser caching and can be refreshed after a failure', () => {
   let salt = 0;
   const api = new SubsonicApi({
