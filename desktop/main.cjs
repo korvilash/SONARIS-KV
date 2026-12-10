@@ -33,6 +33,11 @@ function serveFile(request, response) {
     response.writeHead(400).end();
     return;
   }
+  // fs rechaza el byte nulo lanzando una excepción que tumbaría el proceso principal.
+  if (pathname.includes('\0')) {
+    response.writeHead(400).end();
+    return;
+  }
 
   const filePath = path.resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
   if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {

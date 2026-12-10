@@ -38,6 +38,14 @@ class BackupTest(unittest.TestCase):
         self.assertTrue(list(self.folder.glob("listen-before-restore-*.sqlite3")))
         self.assertFalse(list(self.folder.glob(".*.tmp")))
 
+    def test_restore_refuses_a_file_that_is_not_a_listen_backup(self):
+        for table in ("users", "api_tokens", "listens"):
+            self.execute(f"CREATE TABLE {table} (value TEXT)")
+        self.backup.write_bytes(b"")
+        with self.assertRaisesRegex(SystemExit, "no es una copia"):
+            restore_database(self.backup)
+        self.assertEqual(self.execute("SELECT value FROM sample"), [("before",)])
+
     def test_failed_backup_is_not_published(self):
         with mock.patch.object(app.backup, "check_integrity", side_effect=SystemExit("integrity failure")):
             with self.assertRaisesRegex(SystemExit, "integrity failure"):

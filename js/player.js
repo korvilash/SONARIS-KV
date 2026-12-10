@@ -163,6 +163,11 @@
     return Math.max(0, Number(currentTrack && currentTrack.duration) || 0);
   }
 
+  // Un stream transcodificado anuncia duración infinita: vale la de la biblioteca.
+  function knownDuration(duration) {
+    return duration > 0 && isFinite(duration) ? duration : getDuration();
+  }
+
   function showSeekPreview(value) {
     var fraction = Math.max(0, Math.min(1000, Number(value) || 0)) / 1000;
     var duration = getDuration();
@@ -251,7 +256,7 @@
 
   function updateProgress(position, duration) {
     position = Math.max(0, Number(position) || 0);
-    duration = Math.max(0, Number(duration) || 0);
+    duration = knownDuration(duration);
     positionSeconds = position;
     accumulatePlayedSeconds(position);
     if (!activeSeekBar) {
@@ -346,7 +351,7 @@
 
   function maybeScrobble(position, duration, completed) {
     if (!currentTrack) return;
-    duration = duration > 0 ? duration : getDuration();
+    duration = knownDuration(duration);
     if (completed && !trackHadSeek && duration > 0) listenedSeconds = Math.max(listenedSeconds, duration);
     if (duration <= 0 || listenedSeconds < Math.min(duration / 2, 240)) return;
 
@@ -484,6 +489,8 @@
   // En Ritmo el audio se coloca en el punto del anfitrión en cuanto hay metadatos, antes de que
   // suene nada: empezar desde 0:00 y saltar después se oye como un tropiezo.
   var startPending = false;
+  // Pista cargada sin reproducir (se quitó la actual estando en pausa).
+  var deferredStart = false;
 
   function applySyncStart() {
     if (!startPending) return;
@@ -498,6 +505,11 @@
       { format: 'mp3', maxBitRate: 320 } : undefined);
     audio.volume = volume;
     startPending = Boolean(synchronizedPlayback);
+    if (deferredStart) {
+      setPlayButton(false);
+      setMessage('');
+      return;
+    }
     audio.play().then(function () {
       if (synchronizedPlayback) {
         applySyncStart();
@@ -554,7 +566,7 @@
     });
   }
 
-  function startTrack(track, compatibilityStream, syncState) {
+  function startTrack(track, compatibilityStream, syncState, paused) {
     // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
     if (!track || !currentApi) return;
     playbackGeneration += 1;
@@ -564,6 +576,7 @@
     syncRef = syncState ? { position: syncState.positionSeconds, at: Date.now(), playing: syncState.isPlaying } : null;
     setSyncRate(1);
     nowPlayingSent = false;
+    deferredStart = Boolean(paused);
     trackFinished = false;
     scrobbled = false;
     scrobblePending = false;
@@ -652,6 +665,8 @@
     } else if (repeat === 'all') {
       nextIndex = 0;
     } else {
+      // «Siguiente» en la última: se detiene lo que suena, no solo el botón.
+      if (loaded && !audio.paused) audio.pause();
       setPlayButton(false);
       setMessage('Reproducción finalizada');
       return;
@@ -736,7 +751,7 @@
         return;
       }
       queueIndex = Math.min(index, queue.length - 1);
-      startTrack(queue[queueIndex]);
+      startTrack(queue[queueIndex], false, null, audio.paused);
     }
     notifyQueue();
   }
@@ -1028,6 +1043,11 @@
     if (trackFinished && currentTrack) {
       startTrack(currentTrack, fallbackUsed);
       return;
+    }
+    if (deferredStart && loaded) {
+      deferredStart = false;
+      startPlaybackClock(0);
+      reportNowPlaying();
     }
     syncPlayButton();
   });

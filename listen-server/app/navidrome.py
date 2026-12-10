@@ -58,12 +58,13 @@ def _listen(item) -> dict:
     first = names[0] if isinstance(names, list) and names else None
     result["main_artist"] = schemas._text({"artist_names": first}, "artist_names").strip() or None \
         if first else None
-    duration = info.get("duration_ms")
+    duration, scale = info.get("duration_ms"), 1
     if duration is None:
-        duration = (info.get("duration") or 0) * 1000
-    if not isinstance(duration, (int, float)) or not 0 < duration <= 86400000:
+        duration, scale = info.get("duration"), 1000
+    # Se comprueba el tipo antes de multiplicar: una lista o un texto repetirían su contenido.
+    if type(duration) not in (int, float) or not 0 < duration * scale <= 86400000:
         raise schemas.ValidationError("Falta la duración de la canción")
-    result["duration_seconds"] = max(1, round(duration / 1000))
+    result["duration_seconds"] = max(1, round(duration * scale / 1000))
     result["listened_seconds"] = ceil(min(result["duration_seconds"] / 2, 240))
     listened_at = item.get("listened_at")
     if type(listened_at) is not int or not 0 < listened_at < 2 ** 33:
@@ -73,7 +74,9 @@ def _listen(item) -> dict:
 
 
 def store(connection, user_id, listen):
-    if listen["duration_seconds"] > schemas.MAX_SONG_SECONDS:
+    # Sin error: Navidrome reintentaría o descartaría el lote entero.
+    if (listen["duration_seconds"] > schemas.MAX_SONG_SECONDS
+            or not schemas.plausible_listen(listen["started_at"])):
         return
     title, artist, album = listen["title"], listen["artist"], listen["album"]
     artists.remember(connection, user_id, artist, listen["main_artist"])

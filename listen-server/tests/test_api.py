@@ -2,6 +2,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import socket
 import sqlite3
 import tempfile
 from threading import BoundedSemaphore, Thread
@@ -680,6 +681,66 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/healthz")[1]["status"], "ok")
         self.assertEqual(self.call("/nope")[0], 404)
         self.assertEqual(self.call("/api/v1/scrobbles", user="alice")[0], 405)
+
+    def test_wrapped_works_when_the_top_track_is_a_collaboration(self):
+        body = event(artist="Bad Bunny & Jhayco", main_artist="Bad Bunny",
+                     started_at="2026-03-01T10:00:00Z", scrobbled_at="2026-03-01T10:02:30Z")
+        self.assertEqual(self.call("/api/v1/scrobbles", body, "alice")[0], 201)
+        self.call("/api/v1/wrapped", user="alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE wrapped_editions SET unlocked = 1")
+        status, wrapped, _ = self.call("/api/v1/me/wrapped/2026", user="alice")
+        self.assertEqual(status, 200)
+        self.assertEqual(wrapped["top_track_first"], "2026-03-01T10:00:00Z")
+
+    def test_username_capitalisation_does_not_create_a_second_account(self):
+        first = self.register(self.code(), username="Korvi")[1]["user_id"]
+        self.assertEqual(self.register(self.code(), username="korvi")[1]["user_id"], first)
+
+    def test_social_profiles_survive_marking_an_administrator(self):
+        self.call("/api/v1/social", {"action": "create", "nickname": "Alicia"}, "alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        snapshot = self.call("/api/v1/social", user="alice")[1]
+        self.assertEqual(snapshot["profile"], {"nickname": "Alicia"})
+
+    def test_nan_and_non_numeric_durations_are_rejected(self):
+        request = Request(f"http://127.0.0.1:{self.server.server_port}/api/v1/ritmo",
+                          b'{"action": "create", "hold": NaN}',
+                          {"Content-Type": "application/json",
+                           "Authorization": "Bearer " + self.tokens["alice"]})
+        with self.assertRaises(HTTPError) as refused:
+            OPENER.open(request, timeout=5)
+        self.assertEqual(refused.exception.code, 422)
+        refused.exception.close()
+        for duration in ({"a": 1}, [0] * 100, "200", True):
+            body = {"listen_type": "single", "payload": [{"listened_at": 1760000000, "track_metadata": {
+                "track_name": "t", "artist_name": "a", "additional_info": {"duration": duration}}}]}
+            status = self.call("/1/submit-listens", body,
+                               headers={"Authorization": "Token " + self.tokens["alice"]})[0]
+            self.assertEqual(status, 400, repr(duration)[:40])
+
+    def test_listens_from_a_broken_clock_are_rejected(self):
+        for moment in ("1970-01-02T00:00:00Z", "2090-01-01T00:00:00Z"):
+            body = event(started_at=moment, scrobbled_at=moment)
+            self.assertEqual(self.call("/api/v1/scrobbles", body, "alice")[0], 422, moment)
+
+    def test_pending_ritmo_requests_are_refused_instead_of_dropped(self):
+        room = self.ritmo_pair()
+        with mock.patch("app.ritmo.MAX_QUEUE", 2):
+            codes = [self.ritmo("bob", "suggest", room=room, trackId="t", requestId=str(number))[0]
+                     for number in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+        self.assertEqual(len(self.ritmo("alice", "sync", room=room)[1]["requests"]), 2)
+
+    def test_idle_connections_do_not_block_the_server(self):
+        self.server.slots = BoundedSemaphore(2)
+        idle = [socket.create_connection(("127.0.0.1", self.server.server_port)) for _ in range(2)]
+        try:
+            self.assertEqual(self.call("/healthz")[0], 200)
+        finally:
+            for connection in idle:
+                connection.close()
 
 
 if __name__ == "__main__":

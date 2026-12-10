@@ -72,6 +72,9 @@ export SONARIS_LISTEN_NAVIDROME_URL='http://192.168.1.5:4533'
 
 La app debe usar esa misma dirección o una de las de la cuenta administradora.
 
+Las escuchas con fecha anterior al año 2000 o más de un día en el futuro se
+consideran un reloj estropeado y se rechazan.
+
 Las pistas de más de 20 minutos (sesiones, mezclas, audiolibros) no se guardan,
 vengan de Sonaris o de otra app, y las que ya estuvieran guardadas no aparecen en
 el historial, las estadísticas ni el Wrapped (siguen en la base de datos).
@@ -139,7 +142,7 @@ La "primera canción del año" del Wrapped es la primera escucha desde el 1 de e
 | `sonaris-listen logs` | Últimas líneas del registro |
 | `sonaris-listen update` | `git pull`, copia previa, migración y reinicio |
 | `sonaris-listen backup` | Copia de seguridad ahora |
-| `sonaris-listen restore RUTA` | Restaurar una copia |
+| `sonaris-listen restore RUTA` | Restaurar una copia (solo acepta copias de Sonaris Listen) |
 | `sonaris-listen navidrome --username USUARIO` | Recibir las escuchas de otras apps |
 | `sonaris-listen devices` | Dispositivos y sus tokens |
 | `sonaris-listen add-url …` | Aceptar otra URL de tu Navidrome |

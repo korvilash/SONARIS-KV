@@ -35,13 +35,17 @@ case "$command" in
   restore)
     [ "$#" -eq 1 ] || { printf "Uso: sonaris-listen restore RUTA_DEL_BACKUP\n" >&2; exit 2; }
     case "$1" in /*) source=$1 ;; *) source="$OLDPWD/$1" ;; esac
+    [ -f "$source" ] || { printf "No existe el archivo: %s\n" "$source" >&2; exit 1; }
     sv down sonaris-listen-watchdog 2>/dev/null || true
     sv down sonaris-listen-backup
     sv down sonaris-listen
-    python -m app.backup restore "$source" --confirm
+    # Aunque falle, los servicios vuelven a arrancar.
+    result=0
+    python -m app.backup restore "$source" --confirm || result=$?
     sv up sonaris-listen
     sv up sonaris-listen-backup
     sv up sonaris-listen-watchdog 2>/dev/null || true
+    exit "$result"
     ;;
   update) exec sh "$TERMUX_DIR/update.sh" ;;
   tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;

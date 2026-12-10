@@ -7,7 +7,7 @@ antes, mantenerlo abierto o decidir desde cuándo se anuncia la espera del sigui
 from datetime import datetime, timezone
 
 from .db import from_db, now, to_db
-from .schemas import ValidationError, format_datetime, parse_datetime
+from .schemas import CLOCK_SLACK, EARLIEST_LISTEN, ValidationError, format_datetime, parse_datetime
 
 
 class EditionError(Exception):
@@ -43,8 +43,12 @@ def ensure(connection) -> list:
     """Las ediciones por año, creando las que ya tocan."""
     rows = connection.execute(QUERY).fetchall()
     if not rows:
-        first = connection.execute("SELECT min(started_at) FROM listens").fetchone()[0]
-        year = now().year if first is None else from_db(first).year
+        # Las fechas imposibles que guardaron versiones anteriores no deciden el primer año.
+        first = connection.execute(
+            "SELECT min(started_at) FROM listens WHERE started_at BETWEEN ? AND ?",
+            (to_db(EARLIEST_LISTEN), to_db(now() + CLOCK_SLACK)),
+        ).fetchone()[0]
+        year = now().year if first is None else min(from_db(first).year, now().year)
         old = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
         connection.execute(
             "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, ?)",

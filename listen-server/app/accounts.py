@@ -38,13 +38,16 @@ def find_user(connection, server: str, username: str):
         "SELECT users.*, identity_aliases.navidrome_server, 1 FROM identity_aliases "
         "JOIN users ON users.id = user_id ORDER BY alias, created_at, id"
     ).fetchall()
+    matches = []
     for row in candidates:
         try:
             if identity_key(row["url"], row["navidrome_username"]) == wanted:
-                return row
+                matches.append(row)
         except ValueError:
             continue
-    return None
+    # Bases anteriores pueden tener dos cuentas que solo difieren en mayúsculas: manda la exacta.
+    exact = [row for row in matches if row["navidrome_username"] == username.strip()]
+    return (exact or matches or [None])[0]
 
 
 def aliases(connection, user_id: str) -> list:

@@ -1,9 +1,12 @@
 """API HTTP de Sonaris Listen. Solo biblioteca estándar: en Termux no compila nada."""
 from collections import OrderedDict
 from datetime import datetime
+import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import select
+import socket
 import sys
 from threading import BoundedSemaphore, Lock
 from time import monotonic
@@ -90,11 +93,16 @@ def bounded_integer(value, minimum, maximum, name) -> int:
     return number
 
 
+def _reject_constant(name):
+    raise ValueError(name)
+
+
 def parse_body(headers, body) -> dict:
     if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         raise HttpError(415, "Content-Type must be application/json")
     try:
-        parsed = json.loads(body.decode("utf-8"))
+        # NaN e Infinity no son JSON y descuadran las cuentas con tiempos.
+        parsed = json.loads(body.decode("utf-8"), parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         raise HttpError(422, "Invalid JSON body") from None
     if not isinstance(parsed, dict):
@@ -353,11 +361,60 @@ class Api:
         return 201, result, {"Cache-Control": "no-store"}
 
 
+class _Reader(io.RawIOBase):
+    """Lee del socket a tramos para poder soltar una conexión inactiva.
+
+    En Windows, shutdown() desde otro hilo no despierta a quien está esperando datos."""
+
+    def __init__(self, connection, server, timeout):
+        self.connection = connection
+        self.server = server
+        self.timeout = timeout
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        deadline = monotonic() + self.timeout
+        while self.connection not in self.server.evicted:
+            if select.select([self.connection], [], [], 0.1)[0]:
+                return self.connection.recv_into(buffer)
+            if monotonic() >= deadline:
+                raise socket.timeout("timed out")
+        return 0
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "SonarisListen"
     sys_version = ""
     # Libera las conexiones que se quedan a medias (Wi-Fi del móvil dormido).
     timeout = 30
+
+    def setup(self):
+        super().setup()
+        self.rfile.close()
+        self.reader = _Reader(self.connection, self.server, self.timeout)
+        self.rfile = io.BufferedReader(self.reader)
+
+    def discard(self, length):
+        """Descarta un cuerpo demasiado grande: cerrar sin leerlo corta la conexión
+        antes de que el cliente reciba el 413."""
+        self.reader.timeout = 0.5
+        deadline = monotonic() + 2
+        try:
+            while length > 0 and monotonic() < deadline:
+                chunk = self.rfile.read1(min(length, MAX_BODY_BYTES))
+                if not chunk:
+                    break
+                length -= len(chunk)
+        except socket.timeout:
+            pass
+
+    def parse_request(self):
+        parsed = super().parse_request()
+        # Ya ha dicho qué quiere: deja de ser candidata a cortarse por inactiva.
+        self.server.busy(self.connection)
+        return parsed
 
     def do_GET(self):
         self.dispatch("GET")
@@ -385,8 +442,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise HttpError(411, "Content-Length required") from None
                 if not 0 <= length <= MAX_BODY_BYTES:
+                    self.discard(min(length, 16 * MAX_BODY_BYTES))
                     raise HttpError(413, "Body too large")
-                body = self.rfile.read(length)
+                try:
+                    body = self.rfile.read(length)
+                except socket.timeout:
+                    raise HttpError(408, "Request body timed out") from None
             headers = {name.lower(): value for name, value in self.headers.items()}
             status, content, extra = self.server.api.handle(
                 method, self.path, headers, body, self.client_address[0]
@@ -426,12 +487,32 @@ class Server(ThreadingHTTPServer):
     max_connections = 32
     # En un pico las demás esperan turno; solo se cortan si no se libera ninguna.
     slot_wait_seconds = 5
+    # Con todos los huecos ocupados, quien lleve más de esto sin enviar su petición lo pierde.
+    idle_seconds = 1
     request_queue_size = 128
 
+    def busy(self, request):
+        with self.idle_lock:
+            self.idle.pop(request, None)
+
+    def drop_idle(self):
+        """Corta la conexión más antigua que aún no ha pedido nada."""
+        with self.idle_lock:
+            oldest = next(iter(self.idle), None)
+            if oldest is None or monotonic() - self.idle[oldest] < self.idle_seconds:
+                return
+            del self.idle[oldest]
+            self.evicted.add(oldest)
+
     def process_request(self, request, client_address):
-        if not self.slots.acquire(timeout=self.slot_wait_seconds):
-            self.shutdown_request(request)
-            return
+        deadline = monotonic() + self.slot_wait_seconds
+        while not self.slots.acquire(timeout=0.1):
+            self.drop_idle()
+            if monotonic() >= deadline:
+                self.shutdown_request(request)
+                return
+        with self.idle_lock:
+            self.idle[request] = monotonic()
         try:
             super().process_request(request, client_address)
         except BaseException:
@@ -442,10 +523,15 @@ class Server(ThreadingHTTPServer):
         try:
             super().process_request_thread(request, client_address)
         finally:
+            self.busy(request)
+            self.evicted.discard(request)
             self.slots.release()
 
     def __init__(self, address, path, origins=None):
         self.slots = BoundedSemaphore(self.max_connections)
+        self.idle = OrderedDict()
+        self.evicted = set()
+        self.idle_lock = Lock()
         db.migrate(path)
         self.api = Api(path)
         self.origins = set(cors_origins() if origins is None else origins)

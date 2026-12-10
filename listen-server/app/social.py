@@ -48,7 +48,18 @@ def member(connection, user) -> tuple:
     community = ""
     if not any(navidrome_login.check_url(connection, url) for url in urls):
         community = "|".join(identity_key(user["navidrome_server"], ""))
+    else:
+        _adopt(connection, urls + navidrome_login.trusted_urls(connection))
     return community, user["navidrome_username"].strip().lower()
+
+
+def _adopt(connection, urls):
+    """Perfiles y amistades creados antes de marcar el Navidrome como propio."""
+    for url in urls:
+        old = "|".join(identity_key(url, ""))
+        if connection.execute("SELECT 1 FROM social_profiles WHERE community = ?", (old,)).fetchone():
+            for table in ("social_profiles", "social_links"):
+                connection.execute(f"UPDATE OR IGNORE {table} SET community = '' WHERE community = ?", (old,))
 
 
 def _profile(connection, community, name):

@@ -168,6 +168,36 @@ function createPlayer(lyricsService, localStorage) {
   return result;
 }
 
+test('next on the last track stops the audio', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.next();
+  assert.equal(fixture.media.state(), 'PAUSED');
+});
+
+test('removing the current track while paused keeps the next one paused until play', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.addToQueue({ id: 'song-2', title: 'Second', duration: 300 });
+  fixture.player.toggle();
+  fixture.player.removeFromQueue(0);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-2');
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.scrobbles.length, 1);
+  fixture.media.external('play');
+  assert.deepEqual(fixture.scrobbles.map((entry) => entry.id), ['song-1', 'song-2']);
+});
+
+test('a stream with infinite duration uses the library duration', () => {
+  const fixture = createPlayer();
+  fixture.audio.duration = Infinity;
+  fixture.playTrack({ id: 'transcoded', title: 'Transcoded', duration: 200 });
+  for (let second = 1; second <= 101; second += 1) fixture.tick(second);
+  assert.equal(fixture.element('playback-time').textContent, '3:20');
+  assert.equal(fixture.listenSubmissions.length, 1);
+  assert.equal(fixture.listenSubmissions[0].duration_seconds, 200);
+});
+
 test('tracks over twenty minutes are not sent to Sonaris Listen', () => {
   [[1200, 1], [1201, 0]].forEach(([duration, expected]) => {
     const fixture = createPlayer();

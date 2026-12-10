@@ -158,7 +158,7 @@ class Rooms:
             "rejected": [item["name"] for item in room["invited"].values() if item["rejected"]],
             "rev": room["rev"],
             "currentTrack": room["currentTrack"], "isPlaying": room["isPlaying"],
-            "positionMs": room["positionMs"], "positionAgeMs": int((now() - room["positionAt"]) * 1000),
+            "positionMs": room["positionMs"], "positionAgeMs": round((now() - room["positionAt"]) * 1000),
             "playQueue": room["playQueue"],
             # El anfitrión ve todas las peticiones pendientes; cada invitado, las suyas.
             "requests": [
@@ -277,13 +277,20 @@ class Rooms:
         track_id = _text(payload.get("trackId"), "la canción")
         if any(item["requestId"] == request_id for item in room["queue"]):
             return
-        if sum(1 for item in room["queue"] if item["status"] is None and item["fromKey"] == me) >= 20:
+        pending = [item for item in room["queue"] if item["status"] is None]
+        if sum(1 for item in pending if item["fromKey"] == me) >= 20:
             raise RitmoError(429, "Tienes demasiadas peticiones pendientes.")
+        # Se avisa en vez de descartar en silencio las peticiones más antiguas.
+        if len(pending) >= MAX_QUEUE:
+            raise RitmoError(429, "La sala tiene demasiadas peticiones pendientes.")
         room["queue"].append({
             "requestId": request_id, "trackId": track_id, "addedBy": name, "fromKey": me,
             "addedAt": int(time.time() * 1000), "status": None,
         })
-        del room["queue"][:-MAX_QUEUE]
+        # Solo se olvidan las ya resueltas más antiguas.
+        resolved = [item for item in room["queue"] if item["status"] is not None]
+        for item in resolved[:max(0, len(resolved) - MAX_QUEUE)]:
+            room["queue"].remove(item)
         self._bump(room)
 
     def _playback(self, room, value):

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from uuid import UUID
 
@@ -10,6 +10,14 @@ PERIODS = (
 # Por encima de 20 minutos (sesiones, mezclas, audiolibros) no es una canción:
 # no se guarda ni cuenta en las estadísticas. Las apps usan el mismo límite.
 MAX_SONG_SECONDS = 1200
+
+# Una fecha anterior o posterior es un reloj estropeado: crearía ediciones de Wrapped falsas.
+EARLIEST_LISTEN = datetime(2000, 1, 1, tzinfo=timezone.utc)
+CLOCK_SLACK = timedelta(days=1)
+
+
+def plausible_listen(moment: datetime) -> bool:
+    return EARLIEST_LISTEN <= moment <= datetime.now(timezone.utc) + CLOCK_SLACK
 
 
 class ValidationError(ValueError):
@@ -82,6 +90,8 @@ def scrobble(body: dict) -> dict:
     result["scrobbled_at"] = parse_datetime(body.get("scrobbled_at"), "scrobbled_at")
     if result["listened_seconds"] < min(result["duration_seconds"] / 2, 240):
         raise ValidationError("listened_seconds does not meet the scrobble threshold")
+    if not plausible_listen(result["started_at"]):
+        raise ValidationError("started_at is out of range: check the device clock")
     if result["scrobbled_at"] < result["started_at"]:
         raise ValidationError("scrobbled_at must not precede started_at")
     return result

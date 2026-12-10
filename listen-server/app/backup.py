@@ -28,10 +28,24 @@ def default_destination() -> Path:
     return folder / f"listen-{timestamp}.sqlite3"
 
 
-def check_integrity(path: Path):
+LISTEN_TABLES = {"users", "api_tokens", "listens"}
+
+
+def _read(path: Path, query: str) -> list:
     uri = "file:" + quote(str(path.resolve())) + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as database:
-        rows = database.execute("PRAGMA integrity_check").fetchall()
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as database:
+            return database.execute(query).fetchall()
+    except sqlite3.DatabaseError as error:
+        raise SystemExit(f"No es una base SQLite válida ({path}): {error}") from None
+
+
+def is_listen_database(path: Path) -> bool:
+    return LISTEN_TABLES <= {row[0] for row in _read(path, "SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def check_integrity(path: Path):
+    rows = _read(path, "PRAGMA integrity_check")
     if rows != [("ok",)]:
         raise SystemExit(f"Integridad SQLite incorrecta: {rows}")
 
@@ -79,6 +93,9 @@ def restore_database(source_path: Path):
     if source_path == live_path or not source_path.is_file():
         raise SystemExit("Indica un archivo de backup existente y distinto de la DB activa.")
     check_integrity(source_path)
+    # Un archivo vacío o de otra aplicación borraría las cuentas y las escuchas.
+    if (not live_path.exists() or is_listen_database(live_path)) and not is_listen_database(source_path):
+        raise SystemExit(f"El archivo no es una copia de Sonaris Listen; no se ha tocado nada: {source_path}")
     if live_path.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         previous = live_path.parent / f"listen-before-restore-{stamp}.sqlite3"

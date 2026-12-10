@@ -21,15 +21,20 @@ def configured_url() -> str:
     return os.environ.get("SONARIS_LISTEN_NAVIDROME_URL", "").strip().rstrip("/")
 
 
+def trusted_urls(connection) -> list:
+    """SONARIS_LISTEN_NAVIDROME_URL y las direcciones de las cuentas administradoras."""
+    trusted = [configured_url()] if configured_url() else []
+    for row in connection.execute("SELECT * FROM users WHERE is_admin = 1 ORDER BY created_at").fetchall():
+        trusted += [row["navidrome_server"]] + accounts.aliases(connection, row["id"])
+    return trusted
+
+
 def check_url(connection, server: str):
     """La dirección donde comprobar a `server`, o None si no es de confianza.
 
     De confianza: SONARIS_LISTEN_NAVIDROME_URL y las de las cuentas administradoras."""
-    trusted = [configured_url()] if configured_url() else []
-    for row in connection.execute("SELECT * FROM users WHERE is_admin = 1 ORDER BY created_at").fetchall():
-        trusted += [row["navidrome_server"]] + accounts.aliases(connection, row["id"])
     wanted = identity_key(server, "")
-    for url in trusted:
+    for url in trusted_urls(connection):
         if identity_key(url, "") == wanted:
             # La variable permite que este equipo llegue a Navidrome por otra ruta.
             return configured_url() or url

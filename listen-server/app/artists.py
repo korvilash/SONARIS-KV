@@ -46,6 +46,11 @@ def prepare(connection, user_id: str):
     names = {(row[0], row[1]): main_artist(row[0], row[1]) for row in rows}
     known = {fold(name) for name in names.values() if not _MAYBE.search(name)}
     names = {pair: lead(name, known) for pair, name in names.items()}
+    # Quien pregunta solo con el crédito (sin lista de artistas) debe obtener el mismo
+    # artista principal que la escucha que sí la traía.
+    for (credit, listed), name in list(names.items()):
+        if listed:
+            names.setdefault((credit, None), name)
     spellings = Counter()
     for row in rows:
         spellings[names[(row[0], row[1])]] += row[2]

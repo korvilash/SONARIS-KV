@@ -151,12 +151,19 @@
   }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.
   var artworkSearches = {};
+  var playlistRemovalPending = false;
+  // Botón que espera la segunda pulsación; sobrevive a los repintados de Social y Ritmo.
+  var armedConfirm = '';
   function rankingMatch(kind, item) {
     if (!api) return Promise.resolve(null);
     var name = kind === 'tracks' ? item.title : item.name;
     var text = kind === 'artists' ? name : name + ' ' + item.artist;
     var key = api.serverUrl + '\n' + text;
-    artworkSearches[key] = artworkSearches[key] || api.search(text);
+    if (!artworkSearches[key]) {
+      artworkSearches[key] = api.search(text);
+      // Una búsqueda fallida no se recuerda: se repite la próxima vez.
+      artworkSearches[key].catch(function () { delete artworkSearches[key]; });
+    }
     return artworkSearches[key].then(function (found) {
       var list = kind === 'tracks' ? found.song : kind === 'albums' ? found.album : found.artist;
       var wanted = SonarisPlaylistsView.fold(name);
@@ -197,13 +204,11 @@
       var image = document.createElement('img');
       setCover(image, match.coverArt, 300, kind === 'artists' ? match.artistImageUrl : null);
       return image;
-    }, function (error) {
-      delete artworkSearches[key];
-      throw error;
     });
   }
   // Portadas al azar para la pantalla de Wrapped bloqueado.
   function randomCovers() {
+    if (!api) return Promise.resolve([]);
     return api.getAlbumList('random').then(function (albums) {
       return albums.filter(function (album) { return album.coverArt; }).slice(0, 28).map(function (album) {
         var image = document.createElement('img');
@@ -998,10 +1003,14 @@
       remove.className = 'track-queue';
       setIcon(remove, 'remove');
       remove.setAttribute('aria-label', 'Quitar de la playlist: ' + (track.title || 'canción'));
-      remove.addEventListener('click', function () {
+      remove.addEventListener('click', function (event) {
+        // El segundo clic de un doble clic caería sobre la canción que sube a ese sitio.
+        if (playlistRemovalPending || event.detail > 1) return;
+        playlistRemovalPending = true;
         api.updatePlaylist(playlist.id, { songIndexesToRemove: [index] })
-          .then(function () { openPlaylist(playlist.id); })
-          .catch(showError);
+          .then(function () { return openPlaylist(playlist.id, false); })
+          .catch(showError)
+          .then(function () { playlistRemovalPending = false; });
       });
       row.appendChild(remove);
     }
@@ -1199,7 +1208,7 @@
     tracks.forEach(function (track, index) {
       trackRow(track, album.artist, tracks, index, playlist, items, album.artistId);
     });
-    if (!tracks.length) setMessage('Esta ' + (playlist ? 'playlist' : 'álbum') + ' no contiene canciones.');
+    if (!tracks.length) setMessage((playlist ? 'Esta playlist' : 'Este álbum') + ' no contiene canciones.');
     var firstAction = detailHeader.querySelector('.detail-action');
     if (firstAction) firstAction.focus();
     else if (!tracks.length) backButton.focus();
@@ -2454,12 +2463,15 @@
         details.appendChild(text('span', 'social-user-track', 'No comparte una canción ahora'));
       }
       row.appendChild(details);
-      row.appendChild(action('Eliminar amigo', function () {
+      var removeKey = 'remove-' + user.username;
+      row.appendChild(action(armedConfirm === removeKey ? '¿Seguro? Pulsa otra vez' : 'Eliminar amigo', function () {
         // Pide una segunda pulsación para no perder una amistad sin querer.
-        if (this.textContent !== '¿Seguro? Pulsa otra vez') {
+        if (armedConfirm !== removeKey) {
+          armedConfirm = removeKey;
           this.textContent = '¿Seguro? Pulsa otra vez';
           return;
         }
+        armedConfirm = '';
         runAction(this, function () { return social.removeFriend(user.username); }, 'Amigo eliminado');
       }, 'remove-' + user.username));
       friendsSection.appendChild(row);
@@ -2768,11 +2780,14 @@
         participant.appendChild(text('span', 'ritmo-participant-role',
           username === snapshot.host ? 'Anfitrión' : 'Escuchando'));
         if (snapshot.role === 'host' && username !== snapshot.host) {
-          var kick = button('Expulsar', function () {
-            if (kick.textContent !== '¿Seguro?') {
+          var kickKey = 'kick-' + username;
+          var kick = button(armedConfirm === kickKey ? '¿Seguro?' : 'Expulsar', function () {
+            if (armedConfirm !== kickKey) {
+              armedConfirm = kickKey;
               kick.textContent = '¿Seguro?';
               return;
             }
+            armedConfirm = '';
             kick.disabled = true;
             ritmo.kickUser(username).then(function () {
               setMessage(displayName(username) + ' ya no está en la sala');
@@ -3233,6 +3248,9 @@
   }
 
   function loadSection(section, restoreRoute, saved) {
+    // Un aviso rezagado puede llegar después de desconectar.
+    if (!api) return;
+    armedConfirm = '';
     if (section !== 'home') stopHomeFeatureRotation();
     if (!restoreRoute && activeSection && activeSection !== section) {
       // Si la vista aún se estaba recuperando, vale la altura que iba a tener.
@@ -3559,7 +3577,8 @@
         listen: SonarisListen,
         player: SonarisKVPlayer,
         username: username,
-        onChange: handleRitmoChange
+        onChange: handleRitmoChange,
+        onNotice: showToast
       });
       social = SonarisKVSocial.create({
         api: connectedApi,
@@ -3856,6 +3875,8 @@
     updateRitmoBadge();
     updateSocialBadge();
     ritmoTrackCache = Object.create(null);
+    artworkSearches = {};
+    armedConfirm = '';
     SonarisKVPlayer.stop();
     SonarisListen.setIdentity(null, null);
     listenView.reset();

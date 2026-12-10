@@ -53,7 +53,7 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
             f"AND {ARTIST} = main_artist_of(?, NULL) AND fold_of(album) = fold_of(?)",
             parameters + [top_tracks[0][name] for name in ("title", "artist", "album")],
         )[0][0]
-        top_track_first = format_datetime(from_db(first))
+        top_track_first = None if first is None else format_datetime(from_db(first))
 
     # Sin historial anterior no se puede saber qué artistas son nuevos.
     new_artists = None

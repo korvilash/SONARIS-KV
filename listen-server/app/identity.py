@@ -34,4 +34,5 @@ def identity_key(server: str, username: str) -> tuple:
         host = f"[{host}]"
     if parsed.port and parsed.port != {"http": 80, "https": 443}.get(scheme):
         host = f"{host}:{parsed.port}"
-    return scheme, host, parsed.path.rstrip("/"), username.strip()
+    # Navidrome no distingue mayúsculas en el usuario.
+    return scheme, host, parsed.path.rstrip("/"), username.strip().lower()
