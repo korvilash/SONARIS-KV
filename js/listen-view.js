@@ -699,6 +699,7 @@
             artwork: options.artwork,
             streamUrl: options.streamUrl,
             startUrl: options.startUrl,
+            volumeBar: options.volumeBar,
             pausePlayer: options.pausePlayer
           });
         }

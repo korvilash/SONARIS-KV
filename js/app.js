@@ -98,6 +98,7 @@
     covers: function () { return randomCovers(); },
     artwork: function (kind, item) { return rankingArtwork(kind, item); },
     streamUrl: function (id) { return api.streamUrl(id); },
+    volumeBar: true,
     pausePlayer: function () { return pauseForStories(); },
     userName: function () { return api ? api.username : ''; },
     resolveTracks: function (tracks) { return resolveExternalTracks(tracks); },

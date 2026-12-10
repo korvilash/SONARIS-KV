@@ -6,6 +6,7 @@
   var VOLUME = 30;
   // Dónde empieza cada canción: así nunca suena el silencio de la entrada.
   var SONG_START = 0.25;
+  var VOLUME_KEY = 'sonaris-wrapped-volume';
   var HOLD_MS = 250;
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
@@ -139,7 +140,7 @@
   var creating = {};
 
   // options: { data, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item),
-  //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), createAudio(), pausePlayer(), sleepDeadline(), createPlaylist(name, ids), onClose() }
+  //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), volumeBar, createAudio(), pausePlayer(), sleepDeadline(), createPlaylist(name, ids), onClose() }
   function open(options) {
     var data = options.data;
     var logoUrl = options.logoUrl || 'assets/sonaris-logo.png';
@@ -201,6 +202,26 @@
     var pauseButton = control('Pausar', '❚❚', function () { setHeld(!held); });
     var muteButton = audio ? control('Silenciar', '♪', toggleMute) : null;
     var closeButton = control('Cerrar', '✕', close);
+    // Barra de volumen, donde la app la pide (escritorio).
+    var volume = VOLUME;
+    var slider = null;
+    var level = null;
+    if (audio && options.volumeBar) {
+      volume = savedVolume();
+      var row = add(frame, 'div', 'wx-volume');
+      frame.insertBefore(row, stage);
+      slider = add(row, 'input', 'wx-volume-range');
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '100';
+      slider.step = '5';
+      slider.setAttribute('aria-label', 'Volumen de las historias');
+      level = add(row, 'span', 'wx-volume-level');
+      slider.addEventListener('input', function () { setVolume(Number(slider.value)); });
+      // Con el ratón se suelta el foco: las flechas vuelven a pasar de historia.
+      slider.addEventListener('pointerup', function () { slider.blur(); });
+      showVolume();
+    }
     document.body.appendChild(overlay);
     if (shell) shell.setAttribute('inert', '');
 
@@ -282,7 +303,7 @@
     }
 
     if (audio) {
-      audio.volume = VOLUME / 100; // iOS lo ignora
+      audio.volume = volume / 100; // iOS lo ignora
       audio.ontimeupdate = function () { if (asleep()) audio.pause(); };
       if (options.extraSongs) {
         options.extraSongs().then(function (ids) {
@@ -296,6 +317,31 @@
       audio.muted = muted;
       muteButton.classList.toggle('is-off', muted);
       muteButton.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
+      if (slider) showVolume();
+    }
+
+    function savedVolume() {
+      try {
+        var saved = root.localStorage.getItem(VOLUME_KEY);
+        if (saved !== null && saved >= 0 && saved <= 100) return Number(saved);
+      } catch (error) { /* Sin almacenamiento se usa el de siempre. */ }
+      return VOLUME;
+    }
+
+    function setVolume(value) {
+      volume = value;
+      audio.volume = value / 100;
+      try { root.localStorage.setItem(VOLUME_KEY, String(value)); } catch (error) { /* Solo no se recuerda. */ }
+      // Mover la barra con el sonido quitado lo devuelve.
+      if (muted && value) toggleMute();
+      else showVolume();
+    }
+
+    function showVolume() {
+      var shown = muted ? 0 : volume;
+      slider.value = String(shown);
+      slider.style.setProperty('--fill', shown + '%');
+      level.textContent = shown + ' %';
     }
 
     function setHeld(value) {
@@ -1422,6 +1468,8 @@
       // El resto de la aplicación no debe reaccionar mientras está abierto.
       event.stopPropagation();
       var onButton = event.target.closest && event.target.closest('button');
+      // En la barra de volumen, las teclas son suyas.
+      if (slider && event.target === slider && event.key !== 'Escape' && event.key !== 'Tab') return;
       if (event.key === 'Escape') {
         if (stage.querySelector('.wx-sheet')) closeSheet();
         else if (panel) closePanel();
