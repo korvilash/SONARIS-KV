@@ -315,7 +315,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
-| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete` o `teaser`. |
+| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete`, `teaser` o `hide`. |
 
 **Finalizar** (`action: "finish"`) un Wrapped desbloqueado cierra su recuento si
 seguía abierto, empieza el del año siguiente y muestra ya su pantalla de espera.
@@ -325,7 +325,10 @@ Cada Wrapped cuenta las escuchas entre su inicio y su cierre. Por defecto termin
 29 de noviembre (ese día ya no cuenta; hora UTC) y en ese momento empieza solo el
 siguiente, bloqueado. El administrador puede cerrarlo antes, mantenerlo abierto o
 fijar desde cuándo se enseña por defecto la espera del siguiente (`action: "teaser"`,
-`at` en ISO 8601 o `"now"`; sin fecha, el 1 de enero).
+`at` en ISO 8601 o `"now"`; sin fecha, el 1 de enero) o volver a enseñar por
+defecto el anterior (`action: "hide"`). Los años siguientes se crean solos; a mano
+se pueden adelantar de uno en uno hasta el 3000, y cada uno cierra en ese momento
+el recuento del anterior.
 
 El alta acepta `invite_code` (código de `pair` o de invitación),
 `navidrome_server`, `navidrome_username` y `label`, y devuelve `user_id`,

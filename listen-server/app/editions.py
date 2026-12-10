@@ -18,6 +18,10 @@ class EditionError(Exception):
 
 
 CUTOFF_MONTH, CUTOFF_DAY = 11, 29
+# Hasta dónde se pueden adelantar años a mano.
+LAST_YEAR = 3000
+# «No enseñes la espera hasta que lo diga un administrador».
+NEVER = datetime(9999, 1, 1, tzinfo=timezone.utc)
 QUERY = "SELECT year, starts_at, ends_at, unlocked, manual_open, teaser_at FROM wrapped_editions ORDER BY year"
 
 
@@ -134,7 +138,7 @@ def change(connection, payload: dict):
     if action == "finish":
         finish(connection, rows, year)
         return
-    if action not in ("close", "reopen", "create", "delete", "teaser"):
+    if action not in ("close", "reopen", "create", "delete", "teaser", "hide"):
         raise EditionError(422, "Invalid action")
     expected = latest["year"] + 1 if action == "create" else latest["year"]
     if year != expected:
@@ -149,6 +153,8 @@ def change(connection, payload: dict):
         # Pasado el 29 de noviembre queda abierto hasta que se cierre a mano.
         _set_end(connection, year, None, moment >= cutoff(year))
     elif action == "create":
+        if year > LAST_YEAR:
+            raise EditionError(409, f"No se pueden crear Wrapped después de {LAST_YEAR}.")
         if end is None or end > moment:
             _set_end(connection, latest["year"], to_db(moment), False)
         else:
@@ -161,6 +167,11 @@ def change(connection, payload: dict):
         connection.execute("DELETE FROM wrapped_editions WHERE year = ?", (year,))
         previous = rows[-2]["year"]
         _set_end(connection, previous, None, moment >= cutoff(previous))
+    elif action == "hide":
+        # Vuelve a enseñarse por defecto el anterior.
+        if len(rows) < 2 or latest["unlocked"]:
+            raise EditionError(409, "No hay un Wrapped anterior al que volver.")
+        connection.execute("UPDATE wrapped_editions SET teaser_at = ? WHERE year = ?", (to_db(NEVER), year))
     else:
         try:
             at = moment if payload.get("at") == "now" else parse_datetime(payload.get("at"), "at")

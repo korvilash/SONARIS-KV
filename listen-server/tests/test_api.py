@@ -232,6 +232,37 @@ class ApiTest(unittest.TestCase):
         remaining = change(action="delete", year=2027)[1]["editions"]
         self.assertEqual([(item["year"], item["to"]) for item in remaining], [(2026, None)])
 
+    def test_the_previous_wrapped_can_be_the_default_again(self):
+        def change(**payload):
+            return self.call("/api/v1/wrapped", payload, "alice")
+
+        self.call("/api/v1/wrapped", user="alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.assertEqual(change(action="hide", year=2026)[0], 409)
+        self.clock.return_value = datetime(2027, 6, 1, tzinfo=timezone.utc)
+        # Ya en 2027 su espera sale sola; ocultarla deja de nuevo 2026.
+        self.assertTrue(self.call("/api/v1/wrapped", user="alice")[1]["editions"][-1]["announced"])
+        hidden = change(action="hide", year=2027)[1]["editions"][-1]
+        self.assertEqual((hidden["announced"], hidden["teaser"][:4]), (False, "9999"))
+        self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
+
+    def test_a_wrapped_for_every_year_up_to_3000(self):
+        def change(**payload):
+            return self.call("/api/v1/wrapped", payload, "alice")
+
+        self.call("/api/v1/wrapped", user="alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.clock.return_value = datetime(3000, 6, 1, tzinfo=timezone.utc)
+        editions = self.call("/api/v1/wrapped", user="alice")[1]["editions"]
+        self.assertEqual([item["year"] for item in editions], list(range(2026, 3001)))
+        self.assertEqual(editions[-1]["from"], "2999-11-29T00:00:00Z")
+        change(year=3000, unlocked=True)
+        status, data = self.call("/api/v1/me/wrapped/3000", user="alice")[:2]
+        self.assertEqual((status, data["year"]), (200, 3000))
+        self.assertEqual(change(action="create", year=3001)[0], 409)
+
     def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
         def state(user):
             body = self.call("/api/v1/wrapped", user=user)[1]
