@@ -153,7 +153,9 @@ def lookup_debuts():
         year = datetime.now(timezone.utc).year
         for row in connection.execute("SELECT id FROM users").fetchall():
             result = stats.wrapped(connection, row[0], year, datetime(year - 1, 1, 1, tzinfo=timezone.utc))
-            wanted.update(result["pending_debuts"])
+            # Un artista compartido junta lo que ha escuchado cada cuenta.
+            for key, (name, titles) in result["pending_debuts"].items():
+                wanted.setdefault(key, (name, set()))[1].update(titles)
     if not wanted:
         print("No falta ningún artista (o no se puede leer la biblioteca de Navidrome).")
         return

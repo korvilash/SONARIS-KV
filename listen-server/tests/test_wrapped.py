@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from app import db, debuts, library, recap_taste, stats
+from app import cli, db, debuts, library, recap_taste, stats
 
 
 def library_file(path, songs):
@@ -129,6 +129,22 @@ class WrappedTasteTest(unittest.TestCase):
 
         self.assertEqual(debuts.lookup("Nube", {debuts.release_key("Cielo")}, get), 2009)
         self.assertIsNone(debuts.lookup("Nube", {debuts.release_key("Tierra")}, get))
+
+    def test_the_debuts_command_gathers_titles_from_every_account(self):
+        library_file(self.music, [{"title": "A", "artist": "X", "album": "Uno"}])
+        self.listen("A", "X", "Uno")
+        with db.connect(self.path) as connection:
+            connection.execute("INSERT INTO users (id, navidrome_server, navidrome_username, created_at) "
+                               "VALUES ('v', 'http://n', 'v', '2026-01-01 00:00:00')")
+            connection.execute("INSERT INTO listens (id, user_id, event_id, track_id, title, artist, album, "
+                               "duration_seconds, listened_seconds, started_at, scrobbled_at) VALUES "
+                               "('z', 'v', 'z', 'B', 'B', 'X', 'Dos', 200, 200, '2026-03-02 10:00:00.000000', "
+                               "'2026-03-02 10:00:00.000000')")
+        with mock.patch("app.cli.database_path", return_value=self.path), \
+                mock.patch("app.debuts.resolve", return_value=0) as resolve, mock.patch("builtins.print"), \
+                mock.patch.dict(os.environ, {"SONARIS_LISTEN_MUSICBRAINZ": "1"}):
+            cli.lookup_debuts()
+        self.assertTrue({"uno", "dos"} <= resolve.call_args[0][1]["x"][1])
 
     def test_failed_lookups_are_retried_later_and_answers_kept(self):
         def broken(path, **parameters):
