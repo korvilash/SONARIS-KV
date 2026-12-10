@@ -3,6 +3,7 @@
 Los rankings se calculan al consultar: mejorar estas reglas corrige también el
 historial, que guarda siempre el crédito original."""
 from collections import Counter
+from functools import lru_cache
 import re
 import unicodedata
 
@@ -13,6 +14,8 @@ _REST = re.compile(r"(?:\s+[(\[]?(?:feat|ft|featuring)(?:\.|\s)|\s+w/\s*|\s+[/�
 _MAYBE = re.compile(r"\s*[,&+×]\s*|\s+(?:x|y|and|con|with|vs\.?)\s+", re.IGNORECASE)
 
 
+# Se llama millones de veces con los mismos nombres al calcular un historial grande.
+@lru_cache(maxsize=65536)
 def fold(name: str) -> str:
     """Compara sin mayúsculas, acentos ni puntuación: "J.Balvin" es "J Balvin"."""
     text = unicodedata.normalize("NFKD", name).casefold()

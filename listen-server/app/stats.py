@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from . import library
+from . import debuts, library, recap_taste
 from .artists import fold, prepare
 from .db import from_db, to_db
 from .recap import extras
@@ -145,6 +145,40 @@ def month_range(year: int, found: list) -> list:
     return result
 
 
+def _taste(connection, user_id, where, parameters, numbers, total, seconds, until):
+    """Géneros, edad y estado musical, y los artistas cuyo debut falta por consultar."""
+    listens = connection.execute(
+        f"SELECT track_id, title, artist, main_artist, album, started_at FROM listens WHERE {where} "
+        "ORDER BY started_at", parameters
+    ).fetchall()
+    main_of, _known = prepare(connection, user_id)
+    catalog = library.load()
+    found = recap_taste.genres(listens, catalog)
+    known_debuts = debuts.known(connection)
+    counts, wanted = {}, {}
+    for listen in listens:
+        name = main_of(listen["artist"], listen["main_artist"])
+        key = fold(name)
+        counts[key] = counts.get(key, 0) + 1
+        if key not in known_debuts and catalog.by_id:
+            entry = wanted.setdefault(key, (name, set()))
+            entry[1].update((debuts.release_key(listen["album"]), debuts.release_key(listen["title"])))
+    span = 0
+    if listens:
+        last = min(until, datetime.now(timezone.utc))
+        span = max(1, (last.date() - from_db(listens[0]["started_at"]).date()).days + 1)
+    # Primero los más escuchados: son los que más pesan en la edad.
+    wanted = dict(sorted(wanted.items(), key=lambda item: -counts[item[0]]))
+    age = recap_taste.music_age(listens, catalog, known_debuts, main_of) if catalog.by_id else None
+    return {
+        "genres": found,
+        "music_age": age,
+        "status": recap_taste.status(
+            total, list(counts.values()), numbers["unique"]["tracks"], numbers["new_artists"], found,
+            numbers["days_with_music"], span, seconds) if total else None,
+    }, wanted
+
+
 def wrapped(connection, user_id: str, year: int, start: datetime = None, end: datetime = None) -> dict:
     start = start or datetime(year, 1, 1, tzinfo=timezone.utc)
     # Un recuento abierto no tiene fecha final.
@@ -166,8 +200,14 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
     ).fetchone()
     top_tracks = ranking(connection, user_id, "tracks", start, until, 20)
     current = identify(connection, user_id)
+    numbers = extras(connection, user_id, where, parameters, start, top_tracks)
+    total = sum(value[0] for value in months.values())
+    seconds = sum(value[1] for value in months.values())
+    taste, pending = _taste(connection, user_id, where, parameters, numbers, total, seconds, until)
     return {
-        **extras(connection, user_id, where, parameters, start, top_tracks),
+        **numbers,
+        **taste,
+        "pending_debuts": pending,
         "first_listen": None if first is None else current({
             "track_id": first[0], "title": first[1], "artist": first[2], "album": first[3],
             "started_at": format_datetime(from_db(first[4])),
@@ -175,11 +215,11 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         "year": year,
         "from": format_datetime(start),
         "to": format_datetime(end),
-        "listen_count": sum(value[0] for value in months.values()),
-        "listened_seconds": sum(value[1] for value in months.values()),
+        "listen_count": total,
+        "listened_seconds": seconds,
         "top_tracks": top_tracks,
         "top_artists": ranking(connection, user_id, "artists", start, until, 10),
-        "top_albums": ranking(connection, user_id, "albums", start, until, 10),
+        "top_albums": ranking(connection, user_id, "albums", start, until, 20),
         "monthly": [
             {
                 "month": key[1],

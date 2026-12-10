@@ -132,12 +132,32 @@ cada canción.
 La "primera canción del año" del Wrapped es la primera escucha desde el 1 de enero
 (UTC), aunque el recuento haya empezado antes.
 
+## Géneros, edad y estado musical
+
+Todo se calcula al pedir el Wrapped y lo que falta se deja sin dato.
+
+- **Géneros:** salen de las etiquetas de la biblioteca (requiere
+  `SONARIS_LISTEN_NAVIDROME_DB`); "Hip-Hop" y "Hip Hop" cuentan una vez.
+- **Edad musical:** media, ponderada por escuchas, de los años de carrera que
+  llevaba cada artista cuando publicó lo escuchado. Si cubre menos de la mitad de
+  las escuchas no se muestra cifra.
+- **Estado musical:** el hábito que más destaca (fidelidad a pocos artistas,
+  repetición, artistas nuevos, variedad de géneros, canciones distintas o
+  constancia). Con menos de 30 escuchas es "Recién Llegado".
+
+El año de debut se consulta en [MusicBrainz](https://musicbrainz.org): se envían
+nombres de artistas, ningún dato de la cuenta. Solo vale si alguno de sus
+lanzamientos coincide con algo escuchado. La consulta va en segundo plano al abrir
+el Wrapped (unos segundos por artista); `sonaris-listen debuts` la adelanta y
+`SONARIS_LISTEN_MUSICBRAINZ=0` la desactiva.
+
 ## Comandos
 
 | Comando | Función |
 | --- | --- |
 | `sonaris-listen pair` | Código para un dispositivo tuyo |
 | `sonaris-listen status` | Estado, dirección y totales |
+| `sonaris-listen debuts` | Buscar ya los años de debut para la edad musical |
 | `sonaris-listen start` / `stop` / `restart` | Controlar los servicios |
 | `sonaris-listen logs` | Últimas líneas del registro |
 | `sonaris-listen update` | `git pull`, copia previa, migración y reinicio |
@@ -293,7 +313,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/stats?period=all_time` | Totales y serie diaria. |
 | `GET /api/v1/me/top/{tracks\|artists\|albums}?period=this_year&limit=10` | Rankings reales. |
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
-| `GET /api/v1/me/wrapped/{year}` | Totales, rankings y agregados mensuales del año (403 si está bloqueado, 404 si no existe). |
+| `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
 | `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete` o `teaser`. |
 

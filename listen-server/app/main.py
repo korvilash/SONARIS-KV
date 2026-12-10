@@ -14,7 +14,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, artists, db, editions, navidrome, navidrome_login, ritmo, schemas, stats, social
+from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -213,7 +213,11 @@ def read(connection, user, route, query):
             raise HttpError(404, "No existe el Wrapped de ese año.")
         if not edition["unlocked"]:
             raise HttpError(403, "El Wrapped todavía está bloqueado.")
-        return stats.wrapped(connection, user_id, year, *editions.bounds(edition))
+        result = stats.wrapped(connection, user_id, year, *editions.bounds(edition))
+        # La ruta de la base la lee la propia conexión: la consulta externa va en otro hilo.
+        database = connection.execute("PRAGMA database_list").fetchone()[2]
+        debuts.resolve_in_background(database, result.pop("pending_debuts"))
+        return result
     if route == "/api/v1/me/activity":
         limit = bounded_integer(query.get("limit", "20"), 1, 100, "limit")
         return history(connection, user_id, "all_time", None, limit, None)

@@ -17,6 +17,7 @@ historial de escuchas.
 | Ruta | Contenido |
 | --- | --- |
 | `index.html`, `styles.css` | Todo el marcado y los estilos |
+| `wrapped-show.css` | Estilos de las historias del Wrapped, común a todos los clientes (clases `wx-`) |
 | `js/app.js` | UI: vistas, renderizado, navegación, teclado (fichero muy grande) |
 | `js/player.js` | Reproducción (`<audio>`), cola, scrobble, letras (`SonarisKVPlayer`) |
 | `js/subsonic-api.js` | Cliente Subsonic con MD5 propio (`SubsonicApi`) |
@@ -24,8 +25,7 @@ historial de escuchas.
 | `js/listen.js` | Cliente de Sonaris Listen y outbox persistente (`SonarisListen`) |
 | `js/listen-view.js` | Vistas Listen y Wrapped (`SonarisListenView`) |
 | `js/wrapped-admin.js` | Controles del administrador del Wrapped (`SonarisWrappedAdmin`) |
-| `js/wrapped-insights.js` | Personalidad, géneros y edad musical (`SonarisWrappedInsights`) |
-| `js/wrapped-card.js` | Imagen descargable de cada historia (`SonarisWrappedCard`) |
+| `js/wrapped-card.js` | Imagen vertical y cuadrada para compartir el año (`SonarisWrappedCard`) |
 | `js/wrapped-stories.js` | Historias a pantalla completa del Wrapped (`SonarisWrappedStories`) |
 | `js/playlists-view.js` | Pestañas y filtro de la sección Listas (`SonarisPlaylistsView`) |
 | `js/search-view.js` | Búsquedas recientes (`SonarisSearchView`) |

@@ -117,6 +117,11 @@ MIGRATIONS = (
             requester TEXT NOT NULL,
             PRIMARY KEY (community, low, high))""",
     )),
+    ("0011_artist_debuts", (
+        """CREATE TABLE artist_debuts (
+            artist_key TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL,
+            year INTEGER, status TEXT NOT NULL, checked_at VARCHAR(32) NOT NULL)""",
+    )),
 )
 
 

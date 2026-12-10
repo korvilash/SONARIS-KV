@@ -27,6 +27,7 @@
       "desktop/preload.cjs",
       "index.html",
       "styles.css",
+      "wrapped-show.css",
       "js/**/*",
       "assets/**/*",
       "package.json"

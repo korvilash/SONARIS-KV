@@ -140,6 +140,28 @@ def print_token(connection, user_id: str, label: str):
     print(f"Token (mostrar y guardar ahora; no se puede recuperar): {raw_token}")
 
 
+def lookup_debuts():
+    """Consulta ahora los años de debut que faltan, sin esperar a que alguien abra el Wrapped."""
+    from datetime import datetime, timezone
+    from . import debuts, stats
+
+    if not debuts.enabled():
+        raise SystemExit("Las consultas a MusicBrainz están desactivadas (SONARIS_LISTEN_MUSICBRAINZ=0).")
+    path = database_path()
+    wanted = {}
+    with db.connect(path) as connection:
+        year = datetime.now(timezone.utc).year
+        for row in connection.execute("SELECT id FROM users").fetchall():
+            result = stats.wrapped(connection, row[0], year, datetime(year - 1, 1, 1, tzinfo=timezone.utc))
+            wanted.update(result["pending_debuts"])
+    if not wanted:
+        print("No falta ningún artista (o no se puede leer la biblioteca de Navidrome).")
+        return
+    print(f"Consultando {len(wanted)} artistas en MusicBrainz (unos segundos cada uno)…")
+    found = debuts.resolve(path, wanted, report=lambda name, year: print(f"  {name}: {year or 'sin dato fiable'}"))
+    print(f"Listo: {found} de {len(wanted)} con año de debut.")
+
+
 def administer(connection, args):
     if args.command == "create-user":
         try:
@@ -226,6 +248,7 @@ def main(argv=None):
     commands.add_parser("status", help="Estado y direcciones")
     commands.add_parser("devices", help="Dispositivos y tokens emitidos")
     commands.add_parser("migrate", help="Aplicar migraciones de la base")
+    commands.add_parser("debuts", help="Buscar en MusicBrainz los años de debut que faltan")
     create = commands.add_parser("create-user", help="Crear una identidad y su token a mano")
     create.add_argument("--navidrome-server", required=True)
     create.add_argument("--username", required=True)
@@ -269,6 +292,8 @@ def main(argv=None):
         status()
     elif args.command == "devices":
         devices()
+    elif args.command == "debuts":
+        lookup_debuts()
     else:
         with db.connect(database_path()) as connection:
             administer(connection, args)

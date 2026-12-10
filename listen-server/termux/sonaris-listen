@@ -49,7 +49,7 @@ case "$command" in
     ;;
   update) exec sh "$TERMUX_DIR/update.sh" ;;
   tunnel) exec sh "$TERMUX_DIR/install-tunnel-service.sh" ;;
-  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token|add-url|admin|navidrome)
+  pair|status|devices|invite|create-invite|revoke-invite|create-user|create-token|revoke-token|add-url|admin|navidrome|debuts)
     exec python -m app.cli "$command" "$@"
     ;;
   *)
@@ -58,6 +58,7 @@ Uso: sonaris-listen COMANDO
 
   pair      Código para conectar un dispositivo tuyo
   status    Estado y dirección del servidor
+  debuts    Buscar los años de debut para la edad musical del Wrapped
   start | stop | restart | logs
   update    Descargar la última versión (con copia previa)
   backup    Copia de seguridad ahora

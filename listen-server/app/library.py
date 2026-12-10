@@ -7,6 +7,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import sys
 
@@ -19,7 +20,14 @@ class Library:
     def __init__(self, rows=()):
         self.songs = {}  # (título, álbum) -> [(artista principal, ID, álbum de Navidrome)]
         self.albums = {}  # álbum de Navidrome -> (nombre, artista del álbum, primeros artistas)
-        for song_id, title, artist, album, album_id, album_artist, participants in rows:
+        self.by_id = {}  # ID -> año de publicación y géneros
+        self.by_name = {}  # (título, álbum) -> lo mismo, para escuchas sin ID
+        for row in rows:
+            song_id, title, artist, album, album_id, album_artist, participants = row[:7]
+            if len(row) > 7:
+                detail = {"year": _year(row[7:10]), "genres": _genres(row[10], row[11])}
+                self.by_id[song_id] = detail
+                self.by_name.setdefault((fold(title or ""), fold(album or "")), detail)
             try:
                 names = json.loads(participants or "{}").get("artist") or []
                 first = names[0]["name"] if names else None
@@ -28,6 +36,9 @@ class Library:
             first = main_artist(artist or "", first)
             self.songs.setdefault((fold(title or ""), fold(album or "")), []).append((first, song_id, album_id))
             self.albums.setdefault(album_id, (fold(album or ""), album_artist or "", Counter()))[2][first] += 1
+
+    def details(self, song_id: str, title: str, album: str):
+        return self.by_id.get(song_id) or self.by_name.get((fold(title or ""), fold(album or "")))
 
     def song(self, title: str, album: str, artist: str, known: set):
         wanted = fold(artist)
@@ -51,6 +62,32 @@ class Library:
 _cache = (None, None)  # (ruta y fechas de la base, biblioteca leída)
 
 
+def _year(values):
+    """El año original manda sobre el de una reedición."""
+    for value in values:
+        if isinstance(value, int) and 1900 <= value <= 2100:
+            return value
+    return None
+
+
+def _genres(tags, genre):
+    try:
+        names = [item.get("value") for item in json.loads(tags or "{}").get("genre") or []]
+    except (ValueError, AttributeError, TypeError):
+        names = []
+    names = names or [genre]
+    return [part.strip() for name in names if isinstance(name, str)
+            for part in re.split(r"[;/|]|,\s", name) if part.strip()]
+
+
+def _query(connection) -> str:
+    present = {row[1] for row in connection.execute("PRAGMA table_info(media_file)")}
+    extra = ", ".join(name if name in present else f"NULL AS {name}"
+                      for name in ("original_year", "release_year", "year", "tags", "genre"))
+    return ("SELECT id, title, artist, album, album_id, album_artist, participants, " + extra +
+            " FROM media_file WHERE missing = 0")
+
+
 def _stamp(path: str):
     files = [Path(path), Path(path + "-wal")]
     return (path,) + tuple((f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists())
@@ -67,10 +104,7 @@ def load() -> Library:
             return _cache[1]
         connection = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
         try:
-            catalog = Library(connection.execute(
-                "SELECT id, title, artist, album, album_id, album_artist, participants "
-                "FROM media_file WHERE missing = 0"
-            ))
+            catalog = Library(connection.execute(_query(connection)))
             _cache = (stamp, catalog)
             return catalog
         finally:
