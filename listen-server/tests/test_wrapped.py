@@ -52,10 +52,10 @@ class WrappedTasteTest(unittest.TestCase):
         with db.connect(self.path) as connection:
             return stats.wrapped(connection, "u", 2026)
 
-    def debut(self, artist, year):
-        debuts.save(self.path, recap_taste.fold(artist), artist, year, "ok" if year else "unknown")
+    def debut(self, artist, year, latest=None):
+        debuts.save(self.path, recap_taste.fold(artist), artist, year, "ok" if year else "unknown", latest)
 
-    def test_career_years_are_weighted_by_plays(self):
+    def test_the_age_follows_the_song_the_debut_and_the_last_album(self):
         library_file(self.music, [
             {"title": "Nueva", "artist": "Veterano", "album": "Tarde", "year": 2024},
             {"title": "Estreno", "artist": "Novel", "album": "Primero", "year": 2025},
@@ -65,8 +65,42 @@ class WrappedTasteTest(unittest.TestCase):
         self.debut("Veterano", 1996)
         self.debut("Novel", 2025)
         age = self.wrapped()["music_age"]
-        self.assertEqual(age["age"], 21)  # (30·28 + 10·0) / 40
-        self.assertEqual(age["artists"][0]["debut"], 1996)
+        # Veterano: 2024·0,5 + 1996·0,3 + 2024·0,2 = 2015,6. Novel: 2025. Media por escuchas: 2017,95.
+        self.assertEqual(age["age"], 26)  # 18 + 2026 − 2017,95
+        self.assertEqual((age["debut_year"], age["latest_year"]), (2003, 2024))
+        self.assertEqual((age["artists"][0]["debut"], age["artists"][0]["latest"]), (1996, 2024))
+
+    def test_an_artist_still_releasing_albums_makes_the_listener_younger(self):
+        library_file(self.music, [{"title": "A", "artist": "Grupo", "album": "Clásico", "year": 1985}])
+        self.listen("A", "Grupo", "Clásico", times=20)
+        self.debut("Grupo", 1980)
+        retired = self.wrapped()["music_age"]["age"]
+        self.debut("Grupo", 1980, 2025)
+        self.assertEqual((retired, self.wrapped()["music_age"]["age"]), (61, 53))
+
+    def test_habits_unlock_the_new_states(self):
+        library_file(self.music, [{"title": "Vieja", "artist": "X", "album": "Y", "year": 1980}]
+                     + [{"title": f"V{n}", "artist": f"A{n % 12}", "album": f"D{n}", "year": 1990}
+                        for n in range(60)])
+        for n in range(60):
+            self.listen(f"V{n}", f"A{n % 12}", f"D{n}", day=2 + n % 3)
+        self.assertGreater(self.wrapped()["status"]["metrics"]["old_share"], 0.99)
+        night = recap_taste.status(100, [10] * 10, 50, None, None, 10, 100, 6000,
+                                   {"night_share": 0.9})
+        self.assertEqual(night["key"], "noctambulo")
+
+    def test_a_song_after_another_of_the_same_album_counts_as_listening_in_order(self):
+        rows = [{"track_id": t, "title": t, "album": a, "started_at": "2026-03-07 03:00:00.000000"}
+                for t, a in (("1", "A"), ("2", "A"), ("3", "A"), ("4", "B"))]
+        found = recap_taste.habits(rows, library.Library(), 2026, db.from_db)
+        self.assertEqual((found["album_share"], found["night_share"], found["weekend_share"]), (0.5, 1, 1))
+
+    def test_a_failed_second_look_keeps_what_was_known(self):
+        self.debut("Grupo", 1980, 2001)
+        debuts.save(self.path, "grupo", "Grupo", None, "error")
+        with db.connect(self.path) as connection:
+            self.assertEqual(debuts.known(connection), {"grupo": 1980})
+            self.assertEqual(debuts.latest_albums(connection), {"grupo": 2001})
 
     def test_the_original_year_wins_over_a_reissue_and_corrects_a_late_debut(self):
         library_file(self.music, [{"title": "A", "artist": "Grupo", "album": "Clásico",
@@ -74,7 +108,7 @@ class WrappedTasteTest(unittest.TestCase):
         self.listen("A", "Grupo", "Clásico", times=20)
         self.debut("Grupo", 1980)
         age = self.wrapped()["music_age"]
-        self.assertEqual((age["age"], age["release_year"], age["artists"][0]["debut"]), (0, 1975, 1975))
+        self.assertEqual((age["age"], age["release_year"], age["artists"][0]["debut"]), (69, 1975, 1975))
 
     def test_nothing_is_invented_without_metadata(self):
         library_file(self.music, [{"title": "A", "artist": "X", "album": "Y"}])
@@ -108,12 +142,12 @@ class WrappedTasteTest(unittest.TestCase):
 
     def test_status_follows_the_habits(self):
         library_file(self.music, [])
-        self.listen("A", "X", "Y", times=5)
+        self.listen("A", "X", "Y", times=5, day=4)
         self.assertEqual(self.wrapped()["status"]["key"], "estreno")
-        self.listen("A", "X", "Y", times=60)
+        self.listen("A", "X", "Y", times=60, day=4)
         self.assertIn(self.wrapped()["status"]["key"], ("fiel", "bucle"))
         for number in range(500):
-            self.listen(f"T{number}", f"Artista {number}", f"D{number}")
+            self.listen(f"T{number}", f"Artista {number}", f"D{number}", day=4)
         self.assertEqual(self.wrapped()["status"]["key"], "coleccionista")
 
     def test_lookup_needs_a_release_in_common(self):
@@ -127,7 +161,7 @@ class WrappedTasteTest(unittest.TestCase):
             return {"release-groups": [{"title": title, "first-release-date": date, "primary-type": kind}
                                        for title, date, kind in groups], "release-group-count": len(groups)}
 
-        self.assertEqual(debuts.lookup("Nube", {debuts.release_key("Cielo")}, get), 2009)
+        self.assertEqual(debuts.lookup("Nube", {debuts.release_key("Cielo")}, get)[0], 2009)
         self.assertIsNone(debuts.lookup("Nube", {debuts.release_key("Tierra")}, get))
 
     def test_the_debuts_command_gathers_titles_from_every_account(self):

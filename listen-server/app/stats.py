@@ -145,7 +145,12 @@ def month_range(year: int, found: list) -> list:
     return result
 
 
-def _taste(connection, user_id, where, parameters, numbers, total, seconds, until):
+def _local(value):
+    """La hora del equipo que sirve: la de quien escucha."""
+    return from_db(value).astimezone()
+
+
+def _taste(connection, user_id, where, parameters, numbers, total, seconds, until, year):
     """Géneros, edad y estado musical, y los artistas cuyo debut falta por consultar."""
     listens = connection.execute(
         f"SELECT track_id, title, artist, main_artist, album, started_at FROM listens WHERE {where} "
@@ -156,11 +161,12 @@ def _taste(connection, user_id, where, parameters, numbers, total, seconds, unti
     found = recap_taste.genres(listens, catalog)
     known_debuts = debuts.known(connection)
     counts, wanted = {}, {}
+    stale = debuts.outdated(connection)
     for listen in listens:
         name = main_of(listen["artist"], listen["main_artist"])
         key = fold(name)
         counts[key] = counts.get(key, 0) + 1
-        if key not in known_debuts and catalog.by_id:
+        if (key not in known_debuts or key in stale) and catalog.by_id:
             entry = wanted.setdefault(key, (name, set()))
             entry[1].update((debuts.release_key(listen["album"]), debuts.release_key(listen["title"])))
     span = 0
@@ -169,13 +175,15 @@ def _taste(connection, user_id, where, parameters, numbers, total, seconds, unti
         span = max(1, (last.date() - from_db(listens[0]["started_at"]).date()).days + 1)
     # Primero los más escuchados: son los que más pesan en la edad.
     wanted = dict(sorted(wanted.items(), key=lambda item: -counts[item[0]]))
-    age = recap_taste.music_age(listens, catalog, known_debuts, main_of) if catalog.by_id else None
+    age = recap_taste.music_age(listens, catalog, known_debuts, main_of, year,
+                                debuts.latest_albums(connection)) if catalog.by_id else None
+    habit_data = recap_taste.habits(listens, catalog, year, _local)
     return {
         "genres": found,
         "music_age": age,
         "status": recap_taste.status(
             total, list(counts.values()), numbers["unique"]["tracks"], numbers["new_artists"], found,
-            numbers["days_with_music"], span, seconds) if total else None,
+            numbers["days_with_music"], span, seconds, habit_data) if total else None,
     }, wanted
 
 
@@ -203,7 +211,7 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
     numbers = extras(connection, user_id, where, parameters, start, top_tracks)
     total = sum(value[0] for value in months.values())
     seconds = sum(value[1] for value in months.values())
-    taste, pending = _taste(connection, user_id, where, parameters, numbers, total, seconds, until)
+    taste, pending = _taste(connection, user_id, where, parameters, numbers, total, seconds, until, year)
     return {
         **numbers,
         **taste,

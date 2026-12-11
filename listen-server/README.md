@@ -138,12 +138,14 @@ Todo se calcula al pedir el Wrapped y lo que falta se deja sin dato.
 
 - **Géneros:** salen de las etiquetas de la biblioteca (requiere
   `SONARIS_LISTEN_NAVIDROME_DB`); "Hip-Hop" y "Hip Hop" cuentan una vez.
-- **Edad musical:** media, ponderada por escuchas, de los años de carrera que
-  llevaba cada artista cuando publicó lo escuchado. Si cubre menos de la mitad de
-  las escuchas no se muestra cifra.
-- **Estado musical:** el hábito que más destaca (fidelidad a pocos artistas,
-  repetición, artistas nuevos, variedad de géneros, canciones distintas o
-  constancia). Con menos de 30 escuchas es "Recién Llegado".
+- **Edad musical:** la edad que aparenta quien escucha eso. Cada escucha mezcla
+  el año de la canción (50 %), el del debut de su artista (30 %) y el de su
+  último álbum (20 %); la edad es 18 más los años que han pasado desde esa fecha
+  media (entre 12 y 90). Sin fechas fiables en la mitad de las escuchas, no se da.
+- **Estado musical:** el hábito que más destaca entre fidelidad, un solo artista,
+  repetición, discos escuchados en orden, artistas nuevos, estrenos, música
+  antigua, variedad de géneros, canciones distintas, constancia, madrugada,
+  mañana o fin de semana. Las horas son las del equipo que sirve Listen.
 
 El año de debut se consulta en [MusicBrainz](https://musicbrainz.org): se envían
 nombres de artistas, ningún dato de la cuenta. Solo vale si alguno de sus

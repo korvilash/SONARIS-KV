@@ -122,6 +122,10 @@ MIGRATIONS = (
             artist_key TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL,
             year INTEGER, status TEXT NOT NULL, checked_at VARCHAR(32) NOT NULL)""",
     )),
+    # Año del último álbum de estudio: NULL = sin consultar, 0 = consultado y sin dato.
+    ("0012_debut_latest_album", (
+        "ALTER TABLE artist_debuts ADD COLUMN latest_year INTEGER",
+    )),
 )
 
 
