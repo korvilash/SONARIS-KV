@@ -155,12 +155,11 @@ def change(connection, payload: dict):
     elif action == "create":
         if year > LAST_YEAR:
             raise EditionError(409, f"No se pueden crear Wrapped después de {LAST_YEAR}.")
-        if end is None or end > moment:
-            _set_end(connection, latest["year"], to_db(moment), False)
-        else:
-            _set_end(connection, latest["year"], to_db(end), False)
+        # Empieza donde acaba el anterior, aunque se cerrara hace días.
+        closed_at = to_db(moment if end is None or end > moment else end)
+        _set_end(connection, latest["year"], closed_at, False)
         connection.execute("INSERT INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, 0)",
-                           (year, to_db(moment)))
+                           (year, closed_at))
     elif action == "delete":
         if len(rows) < 2:
             raise EditionError(409, "No se puede eliminar el único Wrapped.")

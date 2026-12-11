@@ -247,6 +247,19 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((hidden["announced"], hidden["teaser"][:4]), (False, "9999"))
         self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
 
+    def test_nothing_is_lost_between_closing_and_creating_the_next_year(self):
+        def change(**payload):
+            return self.call("/api/v1/wrapped", payload, "alice")
+
+        self.call("/api/v1/wrapped", user="alice")
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.clock.return_value = datetime(2026, 6, 1, tzinfo=timezone.utc)
+        change(action="close", year=2026)
+        self.clock.return_value = datetime(2026, 6, 20, tzinfo=timezone.utc)
+        closed, created = change(action="create", year=2027)[1]["editions"][-2:]
+        self.assertEqual((closed["to"], created["from"]), ("2026-06-01T00:00:00Z",) * 2)
+
     def test_a_wrapped_for_every_year_up_to_3000(self):
         def change(**payload):
             return self.call("/api/v1/wrapped", payload, "alice")
