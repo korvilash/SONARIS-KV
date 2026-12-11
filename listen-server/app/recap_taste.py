@@ -25,7 +25,7 @@ MIN_LISTENS_FOR_STATUS = 30
 # Edad a la que se fija el gusto: lo que sonaba entonces es lo que se sigue escuchando.
 LISTENING_AGE = 18
 # Cuánto pesa en la edad cada año: el de la canción, el del debut y el del último álbum del artista.
-RELEASE_WEIGHT, DEBUT_WEIGHT, LATEST_WEIGHT = 0.5, 0.3, 0.2
+RELEASE_WEIGHT, DEBUT_WEIGHT, LATEST_WEIGHT = 0.5, 0.15, 0.35
 
 
 def genre_key(name: str) -> str:

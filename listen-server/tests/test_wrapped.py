@@ -66,7 +66,7 @@ class WrappedTasteTest(unittest.TestCase):
         self.debut("Novel", 2025)
         age = self.wrapped()["music_age"]
         # Veterano: 2024·0,5 + 1996·0,3 + 2024·0,2 = 2015,6. Novel: 2025. Media por escuchas: 2017,95.
-        self.assertEqual(age["age"], 26)  # 18 + 2026 − 2017,95
+        self.assertEqual(age["age"], 23)  # 18 + 2026 − 2021,1
         self.assertEqual((age["debut_year"], age["latest_year"]), (2003, 2024))
         self.assertEqual((age["artists"][0]["debut"], age["artists"][0]["latest"]), (1996, 2024))
 
@@ -76,7 +76,7 @@ class WrappedTasteTest(unittest.TestCase):
         self.debut("Grupo", 1980)
         retired = self.wrapped()["music_age"]["age"]
         self.debut("Grupo", 1980, 2025)
-        self.assertEqual((retired, self.wrapped()["music_age"]["age"]), (61, 53))
+        self.assertEqual((retired, self.wrapped()["music_age"]["age"]), (60, 46))
 
     def test_habits_unlock_the_new_states(self):
         library_file(self.music, [{"title": "Vieja", "artist": "X", "album": "Y", "year": 1980}]
