@@ -139,8 +139,8 @@ Todo se calcula al pedir el Wrapped y lo que falta se deja sin dato.
 - **Géneros:** salen de las etiquetas de la biblioteca (requiere
   `SONARIS_LISTEN_NAVIDROME_DB`); "Hip-Hop" y "Hip Hop" cuentan una vez.
 - **Edad musical:** la edad que aparenta quien escucha eso. Cada escucha mezcla
-  el año de la canción (50 %), el del debut de su artista (15 %) y el de su
-  último álbum (35 %); la edad es 18 más los años que han pasado desde esa fecha
+  el año de la canción (50 %), el del debut de su artista (10 %) y el de su
+  último álbum (40 %); la edad es 18 más los años que han pasado desde esa fecha
   media (entre 12 y 90). Sin fechas fiables en la mitad de las escuchas, no se da.
 - **Estado musical:** el hábito que más destaca entre fidelidad, un solo artista,
   repetición, discos escuchados en orden, artistas nuevos, estrenos, música
