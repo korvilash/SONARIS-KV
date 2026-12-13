@@ -647,25 +647,39 @@
       notifyQueue();
       return;
     }
-    queueIndex = Math.max(0, Math.min(Math.floor(Number(startIndex) || 0), queue.length - 1));
+    var requestedIndex = Math.max(0, Math.min(Math.floor(Number(startIndex) || 0), queue.length - 1));
     if (shuffle) {
-      // Aleatorio activado: mezclar TODA la cola (Fisher-Yates completo)
+      // Aleatorio activado
       shuffleBaseQueue = queue.slice();
-      for (var i = queue.length - 1; i > 0; i--) {
-        var randomIndex = Math.floor(Math.random() * (i + 1));
-        var value = queue[i];
-        queue[i] = queue[randomIndex];
-        queue[randomIndex] = value;
-      }
-      // Buscar la pista actual en la nueva cola mezclada
-      if (currentTrack) {
-        queueIndex = queue.indexOf(currentTrack);
-        if (queueIndex === -1) queueIndex = 0;
+      if (requestedIndex > 0) {
+        // Click en canción específica: reproducir ESA canción y mezclar el resto
+        var selectedTrack = queue[requestedIndex];
+        queue.splice(requestedIndex, 1);
+        queue.unshift(selectedTrack);
+        // Mezclar el resto (índices 1 en adelante)
+        var rest = queue.slice(1);
+        for (var i = rest.length - 1; i > 0; i--) {
+          var randomIndex = Math.floor(Math.random() * (i + 1));
+          var value = rest[i];
+          rest[i] = rest[randomIndex];
+          rest[randomIndex] = value;
+        }
+        queue = [selectedTrack].concat(rest);
+        queueIndex = 0;
+      } else {
+        // Shuffle button / play all: mezclar toda la cola
+        for (var i = queue.length - 1; i > 0; i--) {
+          var randomIndex = Math.floor(Math.random() * (i + 1));
+          var value = queue[i];
+          queue[i] = queue[randomIndex];
+          queue[randomIndex] = value;
+        }
+        queueIndex = 0;
       }
     } else {
       shuffleBaseQueue = null;
+      queueIndex = requestedIndex;
     }
-    notifyQueue();
     startTrack(queue[queueIndex]);
   }
 

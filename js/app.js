@@ -3432,14 +3432,14 @@
 
   function renderQueue(tracks, currentIndex) {
     var queueItems = document.getElementById('queue-items');
+    // La cola empieza en la canción que suena; las anteriores siguen disponibles con "anterior".
+    var first = Math.max(0, currentIndex);
     var queueTitle = document.getElementById('queue-title');
-    if (queueTitle) queueTitle.textContent = 'Cola de reproducción (' + tracks.length + ')';
+    if (queueTitle) queueTitle.textContent = 'Cola de reproducción (' + (tracks.length - first) + ' )'; // restantes
     // Si la cola cambia a media maniobra, se suelta.
     endQueueDrag(false);
     watchQueueDrag(queueItems);
     queueItems.textContent = '';
-    // La cola empieza en la canción que suena; las anteriores siguen disponibles con "anterior".
-    var first = Math.max(0, currentIndex);
     tracks.forEach(function (track, index) {
       if (index < first) return;
       var row = document.createElement('div');
