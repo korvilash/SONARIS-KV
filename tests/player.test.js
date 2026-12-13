@@ -412,16 +412,16 @@ test('shuffle plays each upcoming playlist track once and restores playlist orde
   assert.equal(shuffled.tracks[shuffled.index].id, 'two');
   assert.deepEqual(
     Array.from(shuffled.tracks.slice(shuffled.index + 1), (track) => track.id),
-    ['four', 'three']
+    ['three', 'four', 'one']
   );
   fixture.player.next();
   fixture.player.next();
-  assert.equal(fixture.player.getQueue().index, 3);
+  assert.equal(fixture.player.getQueue().index, 2); // one
 
   fixture.player.setShuffle(false);
   const restored = fixture.player.getQueue();
   assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'two', 'three', 'four']);
-  assert.equal(restored.tracks[restored.index].id, 'three');
+  assert.equal(restored.tracks[restored.index].id, 'four');
 });
 
 test('turning shuffle on before starting a playlist randomizes its upcoming songs', () => {

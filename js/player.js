@@ -36,6 +36,7 @@
   var queue = [];
   var queueIndex = -1;
   var shuffleBaseQueue = null;
+  var originalQueue = null;
   var shuffle = false;
   var repeat = 'off';
   var volume = Number(volumeSlider.value) / 100;
@@ -639,6 +640,7 @@
     if (playbackLocked || !api) return;
     currentApi = api;
     queue = (tracks || []).slice();
+    originalQueue = queue.slice(); // Guardar orden original del album/playlist
     if (!queue.length) {
       queueIndex = -1;
       shuffleBaseQueue = null;
@@ -713,6 +715,7 @@
     if (playbackLocked) return;
     queue.push(track);
     if (shuffleBaseQueue) shuffleBaseQueue.push(track);
+    if (originalQueue) originalQueue.push(track);
     notifyQueue();
   }
 
@@ -722,6 +725,7 @@
     var previous = queue[index - 1];
     queue.splice(index, 0, track);
     if (shuffleBaseQueue) shuffleBaseQueue.splice(shuffleBaseQueue.indexOf(previous) + 1, 0, track);
+    if (originalQueue) originalQueue.splice(originalQueue.indexOf(previous) + 1, 0, track);
     notifyQueue();
   }
 
@@ -743,6 +747,10 @@
           break;
         }
       }
+    }
+    if (originalQueue) {
+      var origIndex = originalQueue.indexOf(removedTrack);
+      if (origIndex !== -1) originalQueue.splice(origIndex, 1);
     }
     if (index < queueIndex) queueIndex -= 1;
     else if (index === queueIndex) {
@@ -774,31 +782,28 @@
     if (nextShuffle !== shuffle) {
       shuffle = nextShuffle;
       if (shuffle) {
+        // Activar aleatorio: mezclar TODA la cola (Fisher-Yates)
         shuffleBaseQueue = queue.length ? queue.slice() : null;
-        shuffleUpcoming();
-      } else if (shuffleBaseQueue && queueIndex >= 0) {
-        var current = queue[queueIndex];
-        var currentOccurrence = queue.slice(0, queueIndex + 1).filter(function (item) {
-          return item === current;
-        }).length - 1;
-        var remaining = queue.slice();
-        var restoredQueue = [];
-        shuffleBaseQueue.forEach(function (item) {
-          var index = remaining.indexOf(item);
-          if (index < 0) return;
-          restoredQueue.push(remaining.splice(index, 1)[0]);
-        });
-        queue = restoredQueue.concat(remaining);
-        queueIndex = -1;
-        var seenCurrent = -1;
-        for (var restoredIndex = 0; restoredIndex < queue.length; restoredIndex += 1) {
-          if (queue[restoredIndex] !== current) continue;
-          seenCurrent += 1;
-          if (seenCurrent === currentOccurrence) {
-            queueIndex = restoredIndex;
-            break;
-          }
+        for (var i = queue.length - 1; i > 0; i--) {
+          var randomIndex = Math.floor(Math.random() * (i + 1));
+          var value = queue[i];
+          queue[i] = queue[randomIndex];
+          queue[randomIndex] = value;
         }
+        // Buscar la pista actual en la nueva cola mezclada
+        if (currentTrack) {
+          queueIndex = queue.indexOf(currentTrack);
+          if (queueIndex === -1) queueIndex = 0;
+        } else {
+          queueIndex = 0;
+        }
+      } else if (originalQueue && originalQueue.length) {
+        // Desactivar aleatorio: restaurar orden original del album/playlist
+        var current = queue[queueIndex];
+        queue = originalQueue.slice();
+        // Buscar la pista actual en el orden original
+        queueIndex = current ? queue.indexOf(current) : 0;
+        if (queueIndex === -1) queueIndex = 0;
         shuffleBaseQueue = null;
       }
       notifyQueue();
@@ -957,6 +962,7 @@
 
   function setSynchronizedQueue(tracks) {
     queue = (tracks || []).slice();
+    originalQueue = queue.slice(); // Guardar orden original del album/playlist
     queueIndex = -1;
     shuffleBaseQueue = null;
     notifyQueue();
@@ -1018,6 +1024,7 @@
     queue = [];
     queueIndex = -1;
     shuffleBaseQueue = null;
+    originalQueue = null;
     updateTrackDisplay({});
     currentLyrics = null;
     lyricsStatus = 'empty';
