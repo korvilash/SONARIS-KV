@@ -636,6 +636,17 @@
     queue = queue.slice(0, queueIndex + 1).concat(upcoming);
   }
 
+  function orderByTemplate(template, tracks) {
+    var remaining = tracks.slice();
+    var ordered = [];
+    (template || []).forEach(function (track) {
+      var index = remaining.indexOf(track);
+      if (index === -1) return;
+      ordered.push(remaining.splice(index, 1)[0]);
+    });
+    return ordered.concat(remaining);
+  }
+
   function playQueue(tracks, api, startIndex) {
     if (playbackLocked || !api) return;
     currentApi = api;
@@ -819,26 +830,27 @@
     if (nextShuffle !== shuffle) {
       shuffle = nextShuffle;
       if (shuffle) {
-        // Mantener la pista actual al frente; así el prefijo aleatorio no se pierde
-        // al ocultar las pistas anteriores a queueIndex en el panel.
+        // Conservar lo ya reproducido y mezclar solo las canciones pendientes.
         shuffleBaseQueue = queue.length ? queue.slice() : null;
-        var current = queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null;
-        var upcoming = current ? queue.slice(0, queueIndex).concat(queue.slice(queueIndex + 1)) : queue.slice();
+        var upcoming = queue.slice(Math.max(0, queueIndex + 1));
         for (var i = upcoming.length - 1; i > 0; i--) {
           var randomIndex = Math.floor(Math.random() * (i + 1));
           var value = upcoming[i];
           upcoming[i] = upcoming[randomIndex];
           upcoming[randomIndex] = value;
         }
-        queue = current ? [current].concat(upcoming) : upcoming;
-        queueIndex = queue.length ? 0 : -1;
-      } else if (originalQueue && originalQueue.length) {
-        // Desactivar aleatorio: restaurar orden original del album/playlist
-        var current = queue[queueIndex];
-        queue = originalQueue.slice();
-        // Buscar la pista actual en el orden original
-        queueIndex = current ? queue.indexOf(current) : 0;
-        if (queueIndex === -1) queueIndex = 0;
+        queue = queue.slice(0, Math.max(0, queueIndex + 1)).concat(upcoming);
+      } else if (shuffleBaseQueue && queue.length) {
+        // Restaurar el orden de origen solo entre las pendientes, sin recuperar
+        // las canciones que ya se reprodujeron antes de cambiar el modo.
+        var played = queue.slice(0, Math.max(0, queueIndex));
+        var current = queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null;
+        var pending = queue.slice(Math.max(0, queueIndex + 1));
+        var restoredPending = orderByTemplate(shuffleBaseQueue, pending);
+        queue = played.concat(current ? [current] : [], restoredPending);
+        queueIndex = current ? played.length : -1;
+        shuffleBaseQueue = null;
+      } else {
         shuffleBaseQueue = null;
       }
       notifyQueue();
