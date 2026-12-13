@@ -442,6 +442,63 @@ test('turning shuffle on before starting a playlist randomizes its upcoming song
   assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
 });
 
+test('shuffled album and playlist queues keep every track across repeated starts', () => {
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+
+  [50, 100, 501].forEach((size) => {
+    const fixture = createPlayer();
+    const tracks = Array.from({ length: size }, (_, index) => ({
+      id: 'song-' + index, title: 'Song ' + index, duration: 180
+    }));
+    const expectedIds = tracks.map((track) => track.id).sort();
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      fixture.player.playShuffledQueue(tracks, api, 0);
+      const queue = fixture.player.getQueue();
+      assert.equal(queue.index, 0);
+      assert.equal(queue.tracks.length, size);
+      assert.deepEqual(Array.from(queue.tracks, (track) => track.id).sort(), expectedIds);
+    }
+
+    const activeFixture = createPlayer();
+    const startIndex = Math.floor(size / 2);
+    activeFixture.player.playQueue(tracks, api, startIndex);
+    const currentId = activeFixture.player.getCurrentTrack().id;
+    activeFixture.player.setShuffle(true);
+    const activeQueue = activeFixture.player.getQueue();
+    assert.equal(activeQueue.index, 0);
+    assert.equal(activeQueue.tracks[0].id, currentId);
+    assert.equal(activeQueue.tracks.length, size);
+    assert.deepEqual(Array.from(activeQueue.tracks, (track) => track.id).sort(), expectedIds);
+  });
+});
+
+test('queue listeners receive the full queue size after shuffle and every edit', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const sizes = [];
+  fixture.player.setQueueListener((tracks) => sizes.push(tracks.length));
+  fixture.player.playShuffledQueue([
+    { id: 'one', title: 'One', duration: 180 },
+    { id: 'two', title: 'Two', duration: 180 },
+    { id: 'three', title: 'Three', duration: 180 },
+    { id: 'four', title: 'Four', duration: 180 }
+  ], api, 0);
+  fixture.player.addToQueue({ id: 'extra', title: 'Extra', duration: 180 });
+  fixture.player.removeFromQueue(4);
+  fixture.player.moveInQueue(1, 2);
+  fixture.player.setShuffle(false);
+  fixture.player.setShuffle(true);
+
+  assert.deepEqual(sizes, [0, 4, 5, 4, 4, 4, 4]);
+});
+
 test('repeat control announces playlist and single-song repeat modes', () => {
   const fixture = createPlayer();
   const repeat = fixture.element('repeat-toggle');

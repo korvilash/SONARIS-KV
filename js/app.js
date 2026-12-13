@@ -1206,11 +1206,7 @@
         queueTracksOrSuggest(tracks, 0, false);
         return;
       }
-      // La canción al azar pasa delante: así ninguna queda fuera de la cola.
-      var queue = tracks.slice();
-      queue.unshift(queue.splice(Math.floor(Math.random() * queue.length), 1)[0]);
-      SonarisKVPlayer.setShuffle(true);
-      queueTracksOrSuggest(queue, 0, false);
+      SonarisKVPlayer.playShuffledQueue(tracks, api, 0);
     });
     return button;
   }

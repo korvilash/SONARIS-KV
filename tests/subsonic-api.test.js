@@ -433,6 +433,27 @@ test('getPlaylist normalizes zero, one-object, and multiple song entries', async
   assert.deepEqual((await many.api.getPlaylist('list-1')).entry, songs);
 });
 
+test('getAlbum and getPlaylist preserve collections larger than 500 tracks', async () => {
+  const songs = Array.from({ length: 501 }, (_, index) => ({
+    id: 'song-' + index, title: 'Song ' + index
+  }));
+  const album = fakeApi({
+    'subsonic-response': { status: 'ok', album: { id: 'album-1', song: songs } }
+  });
+  const playlist = fakeApi({
+    'subsonic-response': { status: 'ok', playlist: { id: 'list-1', entry: songs } }
+  });
+
+  const albumTracks = (await album.api.getAlbum('album-1')).song;
+  const playlistTracks = (await playlist.api.getPlaylist('list-1')).entry;
+  assert.equal(albumTracks.length, songs.length);
+  assert.equal(playlistTracks.length, songs.length);
+  assert.equal(albumTracks[500].id, 'song-500');
+  assert.equal(playlistTracks[500].id, 'song-500');
+  assert.equal(album.calls.length, 1);
+  assert.equal(playlist.calls.length, 1);
+});
+
 test('stars whole albums with the albumId parameter', async () => {
   const urls = [];
   const api = new SubsonicApi({

@@ -684,6 +684,13 @@
     startTrack(queue[queueIndex]);
   }
 
+  function playShuffledQueue(tracks, api, startIndex) {
+    if (playbackLocked || !api) return;
+    shuffle = true;
+    updateShuffleButton();
+    playQueue(tracks, api, startIndex);
+  }
+
   function next(manual) {
     if (playbackLocked) return;
     if (!queue.length) return;
@@ -812,21 +819,19 @@
     if (nextShuffle !== shuffle) {
       shuffle = nextShuffle;
       if (shuffle) {
-        // Activar aleatorio: mezclar TODA la cola (Fisher-Yates)
+        // Mantener la pista actual al frente; así el prefijo aleatorio no se pierde
+        // al ocultar las pistas anteriores a queueIndex en el panel.
         shuffleBaseQueue = queue.length ? queue.slice() : null;
-        for (var i = queue.length - 1; i > 0; i--) {
+        var current = queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null;
+        var upcoming = current ? queue.slice(0, queueIndex).concat(queue.slice(queueIndex + 1)) : queue.slice();
+        for (var i = upcoming.length - 1; i > 0; i--) {
           var randomIndex = Math.floor(Math.random() * (i + 1));
-          var value = queue[i];
-          queue[i] = queue[randomIndex];
-          queue[randomIndex] = value;
+          var value = upcoming[i];
+          upcoming[i] = upcoming[randomIndex];
+          upcoming[randomIndex] = value;
         }
-        // Buscar la pista actual en la nueva cola mezclada
-        if (currentTrack) {
-          queueIndex = queue.indexOf(currentTrack);
-          if (queueIndex === -1) queueIndex = 0;
-        } else {
-          queueIndex = 0;
-        }
+        queue = current ? [current].concat(upcoming) : upcoming;
+        queueIndex = queue.length ? 0 : -1;
       } else if (originalQueue && originalQueue.length) {
         // Desactivar aleatorio: restaurar orden original del album/playlist
         var current = queue[queueIndex];
@@ -838,6 +843,10 @@
       }
       notifyQueue();
     }
+    updateShuffleButton();
+  }
+
+  function updateShuffleButton() {
     shuffleButton.classList.toggle('is-active', shuffle);
     shuffleButton.setAttribute('aria-pressed', String(shuffle));
     shuffleButton.setAttribute('aria-label', shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio');
@@ -1198,6 +1207,7 @@
   root.SonarisKVPlayer = {
     play: play,
     playQueue: playQueue,
+    playShuffledQueue: playShuffledQueue,
     addToQueue: addToQueue,
     insertNext: insertNext,
     removeFromQueue: removeFromQueue,
