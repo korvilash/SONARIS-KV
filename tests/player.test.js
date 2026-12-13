@@ -437,8 +437,8 @@ test('turning shuffle on before starting a playlist randomizes its upcoming song
   fixture.player.playQueue(tracks, api, 0);
 
   const queue = fixture.player.getQueue();
-  assert.equal(queue.tracks[queue.index].id, 'one');
-  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'two']);
+  assert.equal(queue.tracks[queue.index].id, 'two');
+  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'one']);
   assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
 });
 

@@ -648,8 +648,23 @@
       return;
     }
     queueIndex = Math.max(0, Math.min(Math.floor(Number(startIndex) || 0), queue.length - 1));
-    shuffleBaseQueue = shuffle ? queue.slice() : null;
-    shuffleUpcoming();
+    if (shuffle) {
+      // Aleatorio activado: mezclar TODA la cola (Fisher-Yates completo)
+      shuffleBaseQueue = queue.slice();
+      for (var i = queue.length - 1; i > 0; i--) {
+        var randomIndex = Math.floor(Math.random() * (i + 1));
+        var value = queue[i];
+        queue[i] = queue[randomIndex];
+        queue[randomIndex] = value;
+      }
+      // Buscar la pista actual en la nueva cola mezclada
+      if (currentTrack) {
+        queueIndex = queue.indexOf(currentTrack);
+        if (queueIndex === -1) queueIndex = 0;
+      }
+    } else {
+      shuffleBaseQueue = null;
+    }
     notifyQueue();
     startTrack(queue[queueIndex]);
   }
