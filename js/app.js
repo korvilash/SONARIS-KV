@@ -3432,6 +3432,8 @@
 
   function renderQueue(tracks, currentIndex) {
     var queueItems = document.getElementById('queue-items');
+    var queueTitle = document.getElementById('queue-title');
+    if (queueTitle) queueTitle.textContent = 'Cola de reproducción (' + tracks.length + ')';
     // Si la cola cambia a media maniobra, se suelta.
     endQueueDrag(false);
     watchQueueDrag(queueItems);
