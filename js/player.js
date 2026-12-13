@@ -680,6 +680,7 @@
       shuffleBaseQueue = null;
       queueIndex = requestedIndex;
     }
+    notifyQueue();
     startTrack(queue[queueIndex]);
   }
 
