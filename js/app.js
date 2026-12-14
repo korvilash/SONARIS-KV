@@ -3426,20 +3426,18 @@
     }, true);
   }
 
-  function renderQueue(tracks, currentIndex) {
+  function renderQueue(tracks) {
     var queueItems = document.getElementById('queue-items');
-    // La cola empieza en la canción que suena; las anteriores siguen disponibles con "anterior".
-    var first = Math.max(0, currentIndex);
+    // El reproductor envía solo las canciones pendientes; la actual va aparte.
     var queueTitle = document.getElementById('queue-title');
-    if (queueTitle) queueTitle.textContent = 'Cola de reproducción (' + (tracks.length - first) + ')';
+    if (queueTitle) queueTitle.textContent = 'Cola de reproducción (' + tracks.length + ')';
     // Si la cola cambia a media maniobra, se suelta.
     endQueueDrag(false);
     watchQueueDrag(queueItems);
     queueItems.textContent = '';
     tracks.forEach(function (track, index) {
-      if (index < first) return;
       var row = document.createElement('div');
-      row.className = 'queue-row' + (index === currentIndex ? ' is-current' : '');
+      row.className = 'queue-row';
       row.setAttribute('data-index', String(index));
       var cover = document.createElement('img');
       cover.className = 'queue-track-cover';
@@ -3453,8 +3451,7 @@
       var name = document.createElement('span');
       name.className = 'queue-track-name';
       var trackTitle = track.title || 'Canción sin título';
-      if (index === currentIndex) setIconText(name, 'playing', trackTitle);
-      else name.textContent = trackTitle;
+      name.textContent = trackTitle;
       information.appendChild(name);
       if (track.artist) {
         var artist = document.createElement('span');
@@ -3469,9 +3466,8 @@
         move.type = 'button';
         setIcon(move, control[0]);
         move.setAttribute('aria-label', control[2]);
-        // La que suena no se mueve y ninguna puede colocarse por encima de ella.
-        move.disabled = SonarisKVPlayer.isPlaybackLocked() || index === currentIndex ||
-          control[1] <= currentIndex || control[1] < 0 || control[1] >= tracks.length;
+        move.disabled = SonarisKVPlayer.isPlaybackLocked() ||
+          control[1] < 0 || control[1] >= tracks.length;
         move.addEventListener('click', function () { SonarisKVPlayer.moveInQueue(index, control[1]); });
         row.appendChild(move);
       });

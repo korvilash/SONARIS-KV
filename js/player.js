@@ -33,10 +33,13 @@
   var playbackMessageTimer = null;
   var PLAYBACK_MESSAGE_DURATION_MS = 4500;
   var currentTrack = null;
-  var queue = [];
-  var queueIndex = -1;
-  var shuffleBaseQueue = null;
-  var originalQueue = null;
+  var pendingQueue = [];
+  var currentQueueEntry = null;
+  var originalQueue = [];
+  var previousQueueEntries = [];
+  var playedQueueEntries = [];
+  var removedQueueEntries = [];
+  var queueEntryId = 0;
   var shuffle = false;
   var repeat = 'off';
   var volume = Number(volumeSlider.value) / 100;
@@ -549,7 +552,7 @@
   }
 
   function notifyQueue() {
-    if (queueListener) queueListener(queue.slice(), queueIndex);
+    if (queueListener) queueListener(pendingQueue.map(function (entry) { return entry.track; }), -1);
   }
 
   function notifyPlayback() {
@@ -617,132 +620,194 @@
   function play(track, api, compatibilityStream) {
     if (playbackLocked || !api) return;
     currentApi = api;
-    queue = [track];
-    queueIndex = 0;
-    shuffleBaseQueue = shuffle ? queue.slice() : null;
+    var entry = { id: ++queueEntryId, track: track, sourceIndex: 0 };
+    originalQueue = [entry];
+    pendingQueue = [];
+    currentQueueEntry = entry;
+    previousQueueEntries = [];
+    playedQueueEntries = [entry];
+    removedQueueEntries = [];
     notifyQueue();
     startTrack(track, compatibilityStream);
   }
 
-  function shuffleUpcoming() {
-    if (!shuffle || queueIndex < 0) return;
-    var upcoming = queue.slice(queueIndex + 1);
-    for (var i = upcoming.length - 1; i > 0; i--) {
-      var randomIndex = Math.floor(Math.random() * (i + 1));
-      var value = upcoming[i];
-      upcoming[i] = upcoming[randomIndex];
-      upcoming[randomIndex] = value;
-    }
-    queue = queue.slice(0, queueIndex + 1).concat(upcoming);
+  function makeQueueEntries(tracks) {
+    return (tracks || []).map(function (track, index) {
+      return { id: ++queueEntryId, track: track, sourceIndex: index };
+    });
   }
 
-  function orderByTemplate(template, tracks) {
-    var remaining = tracks.slice();
+  function shuffleEntries(entries) {
+    var shuffled = entries.slice();
+    for (var i = shuffled.length - 1; i > 0; i--) {
+      var randomIndex = Math.floor(Math.random() * (i + 1));
+      var value = shuffled[i];
+      shuffled[i] = shuffled[randomIndex];
+      shuffled[randomIndex] = value;
+    }
+    return shuffled;
+  }
+
+  function orderEntriesByTemplate(template, entries) {
+    var remaining = entries.slice();
     var ordered = [];
-    (template || []).forEach(function (track) {
-      var index = remaining.indexOf(track);
+    (template || []).forEach(function (entry) {
+      var index = remaining.findIndex(function (candidate) { return candidate.id === entry.id; });
       if (index === -1) return;
       ordered.push(remaining.splice(index, 1)[0]);
     });
     return ordered.concat(remaining);
   }
 
-  function playQueue(tracks, api, startIndex) {
+  function queueEntryIds(entries) {
+    return new Set((entries || []).map(function (entry) { return entry.id; }));
+  }
+
+  function rememberPlayed(entry) {
+    if (!entry || playedQueueEntries.some(function (played) { return played.id === entry.id; })) return;
+    playedQueueEntries.push(entry);
+  }
+
+  function collectPendingFromOriginal() {
+    var candidates = pendingQueue.slice();
+    var queuedIds = queueEntryIds(candidates);
+    var playedIds = queueEntryIds(playedQueueEntries);
+    var removedIds = queueEntryIds(removedQueueEntries);
+    originalQueue.forEach(function (entry) {
+      if (currentQueueEntry && entry.id === currentQueueEntry.id) return;
+      if (queuedIds.has(entry.id) || playedIds.has(entry.id) || removedIds.has(entry.id)) return;
+      candidates.push(entry);
+      queuedIds.add(entry.id);
+    });
+    return candidates;
+  }
+
+  function repeatCycleEntries() {
+    var removedIds = queueEntryIds(removedQueueEntries);
+    var entries;
+    if (shuffle) {
+      entries = previousQueueEntries.concat(currentQueueEntry ? [currentQueueEntry] : []);
+    } else {
+      entries = originalQueue.slice();
+      var knownIds = queueEntryIds(entries);
+      previousQueueEntries.concat(currentQueueEntry ? [currentQueueEntry] : []).forEach(function (entry) {
+        if (entry.sourceIndex !== null || knownIds.has(entry.id)) return;
+        entries.push(entry);
+        knownIds.add(entry.id);
+      });
+    }
+    return entries.filter(function (entry) { return !removedIds.has(entry.id); });
+  }
+
+  function playQueue(tracks, api, startIndex, shuffleFromBeginning) {
     if (playbackLocked || !api) return;
     currentApi = api;
-    queue = (tracks || []).slice();
-    originalQueue = queue.slice(); // Guardar orden original del album/playlist
-    if (!queue.length) {
-      queueIndex = -1;
-      shuffleBaseQueue = null;
+    originalQueue = makeQueueEntries(tracks);
+    if (!originalQueue.length) {
+      currentQueueEntry = null;
+      pendingQueue = [];
+      previousQueueEntries = [];
+      playedQueueEntries = [];
+      removedQueueEntries = [];
       notifyQueue();
       return;
     }
-    var requestedIndex = Math.max(0, Math.min(Math.floor(Number(startIndex) || 0), queue.length - 1));
-    if (shuffle) {
-      // Aleatorio activado
-      shuffleBaseQueue = queue.slice();
-      if (requestedIndex > 0) {
-        // Click en canción específica: reproducir ESA canción y mezclar el resto
-        var selectedTrack = queue[requestedIndex];
-        queue.splice(requestedIndex, 1);
-        queue.unshift(selectedTrack);
-        // Mezclar el resto (índices 1 en adelante)
-        var rest = queue.slice(1);
-        for (var i = rest.length - 1; i > 0; i--) {
-          var randomIndex = Math.floor(Math.random() * (i + 1));
-          var value = rest[i];
-          rest[i] = rest[randomIndex];
-          rest[randomIndex] = value;
-        }
-        queue = [selectedTrack].concat(rest);
-        queueIndex = 0;
-      } else {
-        // Shuffle button / play all: mezclar toda la cola
-        for (var i = queue.length - 1; i > 0; i--) {
-          var randomIndex = Math.floor(Math.random() * (i + 1));
-          var value = queue[i];
-          queue[i] = queue[randomIndex];
-          queue[randomIndex] = value;
-        }
-        queueIndex = 0;
-      }
+    var requestedIndex = Math.max(0, Math.min(Math.floor(Number(startIndex) || 0), originalQueue.length - 1));
+    if (shuffleFromBeginning && shuffle) {
+      var firstRun = shuffleEntries(originalQueue);
+      currentQueueEntry = firstRun[0];
+      pendingQueue = firstRun.slice(1);
+      previousQueueEntries = [];
     } else {
-      shuffleBaseQueue = null;
-      queueIndex = requestedIndex;
+      currentQueueEntry = originalQueue[requestedIndex];
+      previousQueueEntries = shuffle ? [] : originalQueue.slice(0, requestedIndex);
+      pendingQueue = shuffle ? shuffleEntries(originalQueue.filter(function (entry) {
+        return entry.id !== currentQueueEntry.id;
+      })) : originalQueue.slice(requestedIndex + 1);
     }
+    playedQueueEntries = [currentQueueEntry];
+    removedQueueEntries = [];
     notifyQueue();
-    startTrack(queue[queueIndex]);
+    startTrack(currentQueueEntry.track);
   }
 
   function playShuffledQueue(tracks, api, startIndex) {
     if (playbackLocked || !api) return;
     shuffle = true;
     updateShuffleButton();
-    playQueue(tracks, api, startIndex);
+    playQueue(tracks, api, startIndex, true);
   }
 
   function next(manual) {
     if (playbackLocked) return;
-    if (!queue.length) return;
     if (repeat === 'one' && !manual && currentTrack) {
       startTrack(currentTrack);
       return;
     }
-    var nextIndex;
-    if (queueIndex + 1 < queue.length) {
-      nextIndex = queueIndex + 1;
-    } else if (repeat === 'all') {
-      nextIndex = 0;
-    } else {
+    if (pendingQueue.length) {
+      if (currentQueueEntry) previousQueueEntries.push(currentQueueEntry);
+      currentQueueEntry = pendingQueue.shift();
+      rememberPlayed(currentQueueEntry);
+      notifyQueue();
+      startTrack(currentQueueEntry.track);
+      return;
+    }
+    if (repeat === 'all') {
+      var cycle = repeatCycleEntries();
+      if (cycle.length) {
+        currentQueueEntry = cycle[0];
+        pendingQueue = cycle.slice(1);
+        previousQueueEntries = [];
+        playedQueueEntries = [currentQueueEntry];
+        notifyQueue();
+        startTrack(currentQueueEntry.track);
+        return;
+      }
+    }
+    if (!pendingQueue.length) {
       // «Siguiente» en la última: se detiene lo que suena, no solo el botón.
       if (loaded && !audio.paused) audio.pause();
       setPlayButton(false);
       setMessage('Reproducción finalizada');
-      return;
     }
-    queueIndex = nextIndex;
-    notifyQueue();
-    startTrack(queue[queueIndex]);
   }
 
   function previous() {
     if (playbackLocked) return;
-    if (!queue.length) return;
     if (positionSeconds > 3) {
       seek(0);
       return;
     }
-    if (queueIndex > 0) {
-      queueIndex -= 1;
-    } else if (repeat === 'all' && queue.length) {
-      queueIndex = queue.length - 1;
-    } else {
-      seek(0);
+    if (previousQueueEntries.length) {
+      var previousEntry = previousQueueEntries.pop();
+      if (currentQueueEntry) pendingQueue.unshift(currentQueueEntry);
+      currentQueueEntry = previousEntry;
+      rememberPlayed(currentQueueEntry);
+      notifyQueue();
+      startTrack(currentQueueEntry.track);
       return;
     }
-    notifyQueue();
-    startTrack(queue[queueIndex]);
+    if (repeat === 'all' && currentQueueEntry) {
+      var cycle = repeatCycleEntries();
+      if (cycle.length > 1) {
+        currentQueueEntry = cycle[cycle.length - 1];
+        pendingQueue = cycle.slice(0, -1);
+        previousQueueEntries = [];
+        playedQueueEntries = [currentQueueEntry];
+        notifyQueue();
+        startTrack(currentQueueEntry.track);
+        return;
+      }
+    }
+    if (!currentQueueEntry) {
+      if (pendingQueue.length) {
+        pendingQueue.unshift(pendingQueue.pop());
+        notifyQueue();
+      }
+      return;
+    }
+    seek(0);
+    return;
   }
 
   function finishTrack() {
@@ -750,7 +815,7 @@
       startTrack(currentTrack);
       return;
     }
-    if (queueIndex + 1 < queue.length || repeat === 'all') {
+    if (pendingQueue.length || repeat === 'all') {
       next(false);
       return;
     }
@@ -761,66 +826,29 @@
 
   function addToQueue(track) {
     if (playbackLocked) return;
-    queue.push(track);
-    if (shuffleBaseQueue) shuffleBaseQueue.push(track);
-    if (originalQueue) originalQueue.push(track);
+    pendingQueue.push({ id: ++queueEntryId, track: track, sourceIndex: null });
     notifyQueue();
   }
 
   function insertNext(track) {
     if (playbackLocked || !track) return;
-    var index = queueIndex < 0 ? 0 : queueIndex + 1;
-    var previous = queue[index - 1];
-    queue.splice(index, 0, track);
-    if (shuffleBaseQueue) shuffleBaseQueue.splice(shuffleBaseQueue.indexOf(previous) + 1, 0, track);
-    if (originalQueue) originalQueue.splice(originalQueue.indexOf(previous) + 1, 0, track);
+    pendingQueue.unshift({ id: ++queueEntryId, track: track, sourceIndex: null });
     notifyQueue();
   }
 
   function removeFromQueue(index) {
     if (playbackLocked) return;
-    if (index < 0 || index >= queue.length) return;
-    var removedTrack = queue[index];
-    var occurrence = queue.slice(0, index + 1).filter(function (item) {
-      return item === removedTrack;
-    }).length - 1;
-    queue.splice(index, 1);
-    if (shuffleBaseQueue) {
-      var baseOccurrence = -1;
-      for (var baseIndex = 0; baseIndex < shuffleBaseQueue.length; baseIndex += 1) {
-        if (shuffleBaseQueue[baseIndex] !== removedTrack) continue;
-        baseOccurrence += 1;
-        if (baseOccurrence === occurrence) {
-          shuffleBaseQueue.splice(baseIndex, 1);
-          break;
-        }
-      }
-    }
-    if (originalQueue) {
-      var origIndex = originalQueue.indexOf(removedTrack);
-      if (origIndex !== -1) originalQueue.splice(origIndex, 1);
-    }
-    if (index < queueIndex) queueIndex -= 1;
-    else if (index === queueIndex) {
-      if (!queue.length) {
-        stop();
-        return;
-      }
-      queueIndex = Math.min(index, queue.length - 1);
-      startTrack(queue[queueIndex], false, null, audio.paused);
-    }
+    if (index < 0 || index >= pendingQueue.length) return;
+    var removedEntry = pendingQueue.splice(index, 1)[0];
+    if (removedEntry.sourceIndex !== null) removedQueueEntries.push(removedEntry);
     notifyQueue();
   }
 
   function moveInQueue(from, to) {
     if (playbackLocked) return;
-    if (from < 0 || from >= queue.length || to < 0 || to >= queue.length || from === to) return;
-    var moved = queue.splice(from, 1)[0];
-    queue.splice(to, 0, moved);
-    if (from === queueIndex) queueIndex = to;
-    else if (from < queueIndex && to >= queueIndex) queueIndex -= 1;
-    else if (from > queueIndex && to <= queueIndex) queueIndex += 1;
-    if (shuffleBaseQueue) shuffleBaseQueue = queue.slice();
+    if (from < 0 || from >= pendingQueue.length || to < 0 || to >= pendingQueue.length || from === to) return;
+    var moved = pendingQueue.splice(from, 1)[0];
+    pendingQueue.splice(to, 0, moved);
     notifyQueue();
   }
 
@@ -830,28 +858,21 @@
     if (nextShuffle !== shuffle) {
       shuffle = nextShuffle;
       if (shuffle) {
-        // Conservar lo ya reproducido y mezclar solo las canciones pendientes.
-        shuffleBaseQueue = queue.length ? queue.slice() : null;
-        var upcoming = queue.slice(Math.max(0, queueIndex + 1));
-        for (var i = upcoming.length - 1; i > 0; i--) {
-          var randomIndex = Math.floor(Math.random() * (i + 1));
-          var value = upcoming[i];
-          upcoming[i] = upcoming[randomIndex];
-          upcoming[randomIndex] = value;
-        }
-        queue = queue.slice(0, Math.max(0, queueIndex + 1)).concat(upcoming);
-      } else if (shuffleBaseQueue && queue.length) {
-        // Restaurar el orden de origen solo entre las pendientes, sin recuperar
-        // las canciones que ya se reprodujeron antes de cambiar el modo.
-        var played = queue.slice(0, Math.max(0, queueIndex));
-        var current = queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null;
-        var pending = queue.slice(Math.max(0, queueIndex + 1));
-        var restoredPending = orderByTemplate(shuffleBaseQueue, pending);
-        queue = played.concat(current ? [current] : [], restoredPending);
-        queueIndex = current ? played.length : -1;
-        shuffleBaseQueue = null;
+        // Añadir las pistas de la colección que siguen sin reproducirse, incluso
+        // si estaban antes de la seleccionada en el orden original.
+        var playedIds = queueEntryIds(playedQueueEntries);
+        previousQueueEntries = previousQueueEntries.filter(function (entry) { return playedIds.has(entry.id); });
+        pendingQueue = shuffleEntries(collectPendingFromOriginal());
       } else {
-        shuffleBaseQueue = null;
+        var pending = collectPendingFromOriginal();
+        var currentSourceIndex = currentQueueEntry ? currentQueueEntry.sourceIndex : null;
+        var template = originalQueue;
+        if (currentSourceIndex !== null && currentSourceIndex >= 0) {
+          template = originalQueue.slice(currentSourceIndex + 1).concat(originalQueue.slice(0, currentSourceIndex));
+        }
+        pendingQueue = orderEntriesByTemplate(template, pending);
+        var played = queueEntryIds(playedQueueEntries);
+        previousQueueEntries = previousQueueEntries.filter(function (entry) { return played.has(entry.id); });
       }
       notifyQueue();
     }
@@ -1012,10 +1033,12 @@
   }
 
   function setSynchronizedQueue(tracks) {
-    queue = (tracks || []).slice();
-    originalQueue = queue.slice(); // Guardar orden original del album/playlist
-    queueIndex = -1;
-    shuffleBaseQueue = null;
+    originalQueue = makeQueueEntries(tracks);
+    pendingQueue = originalQueue.slice();
+    currentQueueEntry = null;
+    previousQueueEntries = [];
+    playedQueueEntries = [];
+    removedQueueEntries = [];
     notifyQueue();
   }
 
@@ -1029,17 +1052,23 @@
     };
     var synchronizedQueue = [track].concat(upcomingTracks || []);
     if (!currentTrack || currentTrack.id !== track.id) {
-      queue = synchronizedQueue;
-      queueIndex = 0;
-      shuffleBaseQueue = null;
+      originalQueue = makeQueueEntries(synchronizedQueue);
+      currentQueueEntry = originalQueue[0];
+      pendingQueue = originalQueue.slice(1);
+      previousQueueEntries = [];
+      playedQueueEntries = [currentQueueEntry];
+      removedQueueEntries = [];
       notifyQueue();
       startTrack(track, false, syncState);
       return;
     }
     if (upcomingTracks) {
-      queue = synchronizedQueue;
-      queueIndex = 0;
-      shuffleBaseQueue = null;
+      originalQueue = makeQueueEntries(synchronizedQueue);
+      currentQueueEntry = originalQueue[0];
+      pendingQueue = originalQueue.slice(1);
+      previousQueueEntries = [];
+      playedQueueEntries = [currentQueueEntry];
+      removedQueueEntries = [];
       notifyQueue();
     }
     updateSyncRef(targetPositionSeconds, Boolean(shouldPlay));
@@ -1072,10 +1101,12 @@
     setPlayButton(false);
     activeSeekBar = null;
     positionSeconds = 0;
-    queue = [];
-    queueIndex = -1;
-    shuffleBaseQueue = null;
-    originalQueue = null;
+    pendingQueue = [];
+    currentQueueEntry = null;
+    originalQueue = [];
+    previousQueueEntries = [];
+    playedQueueEntries = [];
+    removedQueueEntries = [];
     updateTrackDisplay({});
     currentLyrics = null;
     lyricsStatus = 'empty';
@@ -1241,7 +1272,14 @@
       };
     },
     setContextHandler: function (handler) { contextHandler = handler; },
-    getQueue: function () { return { tracks: queue.slice(), index: queueIndex }; },
+    getQueue: function () {
+      var tracks = pendingQueue.map(function (entry) { return entry.track; });
+      if (currentQueueEntry) {
+        tracks.unshift(currentQueueEntry.track);
+        return { tracks: tracks, index: 0 };
+      }
+      return { tracks: tracks, index: -1 };
+    },
     getPlaybackState: function () {
       var isPlaying = loaded && !audio.paused && !audio.ended;
       return {

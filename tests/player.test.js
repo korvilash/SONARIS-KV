@@ -175,17 +175,18 @@ test('next on the last track stops the audio', () => {
   assert.equal(fixture.media.state(), 'PAUSED');
 });
 
-test('removing the current track while paused keeps the next one paused until play', () => {
+test('removing a pending track while paused leaves the current track paused', () => {
   const fixture = createPlayer();
+  let pendingCount = -1;
+  fixture.player.setQueueListener((pending) => { pendingCount = pending.length; });
   fixture.play();
   fixture.player.addToQueue({ id: 'song-2', title: 'Second', duration: 300 });
   fixture.player.toggle();
   fixture.player.removeFromQueue(0);
-  assert.equal(fixture.player.getCurrentTrack().id, 'song-2');
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
   assert.equal(fixture.media.state(), 'PAUSED');
-  assert.equal(fixture.scrobbles.length, 1);
-  fixture.media.external('play');
-  assert.deepEqual(fixture.scrobbles.map((entry) => entry.id), ['song-1', 'song-2']);
+  assert.equal(fixture.player.getQueue().tracks.length, 1);
+  assert.equal(pendingCount, 0);
 });
 
 test('a stream with infinite duration uses the library duration', () => {
@@ -364,15 +365,14 @@ test('playback queue advances tracks in order and can be reordered or removed', 
     { id: 'song-3', title: 'Three', duration: 180 }
   ];
   fixture.player.playQueue(tracks, api, 0);
-  fixture.player.moveInQueue(2, 1);
+  fixture.player.moveInQueue(1, 0);
   assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), [
     'song-1', 'song-3', 'song-2'
   ]);
   fixture.player.next();
   assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-3');
-  fixture.player.removeFromQueue(1);
-  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), ['song-1', 'song-2']);
-  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+  fixture.player.removeFromQueue(0);
+  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), ['song-3']);
 });
 
 test('insertNext schedules tracks directly after the current track without interrupting playback', () => {
@@ -409,17 +409,40 @@ test('shuffle preserves played tracks and restores only the pending playlist ord
   fixture.player.setShuffle(true);
 
   const shuffled = fixture.player.getQueue();
-  assert.equal(shuffled.index, 1);
-  assert.deepEqual(Array.from(shuffled.tracks.slice(0, 2), (track) => track.id), ['one', 'two']);
-  assert.deepEqual(Array.from(shuffled.tracks.slice(shuffled.index + 1), (track) => track.id), ['four', 'three']);
+  assert.equal(shuffled.index, 0);
+  assert.equal(shuffled.tracks[shuffled.index].id, 'two');
+  assert.deepEqual(Array.from(shuffled.tracks.slice(1), (track) => track.id), ['four', 'one', 'three']);
+  assert.equal(new Set(shuffled.tracks.map((track) => track.id)).size, tracks.length);
   fixture.player.next();
 
   fixture.player.setShuffle(false);
   const restored = fixture.player.getQueue();
-  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'two', 'four', 'three']);
-  assert.equal(restored.index, 2);
-  assert.equal(restored.tracks[restored.index].id, 'four');
-  assert.deepEqual(Array.from(restored.tracks.slice(restored.index), (track) => track.id), ['four', 'three']);
+  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['four', 'one', 'three']);
+  assert.equal(restored.index, 0);
+});
+
+test('shuffle keeps repeated songs as separate source entries', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = [
+    { id: 'repeat', title: 'Repeat one', duration: 180 },
+    { id: 'two', title: 'Two', duration: 180 },
+    { id: 'repeat', title: 'Repeat two', duration: 180 },
+    { id: 'four', title: 'Four', duration: 180 }
+  ];
+  let visible = [];
+  fixture.player.playQueue(tracks, api, 2);
+  fixture.player.setQueueListener((pending) => { visible = Array.from(pending); });
+
+  fixture.player.setShuffle(true);
+  assert.equal(visible.length, 3);
+  assert.equal(visible.filter((track) => track.id === 'repeat').length, 1);
+  fixture.player.setShuffle(false);
+  assert.equal(visible.length, 3);
+  assert.equal(visible.filter((track) => track.id === 'repeat').length, 1);
 });
 
 test('turning shuffle on before starting a playlist randomizes its upcoming songs', () => {
@@ -435,8 +458,8 @@ test('turning shuffle on before starting a playlist randomizes its upcoming song
   fixture.player.playQueue(tracks, api, 0);
 
   const queue = fixture.player.getQueue();
-  assert.equal(queue.tracks[queue.index].id, 'two');
-  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'one']);
+  assert.equal(queue.tracks[queue.index].id, 'one');
+  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'two']);
   assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
 });
 
@@ -452,6 +475,10 @@ test('shuffled album and playlist queues keep every track across repeated starts
       id: 'song-' + index, title: 'Song ' + index, duration: 180
     }));
     const expectedIds = tracks.map((track) => track.id).sort();
+    let shuffledPending = [];
+    fixture.player.setQueueListener((pending) => {
+      shuffledPending = Array.from(pending, (track) => track.id);
+    });
 
     for (let attempt = 0; attempt < 4; attempt += 1) {
       fixture.player.playShuffledQueue(tracks, api, 0);
@@ -459,22 +486,27 @@ test('shuffled album and playlist queues keep every track across repeated starts
       assert.equal(queue.index, 0);
       assert.equal(queue.tracks.length, size);
       assert.deepEqual(Array.from(queue.tracks, (track) => track.id).sort(), expectedIds);
+      assert.equal(shuffledPending.length, size - 1);
+      assert.ok(!shuffledPending.includes(queue.tracks[0].id));
     }
 
     const activeFixture = createPlayer();
     const startIndex = Math.floor(size / 2);
+    let visiblePending = [];
     activeFixture.player.playQueue(tracks, api, startIndex);
     const currentId = activeFixture.player.getCurrentTrack().id;
+    activeFixture.player.setQueueListener((pending) => {
+      visiblePending = Array.from(pending, (track) => track.id);
+    });
     activeFixture.player.setShuffle(true);
     const activeQueue = activeFixture.player.getQueue();
-    assert.equal(activeQueue.index, startIndex);
-    assert.equal(activeQueue.tracks[startIndex].id, currentId);
-    assert.deepEqual(
-      Array.from(activeQueue.tracks.slice(0, startIndex + 1), (track) => track.id),
-      tracks.slice(0, startIndex + 1).map((track) => track.id)
-    );
+    assert.equal(activeQueue.index, 0);
+    assert.equal(activeQueue.tracks[0].id, currentId);
     assert.equal(activeQueue.tracks.length, size);
     assert.deepEqual(Array.from(activeQueue.tracks, (track) => track.id).sort(), expectedIds);
+    assert.equal(visiblePending.length, size - 1);
+    assert.ok(visiblePending.includes('song-0'));
+    assert.ok(!visiblePending.includes(currentId));
   });
 });
 
@@ -493,12 +525,12 @@ test('queue listeners receive updates after shuffle and every edit', () => {
     { id: 'four', title: 'Four', duration: 180 }
   ], api, 0);
   fixture.player.addToQueue({ id: 'extra', title: 'Extra', duration: 180 });
-  fixture.player.removeFromQueue(4);
+  fixture.player.removeFromQueue(3);
   fixture.player.moveInQueue(1, 2);
   fixture.player.setShuffle(false);
   fixture.player.setShuffle(true);
 
-  assert.deepEqual(sizes, [0, 4, 5, 4, 4, 4, 4]);
+  assert.deepEqual(sizes, [0, 3, 4, 3, 3, 3, 3]);
 });
 
 test('pending queue count stays correct while toggling shuffle and playback advances', () => {
@@ -511,56 +543,64 @@ test('pending queue count stays correct while toggling shuffle and playback adva
     id: 'song-' + index, title: 'Song ' + index, duration: 180
   }));
   const counts = [];
-  fixture.player.setQueueListener((queue, index) => counts.push(queue.length - Math.max(0, index)));
+  const pendingSnapshots = [];
+  fixture.player.setQueueListener((queue) => {
+    counts.push(queue.length);
+    pendingSnapshots.push(queue.map((track) => track.id));
+  });
   fixture.player.playQueue(tracks, api, 245);
 
-  assert.equal(counts.at(-1), 6);
-  const playedPrefix = fixture.player.getQueue().tracks.slice(0, 246).map((track) => track.id);
+  assert.equal(counts.at(-1), 5);
+  assert.equal(fixture.player.getQueue().tracks[0].id, 'song-245');
   fixture.player.setShuffle(true);
   let queue = fixture.player.getQueue();
-  assert.equal(queue.index, 245);
+  assert.equal(queue.index, 0);
   assert.equal(queue.tracks.length, 251);
-  assert.deepEqual(queue.tracks.slice(0, 246).map((track) => track.id), playedPrefix);
-  assert.equal(counts.at(-1), 6);
+  assert.equal(counts.at(-1), 250);
+  assert.deepEqual(queue.tracks.map((track) => track.id).sort(), tracks.map((track) => track.id).sort());
+  assert.equal(pendingSnapshots.at(-1).length, 250);
+  assert.ok(pendingSnapshots.at(-1).includes('song-0'));
+  assert.ok(pendingSnapshots.at(-1).includes('song-244'));
+  assert.ok(pendingSnapshots.at(-1).includes('song-246'));
+  assert.ok(!pendingSnapshots.at(-1).includes('song-245'));
 
   fixture.player.next();
-  assert.equal(counts.at(-1), 5);
+  assert.equal(counts.at(-1), 249);
   fixture.player.setShuffle(false);
   queue = fixture.player.getQueue();
-  assert.equal(queue.index, 246);
-  assert.equal(queue.tracks.length, 251);
-  assert.equal(counts.at(-1), 5);
+  assert.equal(queue.index, 0);
+  assert.equal(queue.tracks.length, 250);
+  assert.equal(counts.at(-1), 249);
   fixture.player.setShuffle(true);
-  assert.equal(counts.at(-1), 5);
+  assert.equal(counts.at(-1), 249);
   fixture.player.setShuffle(false);
   queue = fixture.player.getQueue();
-  assert.equal(counts.at(-1), 5);
-  assert.equal(new Set(queue.tracks.map((track) => track.id)).size, 251);
+  assert.equal(counts.at(-1), 249);
+  assert.equal(new Set(queue.tracks.map((track) => track.id)).size, 250);
 
-  fixture.media.end();
-  assert.equal(counts.at(-1), 4);
+  fixture.player.next();
+  assert.equal(counts.at(-1), 248);
   fixture.player.previous();
-  assert.equal(counts.at(-1), 5);
+  assert.equal(counts.at(-1), 249);
+  fixture.media.end();
+  assert.equal(counts.at(-1), 248);
   fixture.player.addToQueue({ id: 'extra', title: 'Extra', duration: 180 });
-  assert.equal(counts.at(-1), 6);
-  fixture.player.moveInQueue(247, 251);
-  assert.equal(counts.at(-1), 6);
-  fixture.player.removeFromQueue(251);
-  assert.equal(counts.at(-1), 5);
+  assert.equal(counts.at(-1), 249);
+  fixture.player.moveInQueue(0, 248);
+  assert.equal(counts.at(-1), 249);
+  fixture.player.removeFromQueue(248);
+  assert.equal(counts.at(-1), 248);
 
-  fixture.player.next();
-  fixture.player.next();
-  fixture.player.next();
-  fixture.player.next();
-  assert.equal(counts.at(-1), 1);
-  fixture.player.next(); // En la última canción, sin repetición, mantiene el elemento actual.
-  assert.equal(counts.at(-1), 1);
+  while (fixture.player.getQueue().tracks.length > 1) fixture.player.next();
+  assert.equal(counts.at(-1), 0);
+  fixture.player.next(); // En la última canción, sin repetición, ya no hay pendientes.
+  assert.equal(counts.at(-1), 0);
   fixture.player.cycleRepeat(); // Repetir playlist: al llegar al final vuelve a toda la cola.
   fixture.media.end();
-  assert.equal(counts.at(-1), 251);
+  assert.equal(counts.at(-1), 250);
   fixture.player.cycleRepeat(); // Repetir canción mantiene el mismo número pendiente.
   fixture.media.end();
-  assert.equal(counts.at(-1), 251);
+  assert.equal(counts.at(-1), 250);
 });
 
 test('repeat control announces playlist and single-song repeat modes', () => {
