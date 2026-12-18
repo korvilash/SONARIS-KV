@@ -141,6 +141,76 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/me/history", user="alice")[1], [])
         self.assertEqual(self.call("/api/v1/me/stats", user="alice")[1]["listen_count"], 0)
 
+    def test_wrapped_playlist_pages_keep_the_visible_ranking_and_account(self):
+        path = "/api/v1/me/wrapped/2025"
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.call("/api/v1/scrobbles", event(track_id="bob-only"), "bob")
+        self.assertEqual(self.call(path + "?playlist_offset=100", user="alice")[0], 403)
+        self.assertEqual(self.call("/api/v1/wrapped", {"year": 2025, "unlocked": True}, "alice")[0], 200)
+        for size in (0, 1, 19, 20, 21, 69, 70, 71, 501):
+            with db.connect(self.path) as connection:
+                uid = connection.execute("SELECT id FROM users WHERE navidrome_username='alice'").fetchone()[0]
+                connection.execute("DELETE FROM listens WHERE user_id=?", (uid,))
+                rows = [(f"{i}-{j}", uid, f"s{i}", f"Song {i:04d}", 150 + i % 5)
+                        for i in reversed(range(size)) for j in range(1 + i % 3)]
+                connection.executemany(
+                    "INSERT INTO listens(id,user_id,event_id,track_id,title,artist,album,duration_seconds,"
+                    "listened_seconds,started_at,scrobbled_at) VALUES(?,?,'event-'||?, ?,?,'Artist','Album',"
+                    "300,?,'2025-03-01 10:00:00.000000','2025-03-01 10:03:00.000000')",
+                    [(key, user, key, track, title, seconds) for key, user, track, title, seconds in rows])
+            expected = [f"s{i}" for i in sorted(range(size), key=lambda i: (-(i % 3), -(i % 5), i))]
+            status, body, _ = self.call(path, user="alice")
+            self.assertEqual(status, 200, body)
+            self.assertEqual([x["track_id"] for x in body["top_tracks"]], expected[:20])
+            result = []
+            while True:
+                self.assertLessEqual(len(body["playlist_tracks"]), 100)
+                result.extend(x["track_id"] for x in body["playlist_tracks"])
+                if not body["playlist_more"]:
+                    break
+                self.assertLess(len(result), size)
+                body = self.call(path + "?playlist_offset=" + str(len(result)), user="alice")[1]
+            self.assertEqual(result, expected)
+        bob = self.call(path, user="bob")[1]
+        self.assertEqual([x["track_id"] for x in bob["playlist_tracks"]], ["bob-only"])
+        self.assertEqual(self.call(path + "?playlist_offset=-1", user="alice")[0], 422)
+
+    def test_playlist_uses_the_edition_boundaries_even_on_later_pages(self):
+        for i, day in enumerate(("2024-12-01", "2024-12-02", "2025-02-01", "2025-02-02")):
+            self.call("/api/v1/scrobbles", event(
+                f"00000000-0000-4000-8000-{i:012d}", track_id=str(i), title=f"Track {i}",
+                started_at=day + "T00:00:00Z", scrobbled_at=day + "T00:02:30Z"), "alice")
+        with db.connect(self.path) as connection:
+            connection.execute(
+                "INSERT INTO wrapped_editions(year, starts_at, ends_at, unlocked) "
+                "VALUES(2025, '2024-12-02 00:00:00.000000', '2025-02-02 00:00:00.000000', 1)")
+        path = "/api/v1/me/wrapped/2025"
+        for suffix, expected in (("", ["1", "2"]), ("?playlist_offset=1", ["2"])):
+            result = self.call(path + suffix, user="alice")[1]
+            self.assertEqual([x["track_id"] for x in result["playlist_tracks"]], expected)
+
+    def test_wrapped_ties_match_the_original_top_twenty(self):
+        for i in range(30):
+            self.call("/api/v1/scrobbles", event(
+                f"00000000-0000-4000-8000-{i:012d}", track_id=str(i),
+                artist=["Árbol", "Zorro", "música"][i % 3], album=f"Album {i:02d}"), "alice")
+        with db.connect(self.path) as connection:
+            uid = connection.execute("SELECT id FROM users WHERE navidrome_username='alice'").fetchone()[0]
+            stats.identify(connection, uid)
+            old = connection.execute(
+                "SELECT track_id, count(*), sum(listened_seconds), max(started_at) FROM listens "
+                "WHERE user_id=? GROUP BY " + ", ".join(stats.TRACK_KEY) +
+                " ORDER BY count(*) DESC, sum(listened_seconds) DESC, fold_of(title) LIMIT 20", (uid,))
+            expected = [row[0] for row in old]
+            self.assertEqual(len(expected), 20)
+            data = stats.wrapped(connection, uid, 2025)
+            self.assertEqual([x["track_id"] for x in data["top_tracks"]], expected)
+            self.assertEqual(data["top_tracks"], data["playlist_tracks"][:20])
+            start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+            page = stats.playlist_page(connection, uid, start, None, 19)
+            self.assertEqual(page["playlist_tracks"], data["playlist_tracks"][19:])
+
     def test_rankings_wrapped_and_pagination_use_real_listens(self):
         self.call("/api/v1/scrobbles", event(), "alice")
         self.call("/api/v1/scrobbles", event(

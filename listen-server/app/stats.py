@@ -110,7 +110,7 @@ def identify(connection, user_id: str):
     return current
 
 
-def ranking(connection, user_id: str, kind: str, start, end, limit: int) -> list:
+def ranking(connection, user_id: str, kind: str, start, end, limit: int, offset: int = 0) -> list:
     current = identify(connection, user_id)
     group, selected, names = RANKINGS[kind]
     where, parameters = scope(user_id, start, end)
@@ -118,8 +118,8 @@ def ranking(connection, user_id: str, kind: str, start, end, limit: int) -> list
     rows = connection.execute(
         f"SELECT {', '.join(selected)}, count(*), sum(listened_seconds), max(started_at) FROM listens "
         f"WHERE {where} GROUP BY {', '.join(group)} "
-        f"ORDER BY count(*) DESC, sum(listened_seconds) DESC, {group[0]} LIMIT ?",
-        parameters + [limit],
+        f"ORDER BY count(*) DESC, sum(listened_seconds) DESC, {group[0]} LIMIT ? OFFSET ?",
+        parameters + [limit, offset],
     )
     result = []
     for row in rows:
@@ -187,6 +187,13 @@ def _taste(connection, user_id, where, parameters, numbers, total, seconds, unti
     }, wanted
 
 
+def playlist_page(connection, user_id, start, end, offset=0):
+    # La fila adicional indica si quedan suplentes sin descargar todo el historial.
+    until = end or datetime.max.replace(tzinfo=timezone.utc)
+    tracks = ranking(connection, user_id, "tracks", start, until, 101, offset)
+    return {"playlist_tracks": tracks[:100], "playlist_more": len(tracks) > 100}
+
+
 def wrapped(connection, user_id: str, year: int, start: datetime = None, end: datetime = None) -> dict:
     start = start or datetime(year, 1, 1, tzinfo=timezone.utc)
     # Un recuento abierto no tiene fecha final.
@@ -206,7 +213,8 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         "SELECT track_id, title, artist, album, started_at "
         f"FROM listens WHERE {first_where} ORDER BY started_at, id LIMIT 1", first_parameters
     ).fetchone()
-    top_tracks = ranking(connection, user_id, "tracks", start, until, 20)
+    playlist = playlist_page(connection, user_id, start, until)
+    top_tracks = playlist["playlist_tracks"][:20]
     current = identify(connection, user_id)
     numbers = extras(connection, user_id, where, parameters, start, top_tracks)
     total = sum(value[0] for value in months.values())
@@ -226,6 +234,7 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         "listen_count": total,
         "listened_seconds": seconds,
         "top_tracks": top_tracks,
+        **playlist,
         "top_artists": ranking(connection, user_id, "artists", start, until, 10),
         "top_albums": ranking(connection, user_id, "albums", start, until, 20),
         "monthly": [

@@ -319,6 +319,12 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
 | `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete`, `teaser` o `hide`. |
 
+El Wrapped mantiene las 20 primeras canciones en `top_tracks`. Para crear la
+playlist, `playlist_tracks` contiene hasta 100 candidatas del mismo usuario y
+periodo. Si `playlist_more` es verdadero y faltan canciones disponibles, se puede
+pedir la siguiente página con `?playlist_offset=100`, luego 200 y así sucesivamente.
+Estas páginas solo devuelven `playlist_tracks` y `playlist_more`.
+
 **Finalizar** (`action: "finish"`) un Wrapped desbloqueado cierra su recuento si
 seguía abierto, empieza el del año siguiente y muestra ya su pantalla de espera.
 El terminado se puede seguir viendo con «Año anterior».

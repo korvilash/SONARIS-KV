@@ -213,7 +213,11 @@ def read(connection, user, route, query):
             raise HttpError(404, "No existe el Wrapped de ese año.")
         if not edition["unlocked"]:
             raise HttpError(403, "El Wrapped todavía está bloqueado.")
-        result = stats.wrapped(connection, user_id, year, *editions.bounds(edition))
+        start, end = editions.bounds(edition)
+        if "playlist_offset" in query:
+            offset = bounded_integer(query["playlist_offset"], 0, 2147483647, "playlist_offset")
+            return stats.playlist_page(connection, user_id, start, end, offset)
+        result = stats.wrapped(connection, user_id, year, start, end)
         # La ruta de la base la lee la propia conexión: la consulta externa va en otro hilo.
         database = connection.execute("PRAGMA database_list").fetchone()[2]
         debuts.resolve_in_background(database, result.pop("pending_debuts"))
