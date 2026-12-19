@@ -18,8 +18,8 @@ class EditionError(Exception):
 
 
 CUTOFF_MONTH, CUTOFF_DAY = 11, 29
-# Hasta dónde se pueden adelantar años a mano.
-LAST_YEAR = 3000
+# El último año admitido para las escuchas. El 9999 se reserva para NEVER.
+LAST_YEAR = 9998
 # «No enseñes la espera hasta que lo diga un administrador».
 NEVER = datetime(9999, 1, 1, tzinfo=timezone.utc)
 QUERY = "SELECT year, starts_at, ends_at, unlocked, manual_open, teaser_at FROM wrapped_editions ORDER BY year"
@@ -52,7 +52,9 @@ def ensure(connection) -> list:
             "SELECT min(started_at) FROM listens WHERE started_at BETWEEN ? AND ?",
             (to_db(EARLIEST_LISTEN), to_db(now() + CLOCK_SLACK)),
         ).fetchone()[0]
-        year = now().year if first is None else min(from_db(first).year, now().year)
+        year = min(now().year, LAST_YEAR)
+        if first is not None:
+            year = min(from_db(first).year, year)
         old = connection.execute("SELECT value FROM settings WHERE name = 'wrapped_unlocked'").fetchone()
         connection.execute(
             "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, ?)",
@@ -61,14 +63,15 @@ def ensure(connection) -> list:
         )
         rows = connection.execute(QUERY).fetchall()
     moment = now()
-    while not rows[-1]["manual_open"] and moment >= cutoff(rows[-1]["year"]):
+    while rows[-1]["year"] < LAST_YEAR and not rows[-1]["manual_open"] and moment >= cutoff(rows[-1]["year"]):
         latest = rows[-1]
         # Empieza donde acabó el anterior: ninguna escucha se queda fuera.
         connection.execute(
             "INSERT OR IGNORE INTO wrapped_editions (year, starts_at, unlocked) VALUES (?, ?, 0)",
             (latest["year"] + 1, to_db(end_of(latest))),
         )
-        rows = connection.execute(QUERY).fetchall()
+        # Al recuperar muchos años solo hace falta leer la nueva edición.
+        rows.append(connection.execute(QUERY + " DESC LIMIT 1").fetchone())
     return rows
 
 
@@ -109,6 +112,8 @@ def finish(connection, rows: list, year: int):
     if not edition["unlocked"]:
         raise EditionError(409, "Desbloquea el Wrapped antes de finalizarlo.")
     moment = now()
+    if year >= LAST_YEAR:
+        raise EditionError(409, f"No se pueden crear Wrapped después de {LAST_YEAR}.")
     if year == latest["year"]:
         end = end_of(latest)
         closed_at = to_db(moment if end is None or end > moment else end)

@@ -362,7 +362,7 @@ class ApiTest(unittest.TestCase):
         closed, created = change(action="create", year=2027)[1]["editions"][-2:]
         self.assertEqual((closed["to"], created["from"]), ("2026-06-01T00:00:00Z",) * 2)
 
-    def test_a_wrapped_for_every_year_up_to_3000(self):
+    def test_a_wrapped_for_every_year_up_to_9998(self):
         def change(**payload):
             return self.call("/api/v1/wrapped", payload, "alice")
 
@@ -376,7 +376,15 @@ class ApiTest(unittest.TestCase):
         change(year=3000, unlocked=True)
         status, data = self.call("/api/v1/me/wrapped/3000", user="alice")[:2]
         self.assertEqual((status, data["year"]), (200, 3000))
-        self.assertEqual(change(action="create", year=3001)[0], 409)
+        self.assertEqual(change(action="create", year=3001)[0], 200)
+        self.clock.return_value = datetime(9997, 6, 1, tzinfo=timezone.utc)
+        self.assertEqual(change(action="create", year=9998)[0], 200)
+        self.clock.return_value = datetime(9998, 12, 1, tzinfo=timezone.utc)
+        editions = change(year=9998, unlocked=True)[1]["editions"]
+        self.assertEqual([item["year"] for item in editions], list(range(2026, 9999)))
+        self.assertEqual(self.call("/api/v1/me/wrapped/9998", user="alice")[0], 200)
+        self.assertEqual(change(action="create", year=9999)[0], 409)
+        self.assertEqual(change(action="finish", year=9998)[0], 409)
 
     def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
         def state(user):

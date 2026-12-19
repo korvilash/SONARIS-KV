@@ -335,7 +335,7 @@ siguiente, bloqueado. El administrador puede cerrarlo antes, mantenerlo abierto 
 fijar desde cuándo se enseña por defecto la espera del siguiente (`action: "teaser"`,
 `at` en ISO 8601 o `"now"`; sin fecha, el 1 de enero) o volver a enseñar por
 defecto el anterior (`action: "hide"`). Los años siguientes se crean solos; a mano
-se pueden adelantar de uno en uno hasta el 3000, y cada uno cierra en ese momento
+se pueden adelantar de uno en uno hasta el 9998, y cada uno cierra en ese momento
 el recuento del anterior.
 
 El alta acepta `invite_code` (código de `pair` o de invitación),
