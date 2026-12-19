@@ -62,6 +62,13 @@
   var currentRoute = { type: 'section', section: 'home' };
   var routeHistory = [];
   var navigationGeneration = 0;
+  var codes = window.SonarisCode;
+  if (codes) codes.init({
+    mode: 'pc',
+    api: function () { return api; },
+    route: function () { return navigationGeneration; }
+  });
+
   var lastNonOverlayFocus = null;
   var localWelcomeGalleryItems = [];
   var welcomeGalleryItems = [];
@@ -989,6 +996,7 @@
     });
     row.appendChild(favorite);
 
+    if (codes) codes.add(row, 's', track);
     if (isOwnedPlaylist(playlist)) {
       var remove = document.createElement('button');
       remove.type = 'button';
@@ -1260,6 +1268,7 @@
         remove.addEventListener('click', function () { deletePlaylist(playlist); });
         actions.push(rename, remove);
       }
+      if (codes) codes.add(actions, 'p', playlist);
       renderDetail('PLAYLIST', playlist.coverArt || (tracks[0] && (tracks[0].coverArt || tracks[0].albumId)),
         (playlist.description || playlist.comment || '') + (playlist.description || playlist.comment ? ' · ' : '') +
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration), actions);
@@ -1283,6 +1292,7 @@
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration),
         [playAlbum, shufflePlayButton(tracks)].concat(album.id ? [albumFavoriteButton(album)] : []),
         albumArtist ? [albumArtist] : []);
+      if (codes) codes.add(detailHeader.querySelector('.detail-copy'), 'a', album);
     }
     setMessage(plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration));
     tracks.forEach(function (track, index) {
@@ -1339,6 +1349,7 @@
     var albums = artist.album || [];
     var description = plural(albums.length, 'lanzamiento', 'lanzamientos');
     renderDetail('ARTISTA', artist.coverArt, description, []);
+    if (codes) codes.add(detailHeader.querySelector('.detail-copy'), 'r', artist);
     if (!albums.length) {
       setMessage('No se encontraron lanzamientos para este artista.');
       return;
@@ -3787,6 +3798,7 @@
       connectError.textContent = 'La URL del servidor no es válida.';
       return;
     }
+    if (codes) codes.close();
     api = new SubsonicApi({ serverUrl: serverUrl, username: username, password: password });
     currentUserIsAdmin = false;
     setStatus('Conectando…');
@@ -3909,6 +3921,7 @@
         });
         ritmo = null;
       }
+      if (codes) codes.close();
       api = null;
       currentUserIsAdmin = false;
       socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
@@ -3958,6 +3971,7 @@
       });
       ritmo = null;
     }
+    if (codes) codes.close();
     api = null;
     currentUserIsAdmin = false;
     socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
@@ -4121,6 +4135,7 @@
     playlistsView.reset();
     sectionMemory.clear();
     activeSection = 'home';
+    if (codes) codes.close();
     api = null;
     connectForm.reset();
     connectForm.hidden = false;

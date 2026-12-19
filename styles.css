@@ -4387,3 +4387,28 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .queue-row.is-current .queue-track-cover, .queue-row.is-current .queue-track-info { cursor: default; }
 .queue-row.is-dragging { opacity: .85; outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
 .queue-row.is-dragging .queue-track-cover, .queue-row.is-dragging .queue-track-info { cursor: grabbing; }
+
+/* Sonaris Codes · Entrada inmersiva */
+.code-layer {
+  position: fixed; inset: 0; z-index: 100000; display: flex; overflow: auto;
+  padding: 1rem; background: rgba(10, 8, 7, .94); color: #fff1d9; text-align: center;
+  overscroll-behavior: contain;
+}
+.code-box { margin: auto; width: 100%; max-width: 1120px; }
+.code-body canvas {
+  display: block; width: 100%; height: auto; max-width: 138vh; margin: auto;
+  border-radius: 1.4rem; background: transparent;
+}
+.code-body small { display: block; margin-top: .6rem; user-select: text; overflow-wrap: anywhere; }
+.code-layer button { padding: .65rem 1rem; background: #fff1d9; color: #27170e; border-radius: 2rem; }
+.code-layer button:focus-visible { outline: 4px solid #ff733a; outline-offset: 4px; }
+.code-layer [role=status]:not(:empty), #code-close { margin-top: .85rem; }
+.track-row .code-track {
+  flex: 0 0 44px; position: relative; z-index: 2; min-height: 44px;
+  padding: 0; color: #fff1d9; background: #30261f;
+}
+.code-track span {
+  display: block; width: 7px; height: 7px; margin: 0 auto; border: 2px solid currentColor;
+  transform: translate(-5px, -5px); box-shadow: 10px 0, 0 10px, 10px 10px;
+}
+.code-track:focus-visible { outline: 3px solid #ff753c; }
