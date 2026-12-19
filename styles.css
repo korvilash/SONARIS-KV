@@ -4412,3 +4412,5 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   transform: translate(-5px, -5px); box-shadow: 10px 0, 0 10px, 10px 10px;
 }
 .code-track:focus-visible { outline: 3px solid #ff753c; }
+
+.code-layer .wave-toggle { margin-top: .65rem; background: #352a23; color: #fff1d9; min-height: 44px; }

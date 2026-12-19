@@ -14,7 +14,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social
+from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social, waves
 from .config import cors_origins
 from .identity import normalize_navidrome_identity
 
@@ -287,10 +287,11 @@ class Api:
                 return listenbrainz(connection, method, route, headers, body)
         if method == "POST" and route == "/api/v1/login":
             return self.login(headers, body, peer)
-        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo")
+        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo",
+                 "/api/v1/waves")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
-        allowed = {"/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
+        allowed = {"/api/v1/waves": ("POST",), "/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
                    "/api/v1/social": ("GET", "POST"), "/api/v1/ritmo": ("GET", "POST")}.get(route, ("GET",))
         if method not in allowed:
             raise HttpError(405, "Method Not Allowed")
@@ -298,6 +299,15 @@ class Api:
             user = current_user(connection, headers)
             if route == "/api/v1/scrobbles":
                 return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
+            if route == "/api/v1/waves":
+                payload = parse_body(headers, body)
+                try:
+                    result = waves.exchange(connection, user, payload)
+                except ValueError:
+                    raise HttpError(422, "Referencia de Sonaris Waves no válida.") from None
+                if result is None:
+                    raise HttpError(404, "Código desconocido o de otra biblioteca.")
+                return 200, result, {"Cache-Control": "no-store"}
             if route == "/api/v1/ritmo":
                 community, me, name = ritmo.member(connection, user)
                 try:

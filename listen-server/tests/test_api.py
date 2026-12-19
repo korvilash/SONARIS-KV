@@ -85,6 +85,38 @@ class ApiTest(unittest.TestCase):
             raw = response.read()
             return response.getcode(), json.loads(raw) if raw else None, response.headers
 
+    def test_waves_are_stable_across_profiles_but_scoped_to_library(self):
+        from app.waves import library
+        path = "/api/v1/waves"
+        for index, kind in enumerate("sapr"):
+            link = f"sonaris://v1/{library(SERVER)}/{kind}/a-b123"
+            status, data, _ = self.call(path, {"link": link}, "alice")
+            self.assertEqual(status, 200)
+            self.assertRegex(data["code"], f"^1{index}[a-f0-9]{{14}}$")
+            self.assertEqual(self.call(path, {"link": link}, "bob")[1], data)
+            self.assertEqual(self.call(path, data, "bob")[1], {"link": link})
+        with db.connect(self.path) as connection:
+            other = accounts.create_user(connection, "https://other.invalid", "eve")
+            self.tokens["eve"] = accounts.issue_token(connection, other, "test")[1]
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM waves").fetchone()[0], 4)
+        self.assertEqual(self.call(path, data, "eve")[0], 404)
+        self.assertEqual(self.call(path, {"link": link}, "eve")[0], 422)
+        self.assertEqual(self.call(path, data)[0], 401)
+        self.assertEqual(self.call(path, user="alice")[0], 405)
+        for invalid in [{"code": ""}, {"link": link + "?u=oops"}, {"link": link, "user_id": 1},
+                        {"link": "https://other.invalid"}, {"code": 1}, {"link": link, **data}]:
+            self.assertEqual(self.call(path, invalid, "alice")[0], 422)
+
+    def test_waves_retry_code_collision(self):
+        from app.waves import library
+        path = "/api/v1/waves"
+        prefix = f"sonaris://v1/{library(SERVER)}/s/"
+        with mock.patch("app.waves.secrets.token_hex", side_effect=["a"*14, "a"*14, "b"*14]):
+            first = self.call(path, {"link": prefix + "1"}, "alice")[1]
+            second = self.call(path, {"link": prefix + "2"}, "alice")[1]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.call(path, first, "bob")[1]["link"], prefix + "1")
+
     def code(self, kind="pair", lifetime=timedelta(minutes=5)):
         with db.connect(self.path) as connection:
             return accounts.create_code(connection, kind, lifetime)[1]

@@ -126,6 +126,11 @@ MIGRATIONS = (
     ("0012_debut_latest_album", (
         "ALTER TABLE artist_debuts ADD COLUMN latest_year INTEGER",
     )),
+    ("0013_waves", (
+        """CREATE TABLE waves (
+            code TEXT NOT NULL PRIMARY KEY, library TEXT NOT NULL,
+            link TEXT NOT NULL UNIQUE)""",
+    )),
 )
 
 
