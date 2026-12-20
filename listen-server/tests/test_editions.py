@@ -40,6 +40,52 @@ class EditionTest(ApiFixture):
     def at(self, *parts):
         self.clock.return_value = datetime(*parts, tzinfo=timezone.utc)
 
+    def test_preview_is_private_and_never_unlocks_the_edition(self):
+        path = "/api/v1/me/wrapped/2026"
+        preview = path + "?preview=1"
+        before = self.state()
+        for user in ("alice", "bob"):
+            state = self.call("/api/v1/wrapped", user=user)[1]
+            self.assertEqual(state["preview_available"], user == "alice")
+        self.assertEqual(self.call(preview)[0], 401)
+        self.assertEqual(self.call(preview, user="bob")[0], 403)
+        self.assertEqual(self.call(preview + "&playlist_offset=100", user="alice")[0], 403)
+        self.assertEqual(self.call("/api/v1/me/wrapped/2027?preview=1", user="alice")[0], 404)
+        status, data, headers = self.call(preview, user="alice")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertTrue(data["preview"])
+        self.assertIsNone(data["last_listen"])
+        self.assertNotIn("playlist_tracks", data)
+        self.assertEqual(self.state(), before)
+        for user in ("alice", "bob"):
+            self.assertEqual(self.call(path, user=user)[0], 403)
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 0 WHERE navidrome_username = 'alice'")
+        self.assertEqual(self.call(preview, user="alice")[0], 403)
+
+    def test_preview_tracks_refresh_and_calendar_boundaries(self):
+        self.at(2026, 12, 20, 12)
+        self.play("Cierre", "2026-11-28T23:59:59Z")
+        self.play("Pausa", "2026-11-29T00:00:00Z")
+        self.play("Descanso", "2026-12-19T23:59:59Z")
+        self.play("Nueva", "2026-12-20T00:00:00Z")
+        self.play("Otra cuenta", "2026-12-20T01:00:00Z", "bob")
+        old = self.get("wrapped/2026?preview=1")
+        self.assertEqual((old["listen_count"], old["last_listen"]["title"]), (1, "Cierre"))
+        current = self.get("wrapped/2027?preview=1")
+        self.assertEqual((current["listen_count"], current["last_listen"]["title"]), (1, "Nueva"))
+        self.play("Reciente", "2026-12-20T03:00:00Z")
+        self.play("Tardía", "2026-12-20T02:00:00Z")
+        refreshed = self.get("wrapped/2027?preview=1")
+        self.assertEqual((refreshed["listen_count"], refreshed["last_listen"]["title"]), (3, "Reciente"))
+        self.assertFalse(any(item["unlocked"] for item in self.state()))
+        self.state(year=2026, unlocked=True)
+        public = self.get("wrapped/2026")
+        self.assertEqual(old["top_tracks"], public["top_tracks"])
+        self.assertNotIn("preview", public)
+        self.assertIn("playlist_tracks", public)
+
     def test_publication_is_manual_even_after_closing(self):
         self.at(2026, 11, 28, 23, 59, 59, 999999)
         self.assertFalse(self.state()[0]["closed"])

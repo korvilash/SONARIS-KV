@@ -194,6 +194,17 @@ def playlist_page(connection, user_id, start, end, offset=0):
     return {"playlist_tracks": tracks[:100], "playlist_more": len(tracks) > 100}
 
 
+def last_wrapped_listen(connection, user_id, start, end):
+    where, parameters = scope(user_id, start, end)
+    row = connection.execute(
+        f"SELECT title, artist, started_at FROM listens WHERE {where} ORDER BY started_at DESC, id DESC LIMIT 1",
+        parameters
+    ).fetchone()
+    if row is None:
+        return None
+    return {"title": row[0], "artist": row[1], "started_at": format_datetime(from_db(row[2]))}
+
+
 def wrapped(connection, user_id: str, year: int, start: datetime = None, end: datetime = None) -> dict:
     start = max(start, editions.opening(year)) if start else editions.opening(year)
     until = min(end, editions.cutoff(year)) if end else editions.cutoff(year)

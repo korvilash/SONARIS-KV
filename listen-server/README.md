@@ -316,6 +316,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/top/{tracks\|artists\|albums}?period=this_year&limit=10` | Rankings reales. |
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
+| `GET /api/v1/me/wrapped/{year}?preview=1` | Vista previa privada del perfil administrador. Incluye la última escucha computada. Sin publicación ni playlist. |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
 | `POST /api/v1/wrapped` | Solo administradores. Publicar o bloquear una edición cerrada y retirar o recuperar pruebas antiguas. |
 
@@ -324,6 +325,11 @@ playlist, `playlist_tracks` contiene hasta 100 candidatas del mismo usuario y
 periodo. Si `playlist_more` es verdadero y faltan canciones disponibles, se puede
 pedir la siguiente página con `?playlist_offset=100`, luego 200 y así sucesivamente.
 Estas páginas solo devuelven `playlist_tracks` y `playlist_more`.
+
+En **Administrar Wrapped**, pulsa **Vista previa privada** para consultar tu propio
+recuento y abrir las historias sin desbloquearlas para nadie. **Actualizar recuento**
+vuelve a consultar Listen. Al salir o cerrar las historias se recupera el estado
+público. La vista previa no se guarda ni modifica las fechas de la edición.
 
 **Calendario fijo en UTC.** El Wrapped de un año empieza el 20 de diciembre
 del año anterior a las 00:00 y cuenta hasta el 28 de noviembre incluido. El

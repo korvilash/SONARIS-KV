@@ -184,7 +184,8 @@ def history(connection, user_id, period, before, limit, cursor) -> list:
 def wrapped_state(connection, user) -> dict:
     items = editions.describe(connection, bool(user["is_admin"]))
     # `unlocked` es el de la última edición: lo leen las apps anteriores.
-    return {"unlocked": items[-1]["unlocked"], "admin": bool(user["is_admin"]), "editions": items}
+    return {"unlocked": items[-1]["unlocked"], "admin": bool(user["is_admin"]),
+            "preview_available": bool(user["is_admin"]), "editions": items}
 
 
 def set_wrapped_lock(connection, user, payload) -> dict:
@@ -211,13 +212,24 @@ def read(connection, user, route, query):
         edition = editions.find(connection, year)
         if edition is None:
             raise HttpError(404, "No existe el Wrapped de ese año.")
-        if not edition["unlocked"]:
+        preview = query.get("preview") == "1"
+        if preview and not user["is_admin"]:
+            raise HttpError(403, "Solo un administrador puede ver la vista previa.")
+        if not preview and not edition["unlocked"]:
             raise HttpError(403, "El Wrapped todavía está bloqueado.")
         start, end = editions.bounds(edition)
+        if preview:
+            if "playlist_offset" in query:
+                raise HttpError(403, "La vista previa no permite crear playlists.")
+            end = min(end, editions.now())
         if "playlist_offset" in query:
             offset = bounded_integer(query["playlist_offset"], 0, 2147483647, "playlist_offset")
             return stats.playlist_page(connection, user_id, start, end, offset)
         result = stats.wrapped(connection, user_id, year, start, end)
+        if preview:
+            result["preview"] = True
+            result["last_listen"] = stats.last_wrapped_listen(connection, user_id, start, end)
+            del result["playlist_tracks"], result["playlist_more"]
         # La ruta de la base la lee la propia conexión: la consulta externa va en otro hilo.
         database = connection.execute("PRAGMA database_list").fetchone()[2]
         debuts.resolve_in_background(database, result.pop("pending_debuts"))
@@ -329,6 +341,8 @@ class Api:
                 return 200, set_wrapped_lock(connection, user, parse_body(headers, body)), {}
             with STATS_LOCK:
                 content = read(connection, user, route, query)
+            if route == "/api/v1/wrapped" or route.startswith("/api/v1/me/wrapped/"):
+                return 200, content, {"Cache-Control": "no-store"}
             return 200, content, {}
 
     def limit(self, headers, peer):
