@@ -211,14 +211,14 @@ class ApiTest(ApiFixture):
         self.assertEqual(self.call(path + "?playlist_offset=-1", user="alice")[0], 422)
 
     def test_playlist_uses_the_edition_boundaries_even_on_later_pages(self):
-        for i, day in enumerate(("2024-12-01", "2024-12-02", "2025-02-01", "2025-02-02")):
+        for i, day in enumerate(("2024-12-19", "2024-12-20", "2025-11-28", "2025-11-29")):
             self.call("/api/v1/scrobbles", event(
                 f"00000000-0000-4000-8000-{i:012d}", track_id=str(i), title=f"Track {i}",
                 started_at=day + "T00:00:00Z", scrobbled_at=day + "T00:02:30Z"), "alice")
         with db.connect(self.path) as connection:
             connection.execute(
                 "INSERT INTO wrapped_editions(year, starts_at, ends_at, unlocked) "
-                "VALUES(2025, '2024-12-02 00:00:00.000000', '2025-02-02 00:00:00.000000', 1)")
+                "VALUES(2025, '2024-11-29 00:00:00.000000', '2025-12-31 00:00:00.000000', 1)")
         path = "/api/v1/me/wrapped/2025"
         for suffix, expected in (("", ["1", "2"]), ("?playlist_offset=1", ["2"])):
             result = self.call(path + suffix, user="alice")[1]
@@ -292,104 +292,23 @@ class ApiTest(ApiFixture):
             with self.subTest(path=path):
                 self.assertEqual(self.call("/api/v1/me/" + path, user="alice")[0], status)
 
-    def test_an_administrator_decides_what_each_wrapped_counts(self):
-        def change(**payload):
-            return self.call("/api/v1/wrapped", payload, "alice")
-
-        self.call("/api/v1/wrapped", user="alice")
-        with db.connect(self.path) as connection:
-            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        year = 2026
-        self.assertEqual(self.call("/api/v1/wrapped", {"action": "create", "year": year + 1}, "bob")[0], 403)
-        self.assertEqual(change(action="create", year=year + 2)[0], 409)
-        self.assertIsNotNone(change(action="close", year=year)[1]["editions"][-1]["to"])
-        self.assertFalse(change(action="reopen", year=year)[1]["editions"][-1]["closed"])
-        change(year=year, unlocked=True)
-        previous, following = change(action="create", year=year + 1)[1]["editions"][-2:]
-        self.assertEqual((following["year"], following["unlocked"], following["to"]), (year + 1, False, "2027-11-29T00:00:00Z"))
-        self.assertEqual(previous["to"], following["from"])
-        self.assertEqual(self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[0], 403)
-        self.assertEqual(self.call(f"/api/v1/me/wrapped/{year}", user="alice")[0], 200)
-        self.clock.return_value += timedelta(days=1)
-        change(year=year + 1, unlocked=True)
-        status, data = self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[:2]
-        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], "2026-06-16T00:00:00Z"))
-        self.assertEqual(change(action="delete", year=year + 1)[0], 409)
-
-    def test_counting_stops_on_november_29_and_the_next_year_starts_by_itself(self):
-        def editions_now():
-            return self.call("/api/v1/wrapped", user="alice")[1]["editions"]
-
-        def change(**payload):
-            return self.call("/api/v1/wrapped", payload, "alice")
-
-        first = editions_now()[-1]
-        self.assertEqual((first["year"], first["to"], first["closed"]), (2026, "2026-11-29T00:00:00Z", False))
-        with db.connect(self.path) as connection:
-            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        self.clock.return_value = datetime(2026, 12, 5, tzinfo=timezone.utc)
-        old, new = editions_now()
-        self.assertEqual((old["closed"], new["year"], new["from"]), (True, 2027, old["to"]))
-        self.assertEqual((new["unlocked"], new["announced"]), (False, True))
-        self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
-        self.assertEqual(change(action="teaser", year=2027, at="mañana")[0], 422)
-        # Deshacer el nuevo deja el anterior abierto sin que se vuelva a crear solo.
-        remaining = change(action="delete", year=2027)[1]["editions"]
-        self.assertEqual([(item["year"], item["to"]) for item in remaining], [(2026, None)])
-
-    def test_the_previous_wrapped_can_be_the_default_again(self):
-        def change(**payload):
-            return self.call("/api/v1/wrapped", payload, "alice")
-
-        self.call("/api/v1/wrapped", user="alice")
-        with db.connect(self.path) as connection:
-            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        self.assertEqual(change(action="hide", year=2026)[0], 409)
-        self.clock.return_value = datetime(2027, 6, 1, tzinfo=timezone.utc)
-        # Ya en 2027 su espera sale sola; ocultarla deja de nuevo 2026.
-        self.assertTrue(self.call("/api/v1/wrapped", user="alice")[1]["editions"][-1]["announced"])
-        hidden = change(action="hide", year=2027)[1]["editions"][-1]
-        self.assertEqual((hidden["announced"], hidden["teaser"][:4]), (False, "9999"))
-        self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
-
-    def test_nothing_is_lost_between_closing_and_creating_the_next_year(self):
-        def change(**payload):
-            return self.call("/api/v1/wrapped", payload, "alice")
-
-        self.call("/api/v1/wrapped", user="alice")
-        with db.connect(self.path) as connection:
-            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        self.clock.return_value = datetime(2026, 6, 1, tzinfo=timezone.utc)
-        change(action="close", year=2026)
-        self.clock.return_value = datetime(2026, 6, 20, tzinfo=timezone.utc)
-        closed, created = change(action="create", year=2027)[1]["editions"][-2:]
-        self.assertEqual((closed["to"], created["from"]), ("2026-06-01T00:00:00Z",) * 2)
-
     def test_a_wrapped_for_every_year_up_to_9998(self):
-        def change(**payload):
-            return self.call("/api/v1/wrapped", payload, "alice")
-
         self.call("/api/v1/wrapped", user="alice")
         with db.connect(self.path) as connection:
             connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
         self.clock.return_value = datetime(3000, 6, 1, tzinfo=timezone.utc)
         editions = self.call("/api/v1/wrapped", user="alice")[1]["editions"]
         self.assertEqual([item["year"] for item in editions], list(range(2026, 3001)))
-        self.assertEqual(editions[-1]["from"], "2999-11-29T00:00:00Z")
-        change(year=3000, unlocked=True)
-        status, data = self.call("/api/v1/me/wrapped/3000", user="alice")[:2]
-        self.assertEqual((status, data["year"]), (200, 3000))
-        self.assertEqual(change(action="create", year=3001)[0], 200)
-        self.clock.return_value = datetime(9997, 6, 1, tzinfo=timezone.utc)
-        self.assertEqual(change(action="create", year=9998)[0], 200)
-        self.clock.return_value = datetime(9998, 12, 1, tzinfo=timezone.utc)
-        editions = change(year=9998, unlocked=True)[1]["editions"]
+        self.assertEqual(editions[-1]["from"], "2999-12-20T00:00:00Z")
+        self.clock.return_value = datetime(9998, 12, 21, tzinfo=timezone.utc)
+        body = {"year": 9998, "unlocked": True}
+        editions = self.call("/api/v1/wrapped", body, "alice")[1]["editions"]
         self.assertEqual([item["year"] for item in editions], list(range(2026, 9999)))
         self.assertEqual(self.call("/api/v1/me/wrapped/9998", user="alice")[0], 200)
-        self.assertEqual(change(action="create", year=9999)[0], 409)
-        self.assertEqual(change(action="finish", year=9998)[0], 409)
+        self.assertEqual(self.call("/api/v1/wrapped", {"action": "create", "year": 9999}, "alice")[0], 409)
 
     def test_only_an_administrator_unlocks_wrapped_for_everyone(self):
+        self.clock.return_value = datetime(2026, 12, 1, tzinfo=timezone.utc)
         def state(user):
             body = self.call("/api/v1/wrapped", user=user)[1]
             return {name: body[name] for name in ("unlocked", "admin")}
@@ -656,26 +575,6 @@ class ApiTest(ApiFixture):
             before = stats.wrapped(connection, user_id, 2026, start, datetime(2025, 12, 31, tzinfo=timezone.utc))
             self.assertIsNone(before["first_listen"])
 
-    def test_finishing_a_wrapped_starts_and_announces_the_next_one(self):
-        with db.connect(self.path) as connection:
-            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-
-        def post(body, user="alice"):
-            return self.call("/api/v1/wrapped", body, user)
-
-        finish = {"action": "finish", "year": 2026}
-        self.assertEqual(post(finish)[0], 409)
-        post({"year": 2026, "unlocked": True})
-        self.assertEqual(post(finish, "bob")[0], 403)
-        status, state, _ = post(finish)
-        self.assertEqual(status, 200)
-        old, new = state["editions"]
-        self.assertEqual((old["closed"], old["unlocked"]), (True, True))
-        self.assertEqual((new["year"], new["unlocked"], new["announced"]), (2027, False, True))
-        self.assertEqual(new["from"], old["to"])
-        # Repetirlo no crea más años.
-        self.assertEqual(len(post(finish)[1]["editions"]), 2)
-
     def test_a_server_failure_keeps_the_listen_in_navidrome_queue(self):
         with mock.patch("app.navidrome.submit", side_effect=sqlite3.OperationalError("disk full")), \
                 mock.patch("traceback.print_exc"):
@@ -840,6 +739,7 @@ class ApiTest(ApiFixture):
         self.assertEqual(self.call("/api/v1/scrobbles", user="alice")[0], 405)
 
     def test_wrapped_works_when_the_top_track_is_a_collaboration(self):
+        self.clock.return_value = datetime(2026, 12, 1, tzinfo=timezone.utc)
         body = event(artist="Bad Bunny & Jhayco", main_artist="Bad Bunny",
                      started_at="2026-03-01T10:00:00Z", scrobbled_at="2026-03-01T10:02:30Z")
         self.assertEqual(self.call("/api/v1/scrobbles", body, "alice")[0], 201)

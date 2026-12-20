@@ -182,7 +182,7 @@ def history(connection, user_id, period, before, limit, cursor) -> list:
 
 
 def wrapped_state(connection, user) -> dict:
-    items = editions.describe(connection)
+    items = editions.describe(connection, bool(user["is_admin"]))
     # `unlocked` es el de la última edición: lo leen las apps anteriores.
     return {"unlocked": items[-1]["unlocked"], "admin": bool(user["is_admin"]), "editions": items}
 

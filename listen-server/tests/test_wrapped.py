@@ -175,6 +175,7 @@ class WrappedTasteTest(unittest.TestCase):
                                "('z', 'v', 'z', 'B', 'B', 'X', 'Dos', 200, 200, '2026-03-02 10:00:00.000000', "
                                "'2026-03-02 10:00:00.000000')")
         with mock.patch("app.cli.database_path", return_value=self.path), \
+                mock.patch("app.editions.current_year", return_value=2027), \
                 mock.patch("app.debuts.resolve", return_value=0) as resolve, mock.patch("builtins.print"), \
                 mock.patch.dict(os.environ, {"SONARIS_LISTEN_MUSICBRAINZ": "1"}):
             cli.lookup_debuts()

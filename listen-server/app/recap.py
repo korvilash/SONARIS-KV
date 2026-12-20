@@ -2,6 +2,7 @@
 from datetime import date
 
 from .db import from_db, to_db
+from .editions import IN_SEASON
 from .schemas import MAX_SONG_SECONDS, format_datetime
 
 ARTIST = "main_artist_of(artist, main_artist)"
@@ -58,10 +59,10 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
     # Sin historial anterior no se puede saber qué artistas son nuevos.
     new_artists = None
     earlier = [user_id, MAX_SONG_SECONDS, to_db(start)]
-    if rows("SELECT 1 FROM listens WHERE user_id = ? AND duration_seconds <= ? AND started_at < ? LIMIT 1", earlier):
+    if rows(f"SELECT 1 FROM listens WHERE user_id = ? AND duration_seconds <= ? AND started_at < ? AND {IN_SEASON} LIMIT 1", earlier):
         new_artists = rows(
             f"SELECT count(*) FROM (SELECT {ARTIST} FROM listens WHERE {where} "
-            f"EXCEPT SELECT {ARTIST} FROM listens WHERE user_id = ? AND duration_seconds <= ? AND started_at < ?)",
+            f"EXCEPT SELECT {ARTIST} FROM listens WHERE user_id = ? AND duration_seconds <= ? AND started_at < ? AND {IN_SEASON})",
             parameters + earlier,
         )[0][0]
 

@@ -143,19 +143,21 @@ def print_token(connection, user_id: str, label: str):
 def lookup_debuts():
     """Consulta ahora los años de debut que faltan, sin esperar a que alguien abra el Wrapped."""
     from datetime import datetime, timezone
-    from . import debuts, stats
+    from . import debuts, editions, stats
 
     if not debuts.enabled():
         raise SystemExit("Las consultas a MusicBrainz están desactivadas (SONARIS_LISTEN_MUSICBRAINZ=0).")
     path = database_path()
     wanted = {}
     with db.connect(path) as connection:
-        year = datetime.now(timezone.utc).year
+        year = editions.current_year(datetime.now(timezone.utc))
         for row in connection.execute("SELECT id FROM users").fetchall():
-            result = stats.wrapped(connection, row[0], year, datetime(year - 1, 1, 1, tzinfo=timezone.utc))
-            # Un artista compartido junta lo que ha escuchado cada cuenta.
-            for key, (name, titles) in result["pending_debuts"].items():
-                wanted.setdefault(key, (name, set()))[1].update(titles)
+            # El 20 de diciembre aún se consulta la edición que acaba de cerrarse.
+            for edition in (year - 1, year):
+                result = stats.wrapped(connection, row[0], edition)
+                # Un artista compartido junta lo que ha escuchado cada cuenta.
+                for key, (name, titles) in result["pending_debuts"].items():
+                    wanted.setdefault(key, (name, set()))[1].update(titles)
     if not wanted:
         print("No falta ningún artista (o no se puede leer la biblioteca de Navidrome).")
         return

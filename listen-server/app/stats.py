@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from . import debuts, library, recap_taste
+from . import debuts, editions, library, recap_taste
 from .artists import fold, prepare
 from .db import from_db, to_db
 from .recap import extras
@@ -79,9 +79,9 @@ RANKINGS = {
 }
 
 
-def identify(connection, user_id: str):
+def identify(connection, user_id: str, *, wrapped=False):
     """Define las funciones SQL de la cuenta y devuelve cómo hallar el ID actual."""
-    main_of, known = prepare(connection, user_id)
+    main_of, known = prepare(connection, user_id, wrapped=wrapped)
     catalog = library.load()
     by_album = {}
     for album_id, (name, _credit, _firsts) in catalog.albums.items():
@@ -110,8 +110,8 @@ def identify(connection, user_id: str):
     return current
 
 
-def ranking(connection, user_id: str, kind: str, start, end, limit: int, offset: int = 0) -> list:
-    current = identify(connection, user_id)
+def ranking(connection, user_id: str, kind: str, start, end, limit: int, offset: int = 0, *, wrapped=False) -> list:
+    current = identify(connection, user_id, wrapped=wrapped)
     group, selected, names = RANKINGS[kind]
     where, parameters = scope(user_id, start, end)
     # Con un único max(), SQLite toma las demás columnas de la escucha más reciente.
@@ -156,7 +156,7 @@ def _taste(connection, user_id, where, parameters, numbers, total, seconds, unti
         f"SELECT track_id, title, artist, main_artist, album, started_at FROM listens WHERE {where} "
         "ORDER BY started_at", parameters
     ).fetchall()
-    main_of, _known = prepare(connection, user_id)
+    main_of, _known = prepare(connection, user_id, wrapped=True)
     catalog = library.load()
     found = recap_taste.genres(listens, catalog)
     known_debuts = debuts.known(connection)
@@ -190,14 +190,13 @@ def _taste(connection, user_id, where, parameters, numbers, total, seconds, unti
 def playlist_page(connection, user_id, start, end, offset=0):
     # La fila adicional indica si quedan suplentes sin descargar todo el historial.
     until = end or datetime.max.replace(tzinfo=timezone.utc)
-    tracks = ranking(connection, user_id, "tracks", start, until, 101, offset)
+    tracks = ranking(connection, user_id, "tracks", start, until, 101, offset, wrapped=True)
     return {"playlist_tracks": tracks[:100], "playlist_more": len(tracks) > 100}
 
 
 def wrapped(connection, user_id: str, year: int, start: datetime = None, end: datetime = None) -> dict:
-    start = start or datetime(year, 1, 1, tzinfo=timezone.utc)
-    # Un recuento abierto no tiene fecha final.
-    until = end or datetime.max.replace(tzinfo=timezone.utc)
+    start = max(start, editions.opening(year)) if start else editions.opening(year)
+    until = min(end, editions.cutoff(year)) if end else editions.cutoff(year)
     where, parameters = scope(user_id, start, until)
     months = {
         (int(row[0][:4]), int(row[0][5:])): (row[1], row[2])
@@ -215,7 +214,7 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
     ).fetchone()
     playlist = playlist_page(connection, user_id, start, until)
     top_tracks = playlist["playlist_tracks"][:20]
-    current = identify(connection, user_id)
+    current = identify(connection, user_id, wrapped=True)
     numbers = extras(connection, user_id, where, parameters, start, top_tracks)
     total = sum(value[0] for value in months.values())
     seconds = sum(value[1] for value in months.values())
@@ -230,13 +229,13 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         }),
         "year": year,
         "from": format_datetime(start),
-        "to": format_datetime(end),
+        "to": format_datetime(until),
         "listen_count": total,
         "listened_seconds": seconds,
         "top_tracks": top_tracks,
         **playlist,
-        "top_artists": ranking(connection, user_id, "artists", start, until, 10),
-        "top_albums": ranking(connection, user_id, "albums", start, until, 20),
+        "top_artists": ranking(connection, user_id, "artists", start, until, 10, wrapped=True),
+        "top_albums": ranking(connection, user_id, "albums", start, until, 20, wrapped=True),
         "monthly": [
             {
                 "month": key[1],

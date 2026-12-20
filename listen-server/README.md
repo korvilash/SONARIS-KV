@@ -317,7 +317,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
-| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete`, `schedule`, `teaser` o `hide`. |
+| `POST /api/v1/wrapped` | Solo administradores. Publicar o bloquear una edición cerrada y retirar o recuperar pruebas antiguas. |
 
 El Wrapped mantiene las 20 primeras canciones en `top_tracks`. Para crear la
 playlist, `playlist_tracks` contiene hasta 100 candidatas del mismo usuario y
@@ -325,38 +325,36 @@ periodo. Si `playlist_more` es verdadero y faltan canciones disponibles, se pued
 pedir la siguiente página con `?playlist_offset=100`, luego 200 y así sucesivamente.
 Estas páginas solo devuelven `playlist_tracks` y `playlist_more`.
 
-**Desbloquear** (`{"year":2026,"unlocked":true}`) cierra el recuento al publicarlo
-si seguía abierto. Si ya estaba cerrado conserva el límite. Bloquear de nuevo
-oculta el resultado. Una edición publicada queda protegida frente a reabrir
-y deshacer, incluso si se vuelve a bloquear.
+**Calendario fijo en UTC.** El Wrapped de un año empieza el 20 de diciembre
+del año anterior a las 00:00 y cuenta hasta el 28 de noviembre incluido. El
+límite excluido es el 29 de noviembre a las 00:00. Del 29 de noviembre al 19 de
+diciembre, ambos incluidos, las escuchas permanecen en el historial y en las
+estadísticas de Listen y nunca se asignan a un Wrapped. Se usa `started_at`,
+incluso al sincronizar sin conexión. Una escucha válida recibida tarde puede
+actualizar el resultado publicado.
 
-**Finalizar** un Wrapped desbloqueado anuncia inmediatamente la espera del
-siguiente. El anterior sigue disponible con «Año anterior». Crear a mano adelanta
-el cierre si todavía cuenta. También se crean automáticamente al consultar el
-servidor a partir del 29 de noviembre UTC, hasta el año 9998. Cada nueva edición
-se anuncia bloqueada desde su creación. El administrador puede cambiar después
-el anuncio con `hide` o `teaser` (`at` en ISO 8601 o `"now"`).
+**Publicación manual.** El 29 de noviembre el recuento queda cerrado y
+bloqueado. Solo el administrador puede publicar con
+`{"year":2026,"unlocked":true}` o volver a bloquear con `false`. El 20 de
+diciembre aparece el siguiente año bloqueado, con «Año anterior» para consultar
+la edición publicada. Los años se generan al consultar Listen, hasta 9998.
+No se pueden adelantar, reabrir, programar ni cambiar sus fechas.
 
-**Descanso opcional.** Antes de crear la siguiente edición, guarda el inicio en el
-panel del último año. Por API, envía a `POST /api/v1/wrapped` una de estas opciones:
+**Actualización.** Haz antes una copia con `sonaris-listen backup`. No se
+reescriben las escuchas ni las fechas históricas de SQLite. Al consultar
+cualquier edición, Listen aplica el intervalo oficial incluso si se habían
+guardado fechas personalizadas. Los resultados pueden cambiar si las fechas
+anteriores eran distintas. La opción `fixed_calendar` identifica el nuevo
+calendario. Los desbloqueos adelantados detectados durante el recuento o antes
+quedan pendientes de publicación manual, con una marca en `settings`.
 
-- `{"action":"schedule","year":2026,"days":0}` enlaza ambos periodos (predeterminado).
-- `{"action":"schedule","year":2026,"days":7}` deja siete días desde el cierre real.
-- `{"action":"schedule","year":2026,"at":"2027-01-01T00:00:00Z"}` fija el inicio en UTC.
-  Si necesitas una fecha anterior al cierre previsto, cierra primero el recuento.
-
-El último año expone `next_start` mientras admita un sucesor. Cada edición indica
-si está pendiente de empezar (`scheduled`), publicada alguna vez (`published`),
-anunciada (`announced`), visible (`unlocked`) y cerrada (`closed`). El descanso
-y el registro de publicación se guardan en `settings` sin migrar las escuchas.
-Las ediciones anteriores conservan sus fechas y anuncios. Antes de actualizar,
-haz una copia con `sonaris-listen backup`.
-
-Cada recuento incluye el inicio y excluye el final. El Wrapped 2027, por ejemplo,
-incluye el 28 de noviembre completo y termina el 29 de noviembre de 2027 a las
-00:00 UTC, salvo cierre manual. Una escucha sincronizada tarde cuenta según
-`started_at`, aunque cambie un resultado publicado. Las del descanso siguen en
-el historial y en las estadísticas generales, fuera de ambos intervalos.
+**Pruebas antiguas.** Las ediciones futuras creadas por versiones anteriores
+no aparecen en el selector ni admiten consultas de estadísticas. El panel del
+último año permite al administrador retirar la prueba más adelantada, con
+confirmación. La acción `remove` recibe `year`, `from` y el año como texto en
+`confirm`. La prueba se archiva en `settings`. La acción `restore` la recupera
+por año mientras sea futura, sin publicarla. El calendario oficial continúa
+automáticamente aunque se haya retirado la prueba.
 
 El alta acepta `invite_code` (código de `pair` o de invitación),
 `navidrome_server`, `navidrome_username` y `label`, y devuelve `user_id`,

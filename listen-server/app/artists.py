@@ -41,10 +41,14 @@ def lead(name: str, known: set) -> str:
     return name
 
 
-def prepare(connection, user_id: str):
+def prepare(connection, user_id: str, *, wrapped=False):
     """Define main_artist_of() en SQL con lo que se sabe del historial de la cuenta."""
+    condition = ""
+    if wrapped:
+        from .editions import IN_SEASON
+        condition = " AND " + IN_SEASON
     rows = connection.execute(
-        "SELECT artist, main_artist, count(*) FROM listens WHERE user_id = ? GROUP BY 1, 2", (user_id,)
+        f"SELECT artist, main_artist, count(*) FROM listens WHERE user_id = ?{condition} GROUP BY 1, 2", (user_id,)
     ).fetchall()
     names = {(row[0], row[1]): main_artist(row[0], row[1]) for row in rows}
     known = {fold(name) for name in names.values() if not _MAYBE.search(name)}
