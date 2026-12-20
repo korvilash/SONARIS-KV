@@ -317,7 +317,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
-| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete`, `teaser` o `hide`. |
+| `POST /api/v1/wrapped` | Solo administradores: `{"year", "unlocked"}`, o `{"year", "action"}` con `finish`, `close`, `reopen`, `create`, `delete`, `schedule`, `teaser` o `hide`. |
 
 El Wrapped mantiene las 20 primeras canciones en `top_tracks`. Para crear la
 playlist, `playlist_tracks` contiene hasta 100 candidatas del mismo usuario y
@@ -325,18 +325,38 @@ periodo. Si `playlist_more` es verdadero y faltan canciones disponibles, se pued
 pedir la siguiente página con `?playlist_offset=100`, luego 200 y así sucesivamente.
 Estas páginas solo devuelven `playlist_tracks` y `playlist_more`.
 
-**Finalizar** (`action: "finish"`) un Wrapped desbloqueado cierra su recuento si
-seguía abierto, empieza el del año siguiente y muestra ya su pantalla de espera.
-El terminado se puede seguir viendo con «Año anterior».
+**Desbloquear** (`{"year":2026,"unlocked":true}`) cierra el recuento al publicarlo
+si seguía abierto. Si ya estaba cerrado conserva el límite. Bloquear de nuevo
+oculta el resultado. Una edición publicada queda protegida frente a reabrir
+y deshacer, incluso si se vuelve a bloquear.
 
-Cada Wrapped cuenta las escuchas entre su inicio y su cierre. Por defecto termina el
-29 de noviembre (ese día ya no cuenta; hora UTC) y en ese momento empieza solo el
-siguiente, bloqueado. El administrador puede cerrarlo antes, mantenerlo abierto o
-fijar desde cuándo se enseña por defecto la espera del siguiente (`action: "teaser"`,
-`at` en ISO 8601 o `"now"`; sin fecha, el 1 de enero) o volver a enseñar por
-defecto el anterior (`action: "hide"`). Los años siguientes se crean solos; a mano
-se pueden adelantar de uno en uno hasta el 9998, y cada uno cierra en ese momento
-el recuento del anterior.
+**Finalizar** un Wrapped desbloqueado anuncia inmediatamente la espera del
+siguiente. El anterior sigue disponible con «Año anterior». Crear a mano adelanta
+el cierre si todavía cuenta. También se crean automáticamente al consultar el
+servidor a partir del 29 de noviembre UTC, hasta el año 9998. Cada nueva edición
+se anuncia bloqueada desde su creación. El administrador puede cambiar después
+el anuncio con `hide` o `teaser` (`at` en ISO 8601 o `"now"`).
+
+**Descanso opcional.** Antes de crear la siguiente edición, guarda el inicio en el
+panel del último año. Por API, envía a `POST /api/v1/wrapped` una de estas opciones:
+
+- `{"action":"schedule","year":2026,"days":0}` enlaza ambos periodos (predeterminado).
+- `{"action":"schedule","year":2026,"days":7}` deja siete días desde el cierre real.
+- `{"action":"schedule","year":2026,"at":"2027-01-01T00:00:00Z"}` fija el inicio en UTC.
+  Si necesitas una fecha anterior al cierre previsto, cierra primero el recuento.
+
+El último año expone `next_start` mientras admita un sucesor. Cada edición indica
+si está pendiente de empezar (`scheduled`), publicada alguna vez (`published`),
+anunciada (`announced`), visible (`unlocked`) y cerrada (`closed`). El descanso
+y el registro de publicación se guardan en `settings` sin migrar las escuchas.
+Las ediciones anteriores conservan sus fechas y anuncios. Antes de actualizar,
+haz una copia con `sonaris-listen backup`.
+
+Cada recuento incluye el inicio y excluye el final. El Wrapped 2027, por ejemplo,
+incluye el 28 de noviembre completo y termina el 29 de noviembre de 2027 a las
+00:00 UTC, salvo cierre manual. Una escucha sincronizada tarde cuenta según
+`started_at`, aunque cambie un resultado publicado. Las del descanso siguen en
+el historial y en las estadísticas generales, fuera de ambos intervalos.
 
 El alta acepta `invite_code` (código de `pair` o de invitación),
 `navidrome_server`, `navidrome_username` y `label`, y devuelve `user_id`,

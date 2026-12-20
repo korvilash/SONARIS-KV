@@ -47,7 +47,7 @@ def at(*parts):
     return mock.patch("app.editions.now", return_value=datetime(*parts, tzinfo=timezone.utc))
 
 
-class ApiTest(unittest.TestCase):
+class ApiFixture(unittest.TestCase):
     def setUp(self):
         clock = at(2026, 6, 15)
         self.clock = clock.start()
@@ -85,6 +85,8 @@ class ApiTest(unittest.TestCase):
             raw = response.read()
             return response.getcode(), json.loads(raw) if raw else None, response.headers
 
+
+class ApiTest(ApiFixture):
     def test_waves_are_stable_across_profiles_but_scoped_to_library(self):
         from app.waves import library
         path = "/api/v1/waves"
@@ -297,21 +299,22 @@ class ApiTest(unittest.TestCase):
         self.call("/api/v1/wrapped", user="alice")
         with db.connect(self.path) as connection:
             connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
-        year = change(unlocked=True)[1]["editions"][-1]["year"]
+        year = 2026
         self.assertEqual(self.call("/api/v1/wrapped", {"action": "create", "year": year + 1}, "bob")[0], 403)
         self.assertEqual(change(action="create", year=year + 2)[0], 409)
         self.assertIsNotNone(change(action="close", year=year)[1]["editions"][-1]["to"])
         self.assertFalse(change(action="reopen", year=year)[1]["editions"][-1]["closed"])
+        change(year=year, unlocked=True)
         previous, following = change(action="create", year=year + 1)[1]["editions"][-2:]
         self.assertEqual((following["year"], following["unlocked"], following["to"]), (year + 1, False, "2027-11-29T00:00:00Z"))
         self.assertEqual(previous["to"], following["from"])
         self.assertEqual(self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[0], 403)
         self.assertEqual(self.call(f"/api/v1/me/wrapped/{year}", user="alice")[0], 200)
+        self.clock.return_value += timedelta(days=1)
         change(year=year + 1, unlocked=True)
         status, data = self.call(f"/api/v1/me/wrapped/{year + 1}", user="alice")[:2]
-        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], following["to"]))
-        remaining = change(action="delete", year=year + 1)[1]["editions"]
-        self.assertEqual((remaining[-1]["year"], remaining[-1]["to"]), (year, "2026-11-29T00:00:00Z"))
+        self.assertEqual((status, data["from"], data["to"]), (200, following["from"], "2026-06-16T00:00:00Z"))
+        self.assertEqual(change(action="delete", year=year + 1)[0], 409)
 
     def test_counting_stops_on_november_29_and_the_next_year_starts_by_itself(self):
         def editions_now():
@@ -327,7 +330,7 @@ class ApiTest(unittest.TestCase):
         self.clock.return_value = datetime(2026, 12, 5, tzinfo=timezone.utc)
         old, new = editions_now()
         self.assertEqual((old["closed"], new["year"], new["from"]), (True, 2027, old["to"]))
-        self.assertEqual((new["unlocked"], new["announced"]), (False, False))
+        self.assertEqual((new["unlocked"], new["announced"]), (False, True))
         self.assertTrue(change(action="teaser", year=2027, at="now")[1]["editions"][-1]["announced"])
         self.assertEqual(change(action="teaser", year=2027, at="mañana")[0], 422)
         # Deshacer el nuevo deja el anterior abierto sin que se vuelva a crear solo.
