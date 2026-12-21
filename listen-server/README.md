@@ -317,6 +317,8 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `GET /api/v1/me/activity?limit=20` | Actividad más reciente. |
 | `GET /api/v1/me/wrapped/{year}` | Totales, rankings, géneros, edad y estado musical del año (403 si está bloqueado, 404 si no existe). |
 | `GET /api/v1/me/wrapped/{year}?preview=1` | Vista previa privada del perfil administrador. Incluye la última escucha computada. Sin publicación ni playlist. |
+| `GET /api/v1/me/wrapped/{year}?preview=users` | Resumen de los perfiles de la biblioteca de confianza. Solo administradores. |
+| `GET /api/v1/me/wrapped/{year}?preview=1&profile={id}` | Vista previa del perfil seleccionado. Solo administradores de Listen. |
 | `GET /api/v1/wrapped` | Ediciones (año, desde, hasta, abierta) y si la cuenta es administradora. |
 | `POST /api/v1/wrapped` | Solo administradores. Publicar o bloquear una edición cerrada y retirar o recuperar pruebas antiguas. |
 
@@ -330,6 +332,11 @@ En **Administrar Wrapped**, pulsa **Vista previa privada** para consultar tu pro
 recuento y abrir las historias sin desbloquearlas para nadie. **Actualizar recuento**
 vuelve a consultar Listen. Al salir o cerrar las historias se recupera el estado
 público. La vista previa no se guarda ni modifica las fechas de la edición.
+
+El **Resumen de usuarios** permite consultar cada perfil de la biblioteca de confianza
+y abrir sus historias sin iniciar sesión como esa persona. Incluye cuentas sin escuchas.
+La fecha mostrada es la última escucha computada en esa edición, no la hora de
+sincronización. La vista privada no permite compartir historias ni guardar playlists.
 
 **Calendario fijo en UTC.** El Wrapped de un año empieza el 20 de diciembre
 del año anterior a las 00:00 y cuenta hasta el 28 de noviembre incluido. El

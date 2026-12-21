@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social, waves
 from .config import cors_origins
-from .identity import normalize_navidrome_identity
+from .identity import identity_key, normalize_navidrome_identity
 
 MAX_BODY_BYTES = 64 * 1024
 # La app pide varias estadísticas a la vez; calculadas en paralelo, los hilos de
@@ -185,7 +185,19 @@ def wrapped_state(connection, user) -> dict:
     items = editions.describe(connection, bool(user["is_admin"]))
     # `unlocked` es el de la última edición: lo leen las apps anteriores.
     return {"unlocked": items[-1]["unlocked"], "admin": bool(user["is_admin"]),
-            "preview_available": bool(user["is_admin"]), "editions": items}
+            "preview_available": bool(user["is_admin"]), "editions": items,
+            "preview_users": bool(user["is_admin"])}
+
+
+def wrapped_profiles(connection):
+    """Solo perfiles de la biblioteca de confianza, incluidas sus direcciones alternativas."""
+    trusted = {identity_key(url, "") for url in navidrome_login.trusted_urls(connection)}
+    rows = connection.execute(
+        "SELECT id, navidrome_username, navidrome_server FROM users UNION ALL "
+        "SELECT u.id, u.navidrome_username, a.navidrome_server FROM users u "
+        "JOIN identity_aliases a ON a.user_id = u.id ORDER BY navidrome_username COLLATE NOCASE, id"
+    )
+    return {uid: name for uid, name, url in rows if identity_key(url, "") in trusted}
 
 
 def set_wrapped_lock(connection, user, payload) -> dict:
@@ -212,7 +224,10 @@ def read(connection, user, route, query):
         edition = editions.find(connection, year)
         if edition is None:
             raise HttpError(404, "No existe el Wrapped de ese año.")
-        preview = query.get("preview") == "1"
+        preview = query.get("preview") in ("1", "users")
+        profile = query.get("profile")
+        if profile and query.get("preview") != "1":
+            raise HttpError(403, "Solo puedes elegir un perfil en la vista previa privada.")
         if preview and not user["is_admin"]:
             raise HttpError(403, "Solo un administrador puede ver la vista previa.")
         if not preview and not edition["unlocked"]:
@@ -222,12 +237,21 @@ def read(connection, user, route, query):
             if "playlist_offset" in query:
                 raise HttpError(403, "La vista previa no permite crear playlists.")
             end = min(end, editions.now())
+            if query["preview"] == "users":
+                return {"year": year, "users": stats.wrapped_users(connection, wrapped_profiles(connection), start, end)}
+            if profile:
+                name = wrapped_profiles(connection).get(profile)
+                if name is None:
+                    raise HttpError(404, "Este perfil ya no está disponible.")
+                user_id = profile
         if "playlist_offset" in query:
             offset = bounded_integer(query["playlist_offset"], 0, 2147483647, "playlist_offset")
             return stats.playlist_page(connection, user_id, start, end, offset)
         result = stats.wrapped(connection, user_id, year, start, end)
         if preview:
             result["preview"] = True
+            if profile:
+                result["profile"] = {"id": user_id, "name": name}
             result["last_listen"] = stats.last_wrapped_listen(connection, user_id, start, end)
             del result["playlist_tracks"], result["playlist_more"]
         # La ruta de la base la lee la propia conexión: la consulta externa va en otro hilo.

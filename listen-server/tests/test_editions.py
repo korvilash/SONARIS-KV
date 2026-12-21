@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
-from app import db
+from app import accounts, db
 from tests.test_api import ApiFixture, event
 
 
@@ -85,6 +85,52 @@ class EditionTest(ApiFixture):
         self.assertEqual(old["top_tracks"], public["top_tracks"])
         self.assertNotIn("preview", public)
         self.assertIn("playlist_tracks", public)
+
+    def test_admin_summary_and_selected_preview_are_scoped_to_the_edition(self):
+        self.at(2026, 12, 21)
+        with db.connect(self.path) as connection:
+            accounts.create_user(connection, "https://music.example.test", "Sin escuchas")
+            foreign = accounts.create_user(connection, "https://other.example.test", "Otro")
+        self.play("Pausa", "2026-12-19T23:59:59Z", "bob")
+        self.play("Primera", "2026-12-20T00:00:00Z", "bob")
+        self.play("Segunda", "2026-12-20T02:00:00Z", "bob")
+        self.play("Tardía", "2026-12-20T01:00:00Z", "bob")
+        self.play("Propia", "2026-12-20T03:00:00Z")
+        path = "/api/v1/me/wrapped/2027"
+        summary = path + "?preview=users"
+        status, body, headers = self.call(summary, user="alice")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual([row["name"] for row in body["users"]], ["alice", "bob", "Sin escuchas"])
+        own, bob, empty = body["users"]
+        self.assertEqual([own["listen_count"], bob["listen_count"], empty["listen_count"]], [1, 3, 0])
+        self.assertEqual(bob["last_started_at"], "2026-12-20T02:00:00Z")
+        self.assertIsNone(empty["last_started_at"])
+        self.assertNotIn("title", bob)
+        prefix = path + "?preview=1&profile="
+        selected = prefix + bob["id"]
+        data = self.call(selected, user="alice")[1]
+        self.assertEqual(data["profile"], {"id": bob["id"], "name": "bob"})
+        self.assertEqual(data["last_listen"]["title"], "Segunda")
+        self.assertEqual(data["listened_seconds"], bob["listened_seconds"])
+        self.assertEqual({track["title"] for track in data["top_tracks"]}, {"Primera", "Segunda", "Tardía"})
+        self.assertNotIn("playlist_tracks", data)
+        self.assertEqual(self.call(prefix + empty["id"], user="alice")[1]["listen_count"], 0)
+        self.assertEqual(self.call(prefix + foreign, user="alice")[0], 404)
+        self.assertEqual(self.call(selected + "&playlist_offset=1", user="alice")[0], 403)
+        self.assertEqual(self.call(path, user="alice")[0], 403)
+        for url in (summary, selected):
+            self.assertEqual(self.call(url)[0], 401)
+            self.assertEqual(self.call(url, user="bob")[0], 403)
+        self.at(2027, 11, 29)
+        self.state(year=2027, unlocked=True)
+        for user in ("alice", "bob"):
+            self.assertEqual(self.call(path + "?profile=" + bob["id"], user=user)[0], 403)
+        self.assertEqual(data["top_tracks"], self.get("wrapped/2027", "bob")["top_tracks"])
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 0 WHERE navidrome_username = 'alice'")
+        for url in (summary, selected):
+            self.assertEqual(self.call(url, user="alice")[0], 403)
 
     def test_publication_is_manual_even_after_closing(self):
         self.at(2026, 11, 28, 23, 59, 59, 999999)

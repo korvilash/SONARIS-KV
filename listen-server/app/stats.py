@@ -194,6 +194,20 @@ def playlist_page(connection, user_id, start, end, offset=0):
     return {"playlist_tracks": tracks[:100], "playlist_more": len(tracks) > 100}
 
 
+def wrapped_users(connection, profiles, start, end):
+    """Mismo filtro que las historias. El índice por perfil y fecha evita recorrer otros años."""
+    users = []
+    for uid, name in profiles.items():
+        where, parameters = scope(uid, start, end)
+        count, seconds, last = connection.execute(
+            f"SELECT count(*), coalesce(sum(listened_seconds), 0), max(started_at) FROM listens WHERE {where}",
+            parameters
+        ).fetchone()
+        users.append({"id": uid, "name": name, "listen_count": count, "listened_seconds": seconds,
+                      "last_started_at": format_datetime(from_db(last)) if last else None})
+    return users
+
+
 def last_wrapped_listen(connection, user_id, start, end):
     where, parameters = scope(user_id, start, end)
     row = connection.execute(
