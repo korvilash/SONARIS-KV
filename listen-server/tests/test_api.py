@@ -129,6 +129,49 @@ class ApiTest(ApiFixture):
             "navidrome_username": username, "label": "browser",
         }, **kwargs)
 
+    def test_progress_threshold_totals_and_wrapped(self):
+        path = "/api/v1/scrobbles/progress"
+        self.assertEqual(self.call(path, event(listened_seconds=29), "alice")[0], 422)
+        self.assertEqual(self.stored(), [])
+        for seconds in (30, 45, 60, 120, 120, 75):
+            status, body, _ = self.call(path, event(listened_seconds=seconds), "alice")
+            self.assertEqual(status, 201 if seconds == 30 else 200, body)
+        self.call(path, event(listened_seconds=45), "bob")
+        self.call(path, event(track_id="different", listened_seconds=200), "alice")
+        self.call(path, event(started_at="2025-03-01T09:00:00Z", listened_seconds=240), "alice")
+        self.assertEqual([r["listened_seconds"] for r in self.stored()], [120])
+        self.assertEqual([r["listened_seconds"] for r in self.stored("bob")], [45])
+        with db.connect(self.path) as connection:
+            connection.execute("UPDATE users SET is_admin = 1 WHERE navidrome_username = 'alice'")
+        self.assertEqual(self.call("/api/v1/wrapped", {"year": 2025, "unlocked": True}, "alice")[0], 200)
+        for route in ("stats?period=all_time", "wrapped/2025"):
+            result = self.call("/api/v1/me/" + route, user="alice")[1]
+            self.assertEqual((result["listen_count"], result["listened_seconds"]), (1, 120))
+        self.assertEqual(result["top_tracks"][0]["listen_count"], 1)
+
+    def test_progress_does_not_rewrite_legacy_events(self):
+        self.call("/api/v1/scrobbles", event(), "alice")
+        before = self.stored()
+        self.call("/api/v1/scrobbles/progress", event(listened_seconds=300), "alice")
+        self.assertEqual(self.stored(), before)
+
+    def test_progress_and_navidrome_forwarding_in_either_order(self):
+        path = "/api/v1/scrobbles/progress"
+        self.forward()
+        self.call(path, event(listened_seconds=160), "alice")
+        self.call(path, event(listened_seconds=30), "bob")
+        self.forward(user="bob")
+        for user in ("alice", "bob"):
+            self.call(path, event(listened_seconds=310), user)
+            self.forward(user=user)
+            self.assertEqual([r["listened_seconds"] for r in self.stored(user)], [310])
+
+    def test_short_forward_cannot_bypass_thirty_seconds(self):
+        self.forward(additional_info={"duration_ms": 40000})
+        self.assertEqual(self.stored(), [])
+        self.call("/api/v1/scrobbles/progress", event(duration_seconds=40, listened_seconds=30), "alice")
+        self.assertEqual([r["listened_seconds"] for r in self.stored()], [30])
+
     def test_scrobble_is_idempotent_and_private_to_authenticated_user(self):
         self.assertEqual(self.call("/api/v1/scrobbles", event(), "alice")[0], 201)
         status, duplicate, _ = self.call("/api/v1/scrobbles", event(), "alice")

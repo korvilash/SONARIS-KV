@@ -124,21 +124,36 @@ def current_user(connection, headers, expected="bearer"):
     return user
 
 
-def create_scrobble(connection, user_id, listen):
+def create_scrobble(connection, user_id, listen, *, progress=False):
     if listen["duration_seconds"] > schemas.MAX_SONG_SECONDS:
         # Se acepta para que las apps anteriores la quiten de su cola.
         return 200, {"accepted": True, "duplicate": False, "ignored": True, "listen_id": None}, {}
     listen_id = str(uuid4())
     # Toma el bloqueo antes de mirar: Navidrome puede estar reenviando la misma.
     connection.execute("BEGIN IMMEDIATE")
-    navidrome.adopt_track(connection, user_id, listen)
+    source = "progress" if progress else "direct"
+    if progress:
+        # El total es acumulado. Un reintento tardío no suma ni retrocede el reloj.
+        previous = connection.execute(
+            "SELECT id, source, track_id, started_at, listened_seconds FROM listens "
+            "WHERE user_id = ? AND event_id = ?", (user_id, listen["event_id"])
+        ).fetchone()
+        if previous:
+            if (previous["source"] == source and previous["track_id"] == listen["track_id"]
+                    and previous["started_at"] == db.to_db(listen["started_at"])
+                    and previous["listened_seconds"] < listen["listened_seconds"]):
+                connection.execute("UPDATE listens SET listened_seconds = ? WHERE id = ?",
+                                   (listen["listened_seconds"], previous["id"]))
+            return 200, {"accepted": True, "duplicate": True, "listen_id": previous["id"]}, {}
+    else:
+        navidrome.adopt_track(connection, user_id, listen)
     artists.remember(connection, user_id, listen["artist"], listen["main_artist"])
     forwarded = navidrome.twin(
         connection, user_id, listen["title"], listen["artist"], listen["started_at"], navidrome.SOURCE
     )
     if forwarded:
         # Los datos de Sonaris KV son más completos: sustituyen a los reenviados.
-        values = dict(listen, source="direct",
+        values = dict(listen, source=source,
                       started_at=db.to_db(listen["started_at"]),
                       scrobbled_at=db.to_db(listen["scrobbled_at"]))
         connection.execute(
@@ -146,7 +161,7 @@ def create_scrobble(connection, user_id, listen):
             dict(values, id=forwarded["id"]),
         )
         return 200, {"accepted": True, "duplicate": True, "listen_id": forwarded["id"]}, {}
-    values = dict(listen, id=listen_id, user_id=user_id,
+    values = dict(listen, id=listen_id, user_id=user_id, source=source,
                   started_at=db.to_db(listen["started_at"]),
                   scrobbled_at=db.to_db(listen["scrobbled_at"]))
     inserted = connection.execute(
@@ -323,18 +338,21 @@ class Api:
                 return listenbrainz(connection, method, route, headers, body)
         if method == "POST" and route == "/api/v1/login":
             return self.login(headers, body, peer)
-        known = ("/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo",
+        known = ("/api/v1/scrobbles/progress", "/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo",
                  "/api/v1/waves")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
-        allowed = {"/api/v1/waves": ("POST",), "/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
+        allowed = {"/api/v1/scrobbles/progress": ("POST",),
+                   "/api/v1/waves": ("POST",), "/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
                    "/api/v1/social": ("GET", "POST"), "/api/v1/ritmo": ("GET", "POST")}.get(route, ("GET",))
         if method not in allowed:
             raise HttpError(405, "Method Not Allowed")
         with db.connect(self.path) as connection:
             user = current_user(connection, headers)
-            if route == "/api/v1/scrobbles":
-                return create_scrobble(connection, user["id"], schemas.scrobble(parse_body(headers, body)))
+            if route in ("/api/v1/scrobbles", "/api/v1/scrobbles/progress"):
+                progress = route.endswith("/progress")
+                listen = schemas.scrobble(parse_body(headers, body), progress=progress)
+                return create_scrobble(connection, user["id"], listen, progress=progress)
             if route == "/api/v1/waves":
                 payload = parse_body(headers, body)
                 try:

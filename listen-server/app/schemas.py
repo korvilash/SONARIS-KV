@@ -71,7 +71,7 @@ def _integer(body, name, minimum, maximum) -> int:
     return value
 
 
-def scrobble(body: dict) -> dict:
+def scrobble(body: dict, *, progress=False) -> dict:
     try:
         event_id = str(UUID(_text(body, "event_id", 1, 64)))
     except ValueError:
@@ -88,7 +88,8 @@ def scrobble(body: dict) -> dict:
     result["listened_seconds"] = _integer(body, "listened_seconds", 0, 86400)
     result["started_at"] = parse_datetime(body.get("started_at"), "started_at")
     result["scrobbled_at"] = parse_datetime(body.get("scrobbled_at"), "scrobbled_at")
-    if result["listened_seconds"] < min(result["duration_seconds"] / 2, 240):
+    threshold = 30 if progress else min(result["duration_seconds"] / 2, 240)
+    if result["listened_seconds"] < threshold:
         raise ValidationError("listened_seconds does not meet the scrobble threshold")
     if not plausible_listen(result["started_at"]):
         raise ValidationError("started_at is out of range: check the device clock")

@@ -75,7 +75,7 @@ def _listen(item) -> dict:
 
 def store(connection, user_id, listen):
     # Sin error: Navidrome reintentaría o descartaría el lote entero.
-    if (listen["duration_seconds"] > schemas.MAX_SONG_SECONDS
+    if (listen["listened_seconds"] < 30 or listen["duration_seconds"] > schemas.MAX_SONG_SECONDS
             or not schemas.plausible_listen(listen["started_at"])):
         return
     title, artist, album = listen["title"], listen["artist"], listen["album"]
@@ -84,7 +84,7 @@ def store(connection, user_id, listen):
         return
     known = connection.execute(
         "SELECT track_id, artist_id, album_id FROM listens "
-        "WHERE user_id = ? AND title = ? AND artist = ? AND album = ? AND source = 'direct' "
+        "WHERE user_id = ? AND title = ? AND artist = ? AND album = ? AND source IN ('direct', 'progress') "
         "ORDER BY started_at DESC LIMIT 1", (user_id, title, artist, album),
     ).fetchone()
     started = listen["started_at"]
