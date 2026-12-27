@@ -16,6 +16,12 @@ def seconds(value):
     return value
 
 
+def index(value):
+    if type(value) is not int or not 0 <= value <= 2**53 - 1:
+        raise ValueError
+    return value
+
+
 class Connect:
     def __init__(self):
         self.lock = Lock()
@@ -41,6 +47,23 @@ class Connect:
                          artist=label(body.get("artist", "")), cover=label(body.get("cover", ""), 512),
                          shuffle=body.get("shuffle") is True,
                          repeat=body.get("repeat") if body.get("repeat") in ("one", "all") else "off")
+        # Cada lector pide solo una página de pendientes. Los clientes anteriores
+        # no anuncian revisión, así que nunca reciben órdenes de edición.
+        if body.get("revision") is not None and state.get("controls") == 2:
+            state.update(revision=index(body["revision"]), count=index(body.get("count")))
+            receipts = body.get("receipts", [])
+            if not isinstance(receipts, list) or len(receipts) > 16:
+                raise ValueError
+            state["receipts"] = [label(item, 96) for item in receipts]
+        page = body.get("page")
+        if page is not None:
+            page = index(page)
+        upload = body.get("preview")
+        if upload is not None:
+            if not isinstance(upload, dict) or "revision" not in state:
+                raise ValueError
+            offset = index(upload.get("offset"))
+            preview = label(upload.get("rows"), 40000)
         watching = label(body.get("watching", ""), 64)
         with self.lock:
             for uid, group in list(self.sessions.items()):
@@ -55,7 +78,14 @@ class Connect:
             if key not in devices and len(devices) >= 24:
                 raise ValueError
             me = devices.setdefault(key, {"commands": []})
-            me.update(at=now, state=state, watching=watching)
+            if me.get("state", {}).get("revision") != state.get("revision") or state["locked"]:
+                me["pages"] = {}
+            pages = me.setdefault("pages", {})
+            if upload is not None and not state["locked"]:
+                pages[offset] = preview
+                if len(pages) > 24:
+                    del pages[next(iter(pages))]
+            me.update(at=now, state=state, watching=watching, page=page)
 
             def available(device):
                 return device in devices and now - devices[device]["at"] < 12 and not devices[device]["state"]["locked"]
@@ -67,10 +97,20 @@ class Connect:
             action = body.get("action")
             result = {"controlled": any(d["watching"] == key and now - d["at"] < 5
                                         for d in devices.values())}
+            if available(key) and "revision" in state:
+                result["queueSupport"] = True
+                if page is not None and available(watching):
+                    result["rows"] = devices[watching]["pages"].get(page)
+                for watcher, device in devices.items():
+                    requested = device.get("page")
+                    if (device["watching"] == key and available(watcher) and requested is not None
+                            and requested < state["count"] and requested not in pages):
+                        result["previewOffset"] = requested
+                        break
             if action:
                 target = label(body.get("target", ""))
                 basic = ("play", "pause", "previous", "next", "seek")
-                if action in basic + ("queue", "volume", "mute", "shuffle", "repeat"):
+                if action in basic + ("queue", "volume", "mute", "shuffle", "repeat", "edit"):
                     if not available(target) or not available(key) or target == key or move:
                         raise ValueError
                     destination = devices[target]["state"]
@@ -79,6 +119,10 @@ class Connect:
                     cmd = dict(action=action, event=label(body.get("expected")), position=seconds(body.get("to", 0)))
                     if action == "volume" and (destination["volume"] is None or cmd["position"] > 100):
                         raise ValueError
+                    if action == "edit":
+                        if "revision" not in destination or "revision" not in state:
+                            raise ValueError
+                        cmd["data"] = label(body.get("data"), 32000)
                     if action == "queue":
                         cmd["data"] = label(body.get("data"), 512000)
                     commands = devices[target]["commands"]
