@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=105">
+  <link rel="stylesheet" href="styles.css?v=106">
   <link rel="stylesheet" href="wrapped-show.css?v=17">
   <script src="js/boot.js?v=1"></script>
 </head>
@@ -131,6 +131,7 @@
             <img class="button-icon" src="assets/icons/arrow-left.svg?v=3" alt="" aria-hidden="true">Biblioteca
           </button>
           <h1 id="library-title">Álbumes recientes</h1>
+          <button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button>
           <button id="create-playlist" class="create-playlist-button" type="button" hidden>
             <img class="button-icon" src="assets/icons/plus-dark.svg?v=3" alt="" aria-hidden="true">Crear playlist
           </button>
@@ -184,6 +185,7 @@
         <span id="playback-time" class="playback-time">0:00</span>
       </div>
       <div class="player-extras">
+        <button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button>
         <div class="volume-control">
           <button id="volume-mute" class="player-mode" type="button" aria-label="Silenciar" aria-pressed="false">
             <svg class="player-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -215,7 +217,7 @@
   </section>
   <section id="full-player" class="overlay-panel" aria-label="Reproductor completo" hidden>
     <div class="overlay-card full-player-card">
-      <div class="overlay-heading"><h2>Reproduciendo</h2><button id="full-player-close" type="button">Cerrar</button></div>
+      <div class="overlay-heading"><h2>Reproduciendo</h2><button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button><button id="full-player-close" type="button">Cerrar</button></div>
       <div class="full-player-layout">
         <div class="full-player-art">
           <img id="full-player-cover" class="full-player-cover" alt="" hidden>
@@ -280,8 +282,8 @@
   <script src="js/login-storage.js?v=2"></script>
   <script src="js/subsonic-api.js?v=12"></script>
   <script src="js/lyrics.js?v=5"></script>
-  <script src="js/listen.js?v=17"></script>
-  <script src="js/player.js?v=29"></script>
+  <script src="js/listen.js?v=19"></script>
+  <script src="js/player.js?v=30"></script>
   <script src="js/ritmo.js?v=11"></script>
   <script src="js/social.js?v=4"></script>
   <script src="js/wrapped-theme.js?v=1"></script>
@@ -298,7 +300,12 @@
   <script src="js/code-waves.js?v=1"></script>
   <script src="js/code-ticket.js?v=2"></script>
   <script src="js/code-view.js?v=2"></script>
-  <script src="js/app.js?v=98"></script>
+  <dialog id="sonaris-connect" aria-label="Sonaris Connect">
+    <header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg>Sonaris Connect<button type="button" class="sc-close" aria-label="Cerrar">×</button></header>
+    <div class="sc-content"></div><p role="status"></p>
+  </dialog>
+  <script src="js/connect.js?v=1"></script>
+  <script src="js/app.js?v=99"></script>
   <script src="js/tabs-reveal.js?v=1"></script>
 </body>
 </html>

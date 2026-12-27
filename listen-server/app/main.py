@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social, waves
+from .connect import Connect
 from .config import cors_origins
 from .identity import identity_key, normalize_navidrome_identity
 
@@ -323,6 +324,7 @@ class Api:
         self.path = path
         self.rate_limit = RateLimit()
         self.rooms = ritmo.Rooms()
+        self.connect = Connect()
 
     def handle(self, method, target, headers, body, peer):
         """Devuelve (estado, contenido, cabeceras extra)."""
@@ -338,11 +340,11 @@ class Api:
                 return listenbrainz(connection, method, route, headers, body)
         if method == "POST" and route == "/api/v1/login":
             return self.login(headers, body, peer)
-        known = ("/api/v1/scrobbles/progress", "/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo",
+        known = ("/api/v1/connect", "/api/v1/scrobbles/progress", "/api/v1/scrobbles", "/api/v1/me", "/api/v1/wrapped", "/api/v1/social", "/api/v1/ritmo",
                  "/api/v1/waves")
         if not (route in known or route.startswith("/api/v1/me/")):
             raise HttpError(404, "Not Found")
-        allowed = {"/api/v1/scrobbles/progress": ("POST",),
+        allowed = {"/api/v1/connect": ("POST",), "/api/v1/scrobbles/progress": ("POST",),
                    "/api/v1/waves": ("POST",), "/api/v1/scrobbles": ("POST",), "/api/v1/wrapped": ("GET", "POST"),
                    "/api/v1/social": ("GET", "POST"), "/api/v1/ritmo": ("GET", "POST")}.get(route, ("GET",))
         if method not in allowed:
@@ -353,6 +355,12 @@ class Api:
                 progress = route.endswith("/progress")
                 listen = schemas.scrobble(parse_body(headers, body), progress=progress)
                 return create_scrobble(connection, user["id"], listen, progress=progress)
+            if route == "/api/v1/connect":
+                payload = parse_body(headers, body)
+                try:
+                    return 200, self.connect.exchange(user["id"], payload), {"Cache-Control": "no-store"}
+                except ValueError:
+                    raise HttpError(409, "Dispositivo o transferencia no disponible.") from None
             if route == "/api/v1/waves":
                 payload = parse_body(headers, body)
                 try:
@@ -515,7 +523,8 @@ class Handler(BaseHTTPRequestHandler):
                     length = int(self.headers.get("Content-Length", ""))
                 except ValueError:
                     raise HttpError(411, "Content-Length required") from None
-                if not 0 <= length <= MAX_BODY_BYTES:
+                limit = 1024 * 1024 if self.path == "/api/v1/connect" else MAX_BODY_BYTES
+                if not 0 <= length <= limit:
                     self.discard(min(length, 16 * MAX_BODY_BYTES))
                     raise HttpError(413, "Body too large")
                 try:
