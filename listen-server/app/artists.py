@@ -24,6 +24,18 @@ def fold(name: str) -> str:
     # "$" y "!" distinguen nombres reales; un nombre solo de símbolos se deja igual.
     return re.sub(r"[^\w$!&]|_", "", text) or text
 
+# Solo una marca de edición al final. No quitar números, años, live o remix.
+_DELUXE = re.compile(
+    r"(?:[\s:–—-]+[\[(]?|[\[(])\s*(?:(?:edici[oó]n|edition|versi[oó]n)\s+)?"
+    r"deluxe(?:\s+(?:edici[oó]n|edition|versi[oó]n))?\s*[\])]?$", re.I)
+
+
+@lru_cache(maxsize=16384)
+def album_key(name: str) -> str:
+    name = unicodedata.normalize("NFC", name or "").strip()
+    return fold(_DELUXE.sub("", name).strip() or name)
+
+
 
 def main_artist(artist: str, listed: str = None) -> str:
     # Una lista que no coincide con el crédito viene de etiquetas contradictorias.
@@ -70,6 +82,7 @@ def prepare(connection, user_id: str, *, wrapped=False):
 
     connection.create_function("main_artist_of", 2, main_of)
     connection.create_function("fold_of", 1, fold)
+    connection.create_function("album_key", 1, album_key)
     return main_of, known
 
 

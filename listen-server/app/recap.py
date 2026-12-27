@@ -6,7 +6,7 @@ from .editions import IN_SEASON
 from .schemas import MAX_SONG_SECONDS, format_datetime
 
 ARTIST = "main_artist_of(artist, main_artist)"
-TRACK = f"fold_of(title) || char(10) || {ARTIST} || char(10) || fold_of(album)"
+TRACK = f"fold_of(title) || char(10) || {ARTIST} || char(10) || album_key(album)"
 
 
 def longest_streak(days: list) -> int:
@@ -28,7 +28,7 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
 
     unique = rows(
         f"SELECT count(DISTINCT {TRACK}), count(DISTINCT {ARTIST}), "
-        "count(DISTINCT fold_of(album) || char(10) || album_artist_of(title, album, artist, main_artist)) "
+        "count(DISTINCT album_key(album) || char(10) || album_artist_of(title, album, artist, main_artist)) "
         f"FROM listens WHERE {where}"
     )[0]
     days = rows(
@@ -51,7 +51,7 @@ def extras(connection, user_id: str, where: str, parameters: list, start, top_tr
     if top_tracks:
         first = rows(
             f"SELECT min(started_at) FROM listens WHERE {where} AND fold_of(title) = fold_of(?) "
-            f"AND {ARTIST} = main_artist_of(?, NULL) AND fold_of(album) = fold_of(?)",
+            f"AND {ARTIST} = main_artist_of(?, NULL) AND album_key(album) = album_key(?)",
             parameters + [top_tracks[0][name] for name in ("title", "artist", "album")],
         )[0][0]
         top_track_first = None if first is None else format_datetime(from_db(first))

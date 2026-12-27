@@ -191,6 +191,37 @@ class WrappedTasteTest(unittest.TestCase):
             connection.execute("UPDATE artist_debuts SET checked_at = '2000-01-01 00:00:00.000000'")
             self.assertEqual(debuts.known(connection), {})
 
+    def test_album_keys(self):
+        from app.artists import album_key
+        for suffix in (" Deluxe", " (Deluxe Version)", " - Deluxe versión", " [Deluxe Edition]",
+                       " Edición Deluxe", " (Versión Deluxe)", " — DELUXE"):
+            self.assertEqual(album_key("Nitrous" + suffix), album_key("Nitrous"), suffix)
+        for name in ("Nitrous Live", "Nitrous Remix", "Nitrous II", "Nitrous Deluxe Live", "NitrousDeluxe", "Deluxe"):
+            self.assertNotEqual(album_key(name), album_key("Nitrous"))
+        self.assertTrue(album_key("Deluxe"))
+
+    def test_history_and_rankings(self):
+        library_file(self.music, [
+            {"title": "Intro", "artist": "Ana", "album": "Nitrous Deluxe", "year": 2024},
+            {"title": "Bonus", "artist": "Ana", "album": "Nitrous Deluxe", "year": 2024},
+        ])
+        self.listen("Intro", "Ana", "Nitrous", times=3, track_id="old")
+        self.listen("Intro", "Ana", "Nitrous (Deluxe Version)", times=2, track_id="new")
+        self.listen("Bonus", "Ana", "Nitrous Deluxe")
+        self.listen("Intro", "Ana", "Nitrous Live")
+        self.listen("Intro", "Luis", "Nitrous Deluxe")
+        result = self.wrapped()
+        self.assertEqual(result["listen_count"], 8)
+        self.assertEqual(result["top_tracks"][0]["listen_count"], 5)
+        self.assertEqual(result["top_tracks"][0]["track_id"], "s0")
+        self.assertEqual(result["top_albums"][0]["listen_count"], 6)
+        self.assertEqual(len(result["top_albums"]), 3)
+        self.assertEqual(len(result["top_tracks"]), 4)
+        with db.connect(self.path) as conn:
+            self.assertEqual(stats.summary(conn, "u", "all_time")["unique_tracks"], 4)
+            self.assertEqual(stats.ranking(conn, "u", "albums", None, None, 20)[0]["listen_count"], 6)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM listens WHERE album='Nitrous'").fetchone()[0], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

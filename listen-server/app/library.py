@@ -11,14 +11,14 @@ import re
 import sqlite3
 import sys
 
-from .artists import fold, lead, main_artist
+from .artists import album_key, fold, lead, main_artist
 
 VARIOUS = {"variousartists", "variosartistas", "va"}
 
 
 class Library:
     def __init__(self, rows=()):
-        self.songs = {}  # (título, álbum) -> [(artista principal, ID, álbum de Navidrome)]
+        self.songs = {}  # (título, álbum) -> [(artista principal, ID, álbum de Navidrome, nombre exacto)]
         self.albums = {}  # álbum de Navidrome -> (nombre, artista del álbum, primeros artistas)
         self.by_id = {}  # ID -> año de publicación y géneros
         self.by_name = {}  # (título, álbum) -> lo mismo, para escuchas sin ID
@@ -27,25 +27,29 @@ class Library:
             if len(row) > 7:
                 detail = {"year": _year(row[7:10]), "genres": _genres(row[10], row[11])}
                 self.by_id[song_id] = detail
-                self.by_name.setdefault((fold(title or ""), fold(album or "")), detail)
+                self.by_name.setdefault((fold(title or ""), album_key(album)), detail)
             try:
                 names = json.loads(participants or "{}").get("artist") or []
                 first = names[0]["name"] if names else None
             except (ValueError, KeyError, TypeError, AttributeError):
                 first = None
             first = main_artist(artist or "", first)
-            self.songs.setdefault((fold(title or ""), fold(album or "")), []).append((first, song_id, album_id))
-            self.albums.setdefault(album_id, (fold(album or ""), album_artist or "", Counter()))[2][first] += 1
+            self.songs.setdefault((fold(title or ""), album_key(album)), []).append((first, song_id, album_id, fold(album or "")))
+            self.albums.setdefault(album_id, (album_key(album), album_artist or "", Counter()))[2][first] += 1
 
     def details(self, song_id: str, title: str, album: str):
-        return self.by_id.get(song_id) or self.by_name.get((fold(title or ""), fold(album or "")))
+        return self.by_id.get(song_id) or self.by_name.get((fold(title or ""), album_key(album)))
 
     def song(self, title: str, album: str, artist: str, known: set):
         wanted = fold(artist)
-        for first, song_id, album_id in self.songs.get((fold(title), fold(album)), ()):
+        fallback = None
+        for first, song_id, album_id, exact in self.songs.get((fold(title), album_key(album)), ()):
             if fold(lead(first, known)) == wanted:
-                return song_id, album_id
-        return None
+                if exact == fold(album):
+                    return song_id, album_id
+                if fallback is None or song_id < fallback[0]:
+                    fallback = song_id, album_id
+        return fallback
 
     def album_artist(self, album_id, known: set) -> str:
         """El principal de un álbum colaborativo; vacío si es de varios artistas."""

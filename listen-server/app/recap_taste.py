@@ -5,7 +5,7 @@ no se sabe con seguridad se queda sin dato en vez de estimarse."""
 from collections import Counter
 from math import exp, log
 
-from .artists import fold
+from .artists import album_key, fold
 
 # Grafías distintas de un mismo género.
 ALIASES = {
@@ -142,7 +142,7 @@ def habits(listens: list, library, year: int, local) -> dict:
             dated += 1
             old += released <= year - 15
             fresh += released >= year - 1
-        album = fold(listen["album"] or "")
+        album = album_key(listen["album"])
         runs += bool(album) and previous is not None and album == previous[0] and listen["title"] != previous[1]
         previous = (album, listen["title"])
     total = len(listens) or 1

@@ -32,6 +32,15 @@ class Connect:
                      duration=seconds(body.get("duration", 0)), playing=body.get("playing") is True,
                      locked=body.get("locked") is True, active=seconds(body.get("active", 0)),
                      listened=seconds(body.get("listened", 0)), scrobbled=body.get("scrobbled") is True)
+        # Las versiones anteriores no anuncian controles de volumen ni de cola.
+        if body.get("controls") == 2:
+            level = body.get("volume")
+            if level is not None and (type(level) is not int or not 0 <= level <= 100):
+                raise ValueError
+            state.update(controls=2, ack=label(body.get("ack", ""), 80), volume=level, muted=body.get("muted") is True,
+                         artist=label(body.get("artist", "")), cover=label(body.get("cover", ""), 512),
+                         shuffle=body.get("shuffle") is True,
+                         repeat=body.get("repeat") if body.get("repeat") in ("one", "all") else "off")
         watching = label(body.get("watching", ""), 64)
         with self.lock:
             for uid, group in list(self.sessions.items()):
@@ -60,11 +69,24 @@ class Connect:
                                         for d in devices.values())}
             if action:
                 target = label(body.get("target", ""))
-                if action in ("play", "pause", "previous", "next", "seek"):
-                    if not available(target) or target == key or len(devices[target]["commands"]) >= 8:
+                basic = ("play", "pause", "previous", "next", "seek")
+                if action in basic + ("queue", "volume", "mute", "shuffle", "repeat"):
+                    if not available(target) or not available(key) or target == key or move:
                         raise ValueError
-                    devices[target]["commands"].append((now, dict(action=action, event=label(body.get("expected")),
-                                                                  position=seconds(body.get("to", 0)))))
+                    destination = devices[target]["state"]
+                    if action not in basic and destination.get("controls") != 2:
+                        raise ValueError
+                    cmd = dict(action=action, event=label(body.get("expected")), position=seconds(body.get("to", 0)))
+                    if action == "volume" and (destination["volume"] is None or cmd["position"] > 100):
+                        raise ValueError
+                    if action == "queue":
+                        cmd["data"] = label(body.get("data"), 512000)
+                    commands = devices[target]["commands"]
+                    commands[:] = [(at, c) for at, c in commands if now - at < 7 and
+                                   not (action in ("volume", "seek", "queue") and action == c["action"])]
+                    if len(commands) >= 8:
+                        raise ValueError
+                    commands.append((now, cmd))
                 elif action == "move":
                     source = label(body.get("source"))
                     if (move or key not in (source, target) or source == target or

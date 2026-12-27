@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from . import debuts, editions, library, recap_taste
-from .artists import fold, prepare
+from .artists import album_key, fold, prepare
 from .db import from_db, to_db
 from .recap import extras
 from .schemas import MAX_SONG_SECONDS, format_datetime
@@ -68,14 +68,14 @@ def summary(connection, user_id: str, period: str) -> dict:
 # Las canciones se identifican por título, artista principal y álbum, no por el ID:
 # al sustituir un archivo (otro formato o calidad) siguen sumando a la misma.
 MAIN_ARTIST = "main_artist_of(artist, main_artist)"
-TRACK_KEY = (f"fold_of(title)", MAIN_ARTIST, "fold_of(album)")
+TRACK_KEY = (f"fold_of(title)", MAIN_ARTIST, "album_key(album)")
 ALBUM_ARTIST = "album_artist_of(title, album, artist, main_artist)"
 
 # tipo: (columnas que agrupan, columnas leídas, nombres en la respuesta)
 RANKINGS = {
     "tracks": (TRACK_KEY, ("track_id", "title", "artist", "album"), ("track_id", "title", "artist", "album")),
     "artists": ((MAIN_ARTIST,), (MAIN_ARTIST,), ("name",)),
-    "albums": (("fold_of(album)", ALBUM_ARTIST), ("album", "album", ALBUM_ARTIST), ("album", "name", "artist")),
+    "albums": (("album_key(album)", ALBUM_ARTIST), ("album", "album", ALBUM_ARTIST), ("album", "name", "artist")),
 }
 
 
@@ -93,7 +93,7 @@ def identify(connection, user_id: str, *, wrapped=False):
         if found:
             return catalog.album_artist(found[1], known)
         # Canción que ya no está: vale otro álbum igual de ese artista o de varios.
-        names = [catalog.album_artist(item, known) for item in by_album.get(fold(album), ())]
+        names = [catalog.album_artist(item, known) for item in by_album.get(album_key(album), ())]
         for name in names:
             if fold(name) == fold(main):
                 return name

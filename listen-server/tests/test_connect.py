@@ -81,3 +81,17 @@ class ConnectTest(ApiFixture):
                 result = stats.wrapped(conn, uid, year)
                 self.assertEqual((result["listen_count"], result["listened_seconds"]), (1, 180))
                 self.assertEqual(result["top_tracks"][0]["listen_count"], 1)
+
+    def test_idle_control_and_volume(self):
+        self.send("PC", controls=2, volume=40)
+        command = dict(action="queue", expected="", target="PC", data="first")
+        self.send("Android", user="bob", status=409, **command)
+        self.send("Android", **command)
+        self.send("Android", **dict(command, data="last"))
+        for level in (12, 37, 75):
+            self.send("Android", action="volume", expected="", target="PC", to=level)
+        self.send("Android", action="volume", expected="", target="PC", to=101, status=409)
+        queue, volume = self.send("PC", controls=2, volume=40)["commands"]
+        self.assertEqual((queue["data"], volume["position"]), ("last", 75))
+        self.assertEqual(self.send("PC")["commands"], [])
+        self.send("Android", status=409, **command)

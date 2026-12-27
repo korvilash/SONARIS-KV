@@ -1330,6 +1330,20 @@
     loadAudio(true);
   });
 
+  var connectRoute = null;
+
+  function publicTrack(source) {
+    var track = {};
+    ['id', 'title', 'artist', 'artistId', 'album', 'albumId', 'coverArt', 'duration',
+      'suffix', 'contentType', 'bitRate', 'year', 'genre', 'track', 'version'].forEach(function (field) {
+      var value = source[field];
+      if (typeof value === 'string' || typeof value === 'number') track[field] = value;
+    });
+    var artist = source.artists && source.artists[0];
+    if (artist && typeof artist.name === 'string') track.artists = [{ name: artist.name }];
+    return track;
+  }
+
   // Índices compartidos para conservar duplicados, historial y orden al desactivar el aleatorio.
   function connectSnapshot() {
     if (!currentTrack || playbackLocked || !currentQueueEntry) return null;
@@ -1350,17 +1364,7 @@
       shuffle: shuffle, repeat: repeat, event: listenEventId, active: activeSeconds,
       saved: savedSeconds, listened: listenedSeconds, scrobbled: scrobbled, started: trackStartedAt
     };
-    state.tracks = entries.map(function (entry) {
-      var track = {};
-      ['id', 'title', 'artist', 'artistId', 'album', 'albumId', 'coverArt', 'duration',
-        'suffix', 'contentType', 'bitRate', 'year', 'genre', 'track', 'version'].forEach(function (field) {
-        var value = entry.track[field];
-        if (typeof value === 'string' || typeof value === 'number') track[field] = value;
-      });
-      var artist = entry.track.artists && entry.track.artists[0];
-      if (artist && typeof artist.name === 'string') track.artists = [{ name: artist.name }];
-      return track;
-    });
+    state.tracks = entries.map(function (entry) { return publicTrack(entry.track); });
     return state;
   }
 
@@ -1413,9 +1417,25 @@
     },
     connectStart: connectStart,
     connectEvent: function () { return currentTrack ? listenEventId : null; },
-    play: play,
-    playQueue: playQueue,
-    playShuffledQueue: playShuffledQueue,
+    connectVolume: function () { return Math.round(volume * 100); },
+    connectLevel: setVolume,
+    connectMute: function (mute) { setVolume(mute ? 0 : (previousVolume || 0.5) * 100); },
+    connectModes: function () { return { shuffle: shuffle, repeat: repeat, muted: Boolean(audio.muted) }; },
+    setConnectRoute: function (handler) { connectRoute = handler; },
+    connectTrack: publicTrack,
+    playHere: function (tracks, client, index, random) {
+      if (random) playShuffledQueue(tracks, client, index);
+      else playQueue(tracks, client, index);
+    },
+    play: function (track, client, compatibility) {
+      if (!connectRoute || !connectRoute([track], 0, false)) play(track, client, compatibility);
+    },
+    playQueue: function (tracks, client, index, random) {
+      if (!connectRoute || !connectRoute(tracks, index, random)) playQueue(tracks, client, index, random);
+    },
+    playShuffledQueue: function (tracks, client, index) {
+      if (!connectRoute || !connectRoute(tracks, index, true)) playShuffledQueue(tracks, client, index);
+    },
     addToQueue: addToQueue,
     insertNext: insertNext,
     removeFromQueue: removeFromQueue,
