@@ -6,7 +6,7 @@ from . import db, editions, library, recap_taste, social, stats
 from .artists import fold, album_key
 
 AVATARS = ("explorador", "noctambulo", "albumero", "bucle", "fiel", "estreno",
-           "incansable", "coleccionista", "eclectico", "equilibrio")
+           "incansable", "coleccionista", "eclectico", "equilibrio", "superfan", "madrugador", "finde", "nostalgico", "estrenos")
 
 
 def require(ok, message="Solicitud social no válida.", code=422):
@@ -127,39 +127,84 @@ def details(c, uid):
     return dict(data, badges=earned)
 
 
-def mixes(c, group, me):
+def link_legacy_profiles(c, group):
+    """Solo vincular perfiles anteriores a Social musical con una identidad inequívoca."""
+    missing = {r[0] for r in c.execute(
+        "SELECT username FROM social_profiles WHERE community=? AND account IS NULL", (group,))}
+    if not missing:
+        return
+    candidates = {}
+    trusted = {social.identity_key(url, "") for url in social.navidrome_login.trusted_urls(c)}
+    for user in c.execute("SELECT id, navidrome_username, navidrome_server FROM users").fetchall():
+        name = user["navidrome_username"].strip().lower()
+        if name not in missing:
+            continue
+        urls = [user["navidrome_server"]] + social.accounts.aliases(c, user["id"])
+        keys = [social.identity_key(url, "") for url in urls]
+        community = "" if trusted.intersection(keys) else "|".join(keys[0])
+        if community == group:
+            candidates.setdefault(name, []).append(user["id"])
+    for name, ids in candidates.items():
+        if len(ids) == 1:
+            c.execute("UPDATE social_profiles SET account=? WHERE community=? AND username=? AND account IS NULL",
+                      (ids[0], group, name))
+
+
+def balanced(pools):
+    # Cada turno avanza hasta la primera canción libre. Una pista común ocupa
+    # un solo puesto, aunque se reconoce la aportación de todos sus oyentes.
+    owners, queues = {}, {}
+    for name, pool in pools.items():
+        entries = {}
+        for song in pool:
+            key = (fold(song["title"]), fold(song["artist"]), album_key(song["album"]))
+            if key not in entries:
+                owners.setdefault(key, []).append(name)
+                entries[key] = song
+        queues[name] = iter(entries.items())
+    selected, tracks = set(), []
+    while len(tracks) < 70:
+        previous = len(tracks)
+        for name, queue in queues.items():
+            for key, song in queue:
+                if key not in selected:
+                    selected.add(key)
+                    tracks.append(dict(id=song["track_id"], title=song["title"], artist=song["artist"],
+                                       source=name, sources=owners[key]))
+                    break
+            if len(tracks) == 70:
+                break
+        if previous == len(tracks):
+            break
+    return tracks
+
+
+def mixes(c, group, me, refresh=None):
     result = []
-    end = stats.period_bounds("this_week")[0]
-    week = db.to_db(end)
+    end = db.now()
+    monday = stats.period_bounds("this_week", end)[0]
+    week = db.to_db(monday)
     for row in c.execute("SELECT * FROM social_blends WHERE community=?", (group,)).fetchall():
         names = json.loads(row["members"])
         if me not in names or not all(friends(c, group, me, n) for n in names if n != me):
             continue
-        if row["week"] != week:
-            pools = []
-            for name in names:
-                uid = social._profile(c, group, name)["account"]
-                pools.append(stats.ranking(c, uid, "tracks", end - timedelta(days=90), end, 70) if uid else [])
-            tracks, seen = [], set()
-            for rank in range(70):
-                for name, pool in zip(names, pools):
-                    if rank >= len(pool) or len(tracks) >= 70:
-                        continue
-                    song = pool[rank]
-                    key = (fold(song["title"]), fold(song["artist"]), album_key(song["album"]))
-                    if key not in seen:
-                        seen.add(key)
-                        tracks.append(dict(id=song["track_id"], title=song["title"], artist=song["artist"], source=name))
+        accounts = {n: social._profile(c, group, n)["account"] for n in names}
+        tracks = json.loads(row["tracks"] or "[]")
+        represented = {n for song in tracks for n in song.get("sources", [])}
+        if row["week"] != week or refresh == row["id"] or represented != set(names):
+            pools = {n: stats.ranking(c, uid, "tracks", end - timedelta(days=90), end, 70)
+                     if uid else [] for n, uid in accounts.items()}
+            tracks = balanced(pools)
             c.execute("UPDATE social_blends SET week=?,tracks=? WHERE id=?", (week, json.dumps(tracks), row["id"]))
-        else:
-            tracks = json.loads(row["tracks"])
-        result.append(dict(id=row["id"], members=names, tracks=tracks, week=week[:10]))
+        result.append(dict(id=row["id"], members=names, tracks=tracks, week=week[:10],
+                           unlinked=[n for n in names if not accounts[n]]))
     return result
 
 
 def handle(c, group, me, p):
     op = p.get("op")
     name = text(p.get("target", me), 255).lower()
+    link_legacy_profiles(c, group)
     mine = social._profile(c, group, me)
     profile = json.loads(mine["music"])
     if op == "unblock":
@@ -226,7 +271,7 @@ def handle(c, group, me, p):
                                        "ORDER BY id DESC LIMIT 100", (group, me)) if friends(c, group, me, r["sender"])]
         c.execute("UPDATE social_mail SET seen=1 WHERE community=? AND recipient=?", (group, me))
         return dict(messages=messages)
-    elif op in ("mix", "leave", "mixes"):
+    elif op in ("mix", "leave", "mixes", "refresh"):
         if op == "mix":
             values = p.get("members")
             require(isinstance(values, list) and 1 <= len(values) <= 5)
@@ -234,15 +279,17 @@ def handle(c, group, me, p):
             require(all(friends(c, group, a, b) for i, a in enumerate(names) for b in names[:i]),
                     "Todos los participantes deben ser amigos.", 403)
             existing = [json.loads(r[0]) for r in c.execute("SELECT members FROM social_blends WHERE community=?", (group,))]
-            for n in names:
-                require(sum(n in m for m in existing) < 10, "Límite de diez mezclas por persona.")
             if not any(set(m) == set(names) for m in existing):
+                for n in names:
+                    require(sum(n in m for m in existing) < 10, "Límite de diez mezclas por persona.")
                 c.execute("INSERT INTO social_blends(community,owner,members) VALUES(?,?,?)",
                           (group, me, json.dumps(names)))
-        if op == "leave":
+        if op in ("leave", "refresh"):
             require(type(p.get("id")) is int and 0 < p["id"] < 2**63)
             row = c.execute("SELECT * FROM social_blends WHERE community=? AND id=?", (group, p["id"])).fetchone()
             require(row and me in json.loads(row["members"]))
+            if op == "refresh":
+                return dict(mixes=mixes(c, group, me, row["id"]))
             leave(c, row, me)
         return dict(mixes=mixes(c, group, me))
     elif op in ("home", "charts"):
