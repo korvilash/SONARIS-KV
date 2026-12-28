@@ -120,3 +120,28 @@ class MusicTest(ApiFixture):
             self.assertEqual(updated["id"], mix["id"])
             self.assertEqual(len(updated["tracks"]), 1)
             self.assertEqual(updated["tracks"][0]["sources"], ["alice", "bob"])
+
+    def test_manual_profile_picks(self):
+        self.link()
+        self.call("/api/v1/scrobbles", event(), "alice")
+        self.assertEqual(self.music("profile")["picks"], {})
+        picks = {}
+        for kind in ("artist", "song", "album"):
+            values = [dict(kind=kind, id=str(i), cover="ar-" + str(i), artist="Álex",
+                           title="Mi canción <&> " + str(i)) for i in (4, 1, 3, 0, 2)]
+            self.music("picks", kind=kind, items=values)
+            picks[kind] = values
+            self.music("picks", kind=kind, items=values + [values[0]], status=422)
+            self.music("picks", kind=kind, items=values[:1] * 2, status=422)
+        self.music("favorites", songs=[])
+        self.music("edit", avatar="fiel", banner=1, bio="Mi perfil")
+        self.music("picks", "bob", target="alice", kind="artist", items=[], status=403)
+        self.music("picks", kind="artist", items=picks["song"], status=422)
+        self.assertEqual(self.music("profile", "bob", target="alice")["picks"], picks)
+        self.assertFalse(self.music("profile", "bob")["picks"])
+        self.assertNotIn("picks", self.music("card", "bob", target="alice"))
+        for size in (3, 1, 0):
+            self.music("picks", kind="song", items=picks["song"][:size])
+            self.assertEqual(self.music("profile")["picks"]["song"], picks["song"][:size])
+        self.send("bob", "remove", target="alice")
+        self.music("profile", "bob", target="alice", status=403)

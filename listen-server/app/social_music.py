@@ -97,7 +97,7 @@ def details(c, uid):
     if not uid:
         return {}
     data = metrics(c, uid, "all_time")
-    data["artistsTop"] = [t["name"] for t in stats.top_items(c, uid, "artists", "all_time", 5)]
+    data["artistsTop"] = []  # Los clientes antiguos usan este campo para mostrar estadísticas.
     created = c.execute("SELECT created_at FROM users WHERE id=?", (uid,)).fetchone()[0]
     data["since"] = created[:10]
     where, args = stats.scope(uid, None, None)
@@ -228,6 +228,7 @@ def handle(c, group, me, p):
         info = json.loads(target["music"])
         result = details(c, target["account"])
         result.update(info)
+        result.setdefault("picks", {})
         if result.get("badges") and info.get("awards") != result["badges"]:
             info["awards"] = result["badges"]
             c.execute("UPDATE social_profiles SET music=? WHERE community=? AND username=?",
@@ -243,7 +244,23 @@ def handle(c, group, me, p):
             if (result["match"]["score"] or 0) >= 90:
                 result["badges"].append("Alma gemela")
         return result
-    if op == "edit":
+    if op == "picks":
+        require(name == me, "Solo puedes editar tus propios favoritos.", 403)
+        kind, values = p.get("kind"), p.get("items")
+        require(kind in ("song", "album", "artist"))
+        require(isinstance(values, list) and len(values) <= 5, "Puedes elegir hasta cinco.")
+        selected, seen = [], set()
+        for value in values:
+            entry = item(value)
+            require(entry["kind"] == kind and entry["title"])
+            require(entry["id"] not in seen, "Ya está en tu selección.")
+            seen.add(entry["id"])
+            cover = text(value.get("cover", ""), 512)
+            require(not any(ch in cover for ch in "?&#:/"), "Portada no válida.")
+            entry.update(cover=cover, artist=text(value.get("artist", ""), 512))
+            selected.append(entry)
+        profile.setdefault("picks", {})[kind] = selected
+    elif op == "edit":
         require(p.get("avatar") in AVATARS and p.get("banner") in (0, 1, 2, 3))
         pins = p.get("pins", [])
         require(isinstance(pins, list) and len(pins) <= 3)
