@@ -104,7 +104,7 @@
     clearItems: clearItems,
     setMessage: setMessage,
     navigation: function () { return navigationGeneration; },
-    covers: function () { return randomCovers(); },
+    covers: function (decorative) { return randomCovers(decorative); },
     artwork: function (kind, item) { return rankingArtwork(kind, item); },
     streamUrl: function (id) { return api.streamUrl(id); },
     volumeBar: true,
@@ -206,8 +206,19 @@
     });
   }
   // Portadas al azar para la pantalla de Wrapped bloqueado.
-  function randomCovers() {
+  function randomCovers(decorative) {
+    var client = api;
     if (!api) return Promise.resolve([]);
+    if (decorative) {
+      return client.getAlbumList('random', 96).then(function (albums) {
+        if (client !== api) return [];
+        return albums.map(function (album) {
+          return { name: album.name, coverArt: album.coverArt, url: function () {
+            return client === api ? client.coverUrl(album.coverArt, 300) : null;
+          } };
+        });
+      });
+    }
     return api.getAlbumList('random').then(function (albums) {
       return albums.filter(function (album) { return album.coverArt; }).slice(0, 28).map(function (album) {
         var image = document.createElement('img');
