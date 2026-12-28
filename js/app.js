@@ -2229,6 +2229,22 @@
 
   function openPlaylistEditor(playlist) {
     editingPlaylist = playlist || null;
+    var visibility = document.getElementById('playlist-visibility');
+    visibility.hidden = !isOwnedPlaylist(playlist);
+    if (!visibility.hidden) {
+      var privateButton = document.getElementById('playlist-private');
+      var publicButton = document.getElementById('playlist-public');
+      var selectVisibility = function (isPublic) {
+        privateButton.setAttribute('aria-pressed', String(!isPublic));
+        publicButton.setAttribute('aria-pressed', String(isPublic));
+        document.getElementById('playlist-visibility-hint').textContent = isPublic ?
+          'Se mostrará en tu perfil y en Comunidad para todo el servidor.' :
+          'No aparecerá en tu perfil ni en Comunidad.';
+      };
+      privateButton.onclick = function () { selectVisibility(false); };
+      publicButton.onclick = function () { selectVisibility(true); };
+      selectVisibility(playlist.public === true);
+    }
     document.getElementById('playlist-cover-row').hidden = !isOwnedPlaylist(playlist);
     document.getElementById('playlist-cover-file').value = '';
     document.getElementById('playlist-editor-title').textContent =
@@ -2259,6 +2275,11 @@
     var description = document.getElementById('playlist-description').value.trim();
     var message = document.getElementById('playlist-editor-message');
     var saveButton = document.getElementById('playlist-editor-save');
+    var details = { name: name, comment: description };
+    if (isOwnedPlaylist(editingPlaylist)) {
+      var nextPublic = document.getElementById('playlist-public').getAttribute('aria-pressed') === 'true';
+      if (nextPublic !== (editingPlaylist.public === true)) details.isPublic = nextPublic;
+    }
     if (!name) {
       message.textContent = 'Escribe un nombre para la playlist.';
       document.getElementById('playlist-name').focus();
@@ -2267,7 +2288,7 @@
     var selection = editingPlaylist;
     var client = api;
     var file = selection && document.getElementById('playlist-cover-file').files[0];
-    var unchanged = selection && name === selection.name &&
+    var unchanged = selection && details.isPublic === undefined && name === selection.name &&
       description === (selection.comment || selection.description || '');
     if (unchanged && !file) {
       document.getElementById('playlist-editor').hidden = true;
@@ -2277,7 +2298,7 @@
     saveButton.disabled = true;
     function updateDetails() {
       if (!selection) return client.createPlaylist(name, [], description);
-      if (!unchanged) return client.updatePlaylist(selection.id, { name: name, comment: description });
+      if (!unchanged) return client.updatePlaylist(selection.id, details);
     }
     var request = Promise.resolve();
     if (file) {

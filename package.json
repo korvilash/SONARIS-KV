@@ -1,6 +1,6 @@
 {
   "name": "sonaris-kv-tizen",
-  "version": "2.3.43",
+  "version": "2.3.44",
   "private": true,
   "description": "Navidrome music client for Windows",
   "main": "desktop/main.cjs",
@@ -36,6 +36,7 @@
       "output": "releases"
     },
     "win": {
+      "icon": "assets/sonaris.ico",
       "target": [
         {
           "target": "nsis",
@@ -46,6 +47,8 @@
       ]
     },
     "nsis": {
+      "installerIcon": "assets/sonaris.ico",
+      "uninstallerIcon": "assets/sonaris.ico",
       "artifactName": "Sonaris-KV-${version}-Instalador.exe",
       "oneClick": false,
       "perMachine": false,

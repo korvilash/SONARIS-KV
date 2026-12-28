@@ -89,6 +89,7 @@ async function startApp() {
   const appUrl = `http://127.0.0.1:${address.port}/`;
   handleSecrets(appUrl);
   const window = new BrowserWindow({
+    icon: path.join(__dirname, '..', 'assets', 'sonaris.ico'),
     width: 1440,
     height: 900,
     minWidth: 960,
