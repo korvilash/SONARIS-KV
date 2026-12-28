@@ -131,6 +131,19 @@ MIGRATIONS = (
             code TEXT NOT NULL PRIMARY KEY, library TEXT NOT NULL,
             link TEXT NOT NULL UNIQUE)""",
     )),
+    ("0014_social_music", (
+        "ALTER TABLE social_profiles ADD COLUMN music TEXT NOT NULL DEFAULT '{}'",
+        "ALTER TABLE social_profiles ADD COLUMN account TEXT",
+        """CREATE TABLE social_blocks (
+            community TEXT, username TEXT, target TEXT, PRIMARY KEY(community, username, target))""",
+        """CREATE TABLE social_mail (
+            id INTEGER PRIMARY KEY, community TEXT, sender TEXT, recipient TEXT,
+            content TEXT, created REAL, seen INTEGER DEFAULT 0)""",
+        "CREATE INDEX social_inbox ON social_mail(community,recipient,id)",
+        """CREATE TABLE social_blends (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, community TEXT, owner TEXT,
+            members TEXT, week TEXT, tracks TEXT)""",
+    )),
 )
 
 

@@ -58,7 +58,7 @@ def _adopt(connection, urls):
     for url in urls:
         old = "|".join(identity_key(url, ""))
         if connection.execute("SELECT 1 FROM social_profiles WHERE community = ?", (old,)).fetchone():
-            for table in ("social_profiles", "social_links"):
+            for table in ("social_profiles", "social_links", "social_blocks", "social_mail", "social_blends"):
                 connection.execute(f"UPDATE OR IGNORE {table} SET community = '' WHERE community = ?", (old,))
 
 
@@ -97,6 +97,8 @@ def snapshot(connection, user) -> dict:
         "SELECT * FROM social_links WHERE community = ? AND (low = ? OR high = ?)", (community, me, me)
     ):
         links[row["high"] if row["low"] == me else row["low"]] = row
+    hidden = {r[0] for r in connection.execute(
+        "SELECT username FROM social_blocks WHERE community=? AND target=?", (community, me))}
     users = []
     moment = now()
     if own is not None:
@@ -104,6 +106,8 @@ def snapshot(connection, user) -> dict:
             "SELECT * FROM social_profiles WHERE community = ? AND username <> ? ORDER BY nick_key",
             (community, me),
         ):
+            if row["username"] in hidden:
+                continue
             link = links.get(row["username"])
             state = link["state"] if link else None
             mine = bool(link) and link["requester"] == me
@@ -112,7 +116,7 @@ def snapshot(connection, user) -> dict:
             users.append({
                 "username": row["display_name"],
                 "nickname": row["nickname"],
-                "online": online,
+                "online": friend and online,
                 "isFriend": friend,
                 "requested": mine and state in ("pending", "rejected"),
                 "declined": mine and state == "rejected",
@@ -153,6 +157,8 @@ def _save_nickname(connection, community, me, display_name, value, create):
 
 
 def _ask(connection, community, me, other):
+    if blocked(connection, community, me, other):
+        return
     link = _link(connection, community, me, other)
     if link is not None and link["state"] == "friends":
         return
@@ -184,15 +190,28 @@ def _listening(value):
     return json.dumps(result)
 
 
+def blocked(connection, community, me, other):
+    return connection.execute(
+        "SELECT 1 FROM social_blocks WHERE community=? AND "
+        "((username=? AND target=?) OR (username=? AND target=?))",
+        (community, me, other, other, me)).fetchone()
+
+
 def change(connection, user, payload: dict) -> dict:
     community, me = member(connection, user)
     action = payload.get("action")
     if action in ("create", "nickname"):
         _save_nickname(connection, community, me, user["navidrome_username"],
                        payload.get("nickname"), action == "create")
-        return snapshot(connection, user)
     if _profile(connection, community, me) is None:
         raise SocialError(409, "Primero crea tu perfil social.")
+    connection.execute("UPDATE social_profiles SET account=? WHERE community=? AND username=? AND account IS NULL",
+                       (user["id"], community, me))
+    if action in ("create", "nickname"):
+        return snapshot(connection, user)
+    if action == "music":
+        from . import social_music
+        return social_music.handle(connection, community, me, payload)
     if action in ("presence", "offline"):
         online = action == "presence"
         connection.execute(
@@ -214,6 +233,8 @@ def change(connection, user, payload: dict) -> dict:
         if not other or other == me or _profile(connection, community, other) is None:
             raise SocialError(404, "No se encontró ese perfil.")
         link = _link(connection, community, me, other)
+        if blocked(connection, community, me, other):
+            raise SocialError(403, "Perfil bloqueado.")
         theirs = bool(link) and link["requester"] != me
         if action == "request":
             _ask(connection, community, me, other)
@@ -229,6 +250,8 @@ def change(connection, user, payload: dict) -> dict:
             if not (link and link["state"] == "friends"):
                 raise SocialError(409, "Ese perfil no está en tu lista de amigos.")
             _delete_link(connection, community, me, other)
+            from . import social_music
+            social_music.disconnect(connection, community, me, other)
         else:
             raise SocialError(422, "Acción no válida.")
     return snapshot(connection, user)

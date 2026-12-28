@@ -645,7 +645,7 @@ class ApiTest(ApiFixture):
         self.social("bob", "create", nickname="Sol")
         song = {"title": "Tema", "artist": "A", "playing": True}
         self.social("alice", "presence", listening=song)
-        self.assertEqual((self.seen("bob", "alice")["online"], self.seen("bob", "alice")["listening"]), (True, None))
+        self.assertEqual((self.seen("bob", "alice")["online"], self.seen("bob", "alice")["listening"]), (False, None))
         self.social("bob", "request", target="alice")
         self.assertEqual(self.social("bob", "accept", target="alice")[0], 409)
         self.assertTrue(self.seen("alice", "bob")["incomingRequest"])
