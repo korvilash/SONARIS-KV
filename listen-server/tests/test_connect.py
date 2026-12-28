@@ -117,3 +117,10 @@ class ConnectTest(ApiFixture):
         self.assertIsNone(self.send("Android", **viewer)["rows"])
         self.send("PC", controls=2)
         self.send("Android", status=409, **viewer, **edit)
+
+    def test_tizen_is_scoped_to_account(self):
+        self.send("Tizen", event="tv", controls=2, revision=4, count=2)
+        self.send("iPad", user="bob", action="next", target="Tizen", expected="tv", status=409)
+        for controller in ("Android", "PC", "iPhone", "iPad"):
+            self.send(controller, action="next", target="Tizen", expected="tv")
+            self.assertEqual([cmd["action"] for cmd in self.send("Tizen", event="tv")["commands"]], ["next"])

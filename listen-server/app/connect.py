@@ -31,7 +31,7 @@ class Connect:
         now = monotonic()
         key = label(body.get("id"), 64)
         platform = body.get("platform")
-        if not key or platform not in ("PC", "Android", "iPhone", "iPad"):
+        if not key or platform not in ("PC", "Android", "iPhone", "iPad", "Tizen"):
             raise ValueError
         state = dict(id=key, platform=platform, title=label(body.get("title", "")),
                      event=label(body.get("event", "")), position=seconds(body.get("position", 0)),
