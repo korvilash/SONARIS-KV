@@ -52,3 +52,34 @@ test('tabs and the filter show matching cards and keep counts up to date', () =>
   assert.equal(own.hidden, false);
   assert.equal(community.hidden, true);
 });
+
+test('Duraciones de playlist con horas completas y minutos restantes', () => {
+  for (const [seconds, text] of [[0,'0 min'], [32,'Menos de 1 min'], [3599,'59 min'], [3600,'1 hora'],
+    [3661,'1 hora y 1 min'], [7254,'2 horas'], [8100,'2 horas y 15 min'], [90000,'25 horas']]) {
+    assert.equal(PlaylistsView.duration(seconds), text);
+  }
+});
+
+test('Solo el dueño sube la portada por HTTPS a Navidrome y nunca envía el token a otro servidor', async () => {
+  const calls = [];
+  const client = {
+    username:'Ana', password:'test', serverUrl:'https://nav.test/music',
+    async fetch(url, init) {
+      calls.push({url, init});
+      return {ok:true, json:async()=>({token:'abc',status:'ok'})};
+    }
+  };
+  const playlist = {owner:'ana', id:'a/b'};
+  const photo = new Blob(['jpeg'], {type:'image/jpeg'});
+  await assert.rejects(PlaylistsView.uploadCover(client, {...playlist, owner:'Bob'}, photo), /propietario/);
+  await assert.rejects(PlaylistsView.uploadCover({...client,serverUrl:'http://nav.test'}, playlist, photo), /HTTPS/);
+  await assert.rejects(PlaylistsView.uploadCover(client, playlist, new Blob(['bad'])), /JPG/);
+  assert.equal(calls.length, 0);
+  await PlaylistsView.uploadCover(client, playlist, photo);
+  assert.deepEqual(calls.map(c=>c.url), ['https://nav.test/music/auth/login','https://nav.test/music/api/playlist/a%2Fb/image']);
+  assert.ok(calls.every(c=>c.init.method==='POST' && c.init.redirect==='error' && c.init.credentials==='omit'));
+  assert.equal(calls[1].init.headers['X-ND-Authorization'], 'Bearer abc');
+  assert.equal(calls[1].init.body.get('image').type, 'image/jpeg');
+  client.fetch=async()=>({ok:false,status:403});
+  await assert.rejects(PlaylistsView.uploadCover(client,playlist,photo), /no permite/);
+});

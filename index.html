@@ -263,6 +263,10 @@
   <section id="playlist-editor" class="overlay-panel" aria-label="Editar playlist" hidden>
     <div class="overlay-card">
       <div class="overlay-heading"><h2 id="playlist-editor-title">Crear playlist</h2><button id="playlist-editor-cancel" type="button">Cancelar</button></div>
+      <div id="playlist-cover-row" hidden>
+        <label for="playlist-cover-file">Cambiar portada · recorte cuadrado</label>
+        <input id="playlist-cover-file" type="file" accept="image/*">
+      </div>
       <label for="playlist-name">Nombre</label>
       <input id="playlist-name" type="text" maxlength="120" required>
       <label for="playlist-description">Descripción</label>
@@ -291,7 +295,7 @@
   <script src="js/wrapped-stories.js?v=32"></script>
   <script src="js/wrapped-admin.js?v=9"></script>
   <script src="js/listen-view.js?v=27"></script>
-  <script src="js/playlists-view.js?v=1"></script>
+  <script src="js/playlists-view.js?v=2"></script>
   <script src="js/section-memory.js?v=1"></script>
   <script src="js/search-view.js?v=1"></script>
   <script src="js/qrcode.js?v=1"></script>
@@ -305,7 +309,7 @@
     <div class="sc-content"></div><p role="status"></p>
   </dialog>
   <script src="js/connect.js?v=5"></script>
-  <script src="js/app.js?v=101"></script>
+  <script src="js/app.js?v=102"></script>
   <script src="js/tabs-reveal.js?v=1"></script>
 </body>
 </html>
