@@ -58,7 +58,7 @@ def _adopt(connection, urls):
     for url in urls:
         old = "|".join(identity_key(url, ""))
         if connection.execute("SELECT 1 FROM social_profiles WHERE community = ?", (old,)).fetchone():
-            for table in ("social_profiles", "social_links", "social_blocks", "social_mail", "social_blends"):
+            for table in ("social_profiles", "social_links", "social_blocks", "social_mail", "social_blends", "music_requests"):
                 connection.execute(f"UPDATE OR IGNORE {table} SET community = '' WHERE community = ?", (old,))
 
 
@@ -210,6 +210,9 @@ def change(connection, user, payload: dict) -> dict:
     if action in ("create", "nickname"):
         return snapshot(connection, user)
     if action == "music":
+        if payload.get("op") == "requests":
+            from . import music_requests
+            return music_requests.handle(connection, community, user, payload)
         from . import social_music
         return social_music.handle(connection, community, me, payload)
     if action in ("presence", "offline"):

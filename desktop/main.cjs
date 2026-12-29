@@ -3,7 +3,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require('electron');
 
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -109,7 +109,12 @@ async function startApp() {
   window.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== new URL(appUrl).origin) event.preventDefault();
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/music\.youtube\.com\//i.test(url) && new URL(url).origin === 'https://music.youtube.com') {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
   await window.loadURL(appUrl);
 }
 

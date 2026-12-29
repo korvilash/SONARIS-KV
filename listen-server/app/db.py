@@ -144,6 +144,19 @@ MIGRATIONS = (
             id INTEGER PRIMARY KEY AUTOINCREMENT, community TEXT, owner TEXT,
             members TEXT, week TEXT, tracks TEXT)""",
     )),
+    ("0015_music_requests", (
+        """CREATE TABLE music_requests (
+            id INTEGER PRIMARY KEY, community TEXT NOT NULL, title TEXT NOT NULL,
+            artist TEXT NOT NULL, match_key TEXT NOT NULL, url TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending', handler TEXT, reason TEXT DEFAULT '',
+            song TEXT DEFAULT '', revision INTEGER DEFAULT 1)""",
+        """CREATE UNIQUE INDEX open_request ON music_requests(community,match_key)
+            WHERE status IN ('pending','working')""",
+        """CREATE TABLE request_members (
+            request_id INTEGER REFERENCES music_requests(id), account TEXT NOT NULL,
+            created REAL NOT NULL, unread INTEGER DEFAULT 0, PRIMARY KEY(request_id,account))""",
+        "CREATE INDEX requests_by_user ON request_members(account,unread)",
+    )),
 )
 
 

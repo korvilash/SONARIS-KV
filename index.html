@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <title>Sonaris-KV</title>
-  <link rel="stylesheet" href="styles.css?v=116">
+  <link rel="stylesheet" href="styles.css?v=117">
   <link rel="stylesheet" href="wrapped-show.css?v=17">
   <script src="js/boot.js?v=1"></script>
 </head>
@@ -186,6 +186,7 @@
       </div>
       <div class="player-extras">
         <button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button>
+        <button id="sound-open" type="button" aria-label="Ajustes de audio">Audio</button>
         <div class="volume-control">
           <button id="volume-mute" class="player-mode" type="button" aria-label="Silenciar" aria-pressed="false">
             <svg class="player-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -295,9 +296,15 @@
   <script src="js/subsonic-api.js?v=12"></script>
   <script src="js/lyrics.js?v=5"></script>
   <script src="js/listen.js?v=19"></script>
-  <script src="js/player.js?v=33"></script>
+  <dialog id="sound-dialog">
+    <form method="dialog"><button>Cerrar</button></form>
+    <h2>Ajustes de audio</h2><div id="sound-body"></div>
+  </dialog>
+  <script src="js/audio-settings.js?v=1"></script>
+  <script src="js/audio-mix.js?v=1"></script>
+  <script src="js/player.js?v=34"></script>
   <script src="js/ritmo.js?v=11"></script>
-  <script src="js/social-music.js?v=5"></script>
+  <script src="js/social-music.js?v=6"></script>
   <script src="js/social.js?v=4"></script>
   <script src="js/wrapped-theme.js?v=1"></script>
   <script src="js/wrapped-card.js?v=16"></script>

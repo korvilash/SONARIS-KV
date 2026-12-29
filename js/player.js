@@ -3,6 +3,27 @@
 
   var audio = document.createElement('audio');
   audio.preload = 'none';
+  var mix = root.SonarisMix;
+  var bindings = [];
+  function onAudio(event, listener) {
+    bindings.push([event, listener]);
+    audio.addEventListener(event, listener);
+  }
+  function swapAudio(nextAudio) {
+    var old = audio;
+    audio = nextAudio;
+    audio.muted = old.muted;
+    bindings.forEach(function (pair) {
+      old.removeEventListener(pair[0], pair[1]);
+      audio.addEventListener(pair[0], pair[1]);
+    });
+    if (old.parentNode) old.parentNode.replaceChild(audio, old);
+    if (root.SonarisDiagnostic) root.SonarisDiagnostic.attachAudio(audio);
+  }
+  if (mix) {
+    onAudio('seeking', mix.cancel);
+    onAudio('pause', function () { if (!audio.ended) mix.cancel(); });
+  }
   var bar = document.getElementById('player-bar');
   var title = document.getElementById('player-title');
   var artist = document.getElementById('player-artist');
@@ -73,8 +94,8 @@
   var connectStartedAt = 0;
   var connectPlaying = false;
   var connectWaiting = false;
-  audio.addEventListener('playing', function () { connectPlaying = true; });
-  audio.addEventListener('pause', function () { connectPlaying = false; });
+  onAudio('playing', function () { connectPlaying = true; });
+  onAudio('pause', function () { connectPlaying = false; });
   // Listen guarda totales acumulados. Navidrome mantiene su reloj y umbral propios.
   var activeSeconds = 0;
   var activePosition = null;
@@ -546,7 +567,13 @@
 
   function loadAudio(compatibilityStream) {
     loaded = true;
-    audio.src = currentApi.streamUrl(currentTrack.id, compatibilityStream ?
+    var overlap = mix && mix.prepare(audio, currentTrack, swapAudio, !synchronizedPlayback && !deferredStart);
+    if (overlap) {
+      activeSeconds = overlap;
+      listenedSeconds = overlap;
+      connectPlaying = true;
+      connectStartedAt = Date.now() - overlap * 1000;
+    } else audio.src = currentApi.streamUrl(currentTrack.id, compatibilityStream ?
       { format: 'mp3', maxBitRate: 320 } : undefined);
     audio.volume = volume;
     startPending = Boolean(synchronizedPlayback);
@@ -560,7 +587,8 @@
         applySyncStart();
         if (!synchronizedPlayback.isPlaying) audio.pause();
       }
-      startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : 0);
+      startPlaybackClock(synchronizedPlayback ? synchronizedPlayback.positionSeconds : overlap || 0);
+      if (overlap) trackHadSeek = false;
       reportNowPlaying();
       setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
       transcodeButton.hidden = true;
@@ -594,6 +622,7 @@
 
   var queueRevision = 0;
   function notifyQueue() {
+    if (mix && !audio.ended) mix.cancel();
     queueRevision += 1;
     if (queueListener) queueListener(pendingQueue.map(function (entry) { return entry.track; }), -1);
   }
@@ -1167,6 +1196,7 @@
   }
 
   function stop() {
+    if (mix) mix.cancel();
     saveListenTime();
     playbackGeneration += 1;
     syncRef = null;
@@ -1201,7 +1231,13 @@
     notifyQueue();
   }
 
-  audio.addEventListener('timeupdate', function () {
+  onAudio('timeupdate', function () {
+    if (mix && loaded && currentTrack) {
+      var ready = !playbackLocked && !synchronizedPlayback && repeat !== 'one' && pendingQueue.length;
+      mix.tick(audio, currentTrack, ready ? pendingQueue[0].track : null, function (track) {
+        return currentApi.streamUrl(track.id);
+      });
+    }
     if (loaded) updateProgress(audio.currentTime, audio.duration);
     followHost();
   });
@@ -1209,7 +1245,7 @@
   function syncPlayButton() {
     if (loaded) setPlayButton(!audio.paused);
   }
-  audio.addEventListener('play', function () {
+  onAudio('play', function () {
     // Dar a play tras acabar la última canción reanuda el mismo <audio> desde 0:00;
     // sin una pista nueva se reutilizaban el scrobble y el «now playing» ya enviados.
     if (trackFinished && currentTrack) {
@@ -1223,19 +1259,20 @@
     }
     syncPlayButton();
   });
-  audio.addEventListener('loadedmetadata', applySyncStart);
+  onAudio('loadedmetadata', applySyncStart);
   if (root.addEventListener) root.addEventListener('pagehide', saveListenTime);
-  audio.addEventListener('pause', function () {
+  onAudio('pause', function () {
     saveListenTime();
     if (syncRef) setSyncRate(1);
     syncPlayButton();
   });
-  audio.addEventListener('ended', function () {
+  onAudio('ended', function () {
     maybeScrobble(audio.currentTime, audio.duration, true);
     finishTrack();
   });
-  audio.addEventListener('error', function () {
+  onAudio('error', function () {
     if (!currentTrack || !loaded) return;
+    if (mix && mix.fallback()) { loadAudio(fallbackUsed); return; }
     var code = audio.error ? audio.error.code : 0;
     if (!fallbackUsed && (code === 3 || code === 4)) {
       fallbackUsed = true;
