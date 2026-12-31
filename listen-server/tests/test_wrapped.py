@@ -200,6 +200,26 @@ class WrappedTasteTest(unittest.TestCase):
             self.assertNotEqual(album_key(name), album_key("Nitrous"))
         self.assertTrue(album_key("Deluxe"))
 
+    def test_replaced_album_uses_current_catalog_even_for_older_period(self):
+        from app.main import history
+        library_file(self.music, [
+            {"title": "Intro", "artist": "Ana", "album": "Nitrous Deluxe", "year": 2024},
+        ])
+        self.listen("Intro", "Ana", "Nitrous Deluxe", day=1)
+        self.listen("Intro", "Ana", "Nitrous", times=3, track_id="old", day=2)
+        self.listen("Intro", "Luis", "Nitrous", day=2)
+        result = self.wrapped()
+        self.assertEqual(result["top_albums"][0]["name"], "Nitrous Deluxe")
+        self.assertEqual(result["top_albums"][0]["listen_count"], 4)
+        self.assertEqual(result["top_tracks"][0]["album"], "Nitrous Deluxe")
+        self.assertEqual(result["top_albums"][1]["name"], "Nitrous")
+        with db.connect(self.path) as conn:
+            rows = history(conn, "u", "all_time", None, 10, None)
+            self.assertEqual({r["album"] for r in rows if r["artist"] == "Ana"}, {"Nitrous Deluxe"})
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM listens WHERE track_id='old'").fetchone()[0], 3)
+            album = stats.ranking(conn, "u", "albums", datetime(2026, 3, 2, tzinfo=timezone.utc), datetime(2026, 3, 3, tzinfo=timezone.utc), 1)[0]
+            self.assertEqual((album["name"], album["listen_count"]), ("Nitrous Deluxe", 3))
+
     def test_history_and_rankings(self):
         library_file(self.music, [
             {"title": "Intro", "artist": "Ana", "album": "Nitrous Deluxe", "year": 2024},

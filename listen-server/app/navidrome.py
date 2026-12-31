@@ -17,7 +17,7 @@ UNKNOWN_PREFIX = "externo:"
 SAME_PLAY = timedelta(seconds=10)
 
 
-def twin(connection, user_id, title, artist, started_at, source=None):
+def twin(connection, user_id, title, artist, started_at, source=None, *, album=None):
     """La misma reproducción ya guardada por otra vía."""
     sql = ("SELECT id FROM listens WHERE user_id = ? AND title = ? AND artist = ? "
            "AND started_at BETWEEN ? AND ?")
@@ -25,7 +25,21 @@ def twin(connection, user_id, title, artist, started_at, source=None):
     if source:
         sql += " AND source = ?"
         values.append(source)
-    return connection.execute(sql + " LIMIT 1", values).fetchone()
+    match = connection.execute(sql + " LIMIT 1", values).fetchone()
+    if match is not None or not album:
+        return match
+    # El fundido puede durar 12 s y ListenBrainz trunca la hora al segundo.
+    # Solo entre vías distintas, con título, artista y álbum coincidentes.
+    delta = timedelta(seconds=13)
+    for row in connection.execute(
+        "SELECT id, album FROM listens WHERE user_id=? AND title=? AND artist=? "
+        "AND source=? AND started_at BETWEEN ? AND ? ORDER BY started_at DESC",
+        (user_id, title, artist, source or "progress",
+         db.to_db(started_at - delta), db.to_db(started_at + delta)),
+    ):
+        if artists.album_key(row["album"]) == artists.album_key(album):
+            return row
+    return None
 
 
 def unknown_id(title, artist, album) -> str:
@@ -80,7 +94,7 @@ def store(connection, user_id, listen):
         return
     title, artist, album = listen["title"], listen["artist"], listen["album"]
     artists.remember(connection, user_id, artist, listen["main_artist"])
-    if twin(connection, user_id, title, artist, listen["started_at"]):
+    if twin(connection, user_id, title, artist, listen["started_at"], album=album):
         return
     known = connection.execute(
         "SELECT track_id, artist_id, album_id FROM listens "

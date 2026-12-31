@@ -14,7 +14,7 @@ import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from . import accounts, artists, db, debuts, editions, navidrome, navidrome_login, ritmo, schemas, stats, social, waves
+from . import accounts, artists, db, debuts, editions, library, navidrome, navidrome_login, ritmo, schemas, stats, social, waves
 from .connect import Connect
 from .config import cors_origins
 from .identity import identity_key, normalize_navidrome_identity
@@ -150,7 +150,8 @@ def create_scrobble(connection, user_id, listen, *, progress=False):
         navidrome.adopt_track(connection, user_id, listen)
     artists.remember(connection, user_id, listen["artist"], listen["main_artist"])
     forwarded = navidrome.twin(
-        connection, user_id, listen["title"], listen["artist"], listen["started_at"], navidrome.SOURCE
+        connection, user_id, listen["title"], listen["artist"], listen["started_at"], navidrome.SOURCE,
+        album=listen["album"] if progress else None,
     )
     if forwarded:
         # Los datos de Sonaris KV son más completos: sustituyen a los reenviados.
@@ -194,7 +195,12 @@ def history(connection, user_id, period, before, limit, cursor) -> list:
         f"SELECT * FROM listens WHERE {where} ORDER BY started_at DESC, id DESC LIMIT ?",
         parameters + [limit],
     )
-    return [listen_json(row) for row in rows]
+    items = [listen_json(row) for row in rows]
+    if items and library.load().album_names:
+        current = stats.identify(connection, user_id)
+        for item in items:
+            current(item)
+    return items
 
 
 def wrapped_state(connection, user) -> dict:

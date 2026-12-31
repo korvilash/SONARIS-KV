@@ -155,6 +155,15 @@
   var armedConfirm = '';
   function rankingMatch(kind, item) {
     if (!api) return Promise.resolve(null);
+    if (kind === 'albums' && item.album_id) {
+      return api.getAlbum(item.album_id).then(function (album) {
+        if (album && album.id && album.coverArt) return album;
+        return searchRanking(kind, item);
+      }, function () { return searchRanking(kind, item); });
+    }
+    return searchRanking(kind, item);
+  }
+  function searchRanking(kind, item) {
     var name = kind === 'tracks' ? item.title : item.name;
     var text = kind === 'artists' ? name : name + ' ' + item.artist;
     var key = api.serverUrl + '\n' + text;

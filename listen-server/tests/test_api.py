@@ -166,6 +166,20 @@ class ApiTest(ApiFixture):
             self.forward(user=user)
             self.assertEqual([r["listened_seconds"] for r in self.stored(user)], [310])
 
+    def test_overlap_forwarded_on_either_side_of_transition(self):
+        path = "/api/v1/scrobbles/progress"
+        self.forward(1740823212)
+        self.call(path, event(listened_seconds=30), "alice")
+        self.call(path, event(listened_seconds=30), "bob")
+        self.forward(1740823188, user="bob")
+        for user in ("alice", "bob"):
+            self.call(path, event(listened_seconds=93), user)
+            self.assertEqual([r["listened_seconds"] for r in self.stored(user)], [93])
+        self.forward(1740823212, user="bob", release_name="Other")
+        self.assertEqual(len(self.stored("bob")), 2)
+        self.forward(1740823500)
+        self.assertEqual(len(self.stored()), 2)
+
     def test_short_forward_cannot_bypass_thirty_seconds(self):
         self.forward(additional_info={"duration_ms": 40000})
         self.assertEqual(self.stored(), [])

@@ -102,9 +102,23 @@ def identify(connection, user_id: str, *, wrapped=False):
     connection.create_function("album_artist_of", 4, album_artist_of)
 
     def current(item):
+        if "title" not in item:
+            # Una edición retirada puede seguir siendo la última del período.
+            # Solo cambiar la presentación si el catálogo identifica un único álbum.
+            ids = [aid for aid in by_album.get(album_key(item["album"]), ())
+                   if aid in catalog.album_names and
+                   fold(catalog.album_artist(aid, known)) == fold(item["artist"])]
+            if len(ids) == 1:
+                item["album_id"] = ids[0]
+                item["name"] = item["album"] = catalog.album_names[ids[0]]
+            return item
         found = catalog.song(item["title"], item["album"], main_of(item["artist"], None), known)
         if found:
             item["track_id"] = found[0]
+            if found[1] in catalog.album_names:
+                item["album"] = catalog.album_names[found[1]]
+                if "album_id" in item:
+                    item["album_id"] = found[1]
         return item
 
     return current
@@ -125,7 +139,7 @@ def ranking(connection, user_id: str, kind: str, start, end, limit: int, offset:
     for row in rows:
         item = {name: row[index] for index, name in enumerate(names)}
         item["listen_count"], item["listened_seconds"] = row[len(selected)], row[len(selected) + 1]
-        result.append(current(item) if kind == "tracks" else item)
+        result.append(current(item) if kind in ("tracks", "albums") else item)
     return result
 
 

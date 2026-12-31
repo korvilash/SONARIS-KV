@@ -567,8 +567,11 @@
 
   function loadAudio(compatibilityStream) {
     loaded = true;
+    var previousAudio = audio;
+    var generation = playbackGeneration;
     var overlap = mix && mix.prepare(audio, currentTrack, swapAudio, !synchronizedPlayback && !deferredStart);
-    if (overlap) {
+    var adopted = previousAudio !== audio && !audio.paused;
+    if (adopted) {
       activeSeconds = overlap;
       listenedSeconds = overlap;
       connectPlaying = true;
@@ -582,7 +585,9 @@
       setMessage('');
       return;
     }
-    audio.play().then(function () {
+    var source = audio;
+    (adopted ? Promise.resolve() : audio.play()).then(function () {
+      if (generation !== playbackGeneration || source !== audio || !loaded) return;
       if (synchronizedPlayback) {
         applySyncStart();
         if (!synchronizedPlayback.isPlaying) audio.pause();
@@ -593,7 +598,9 @@
       setPlayButton(!synchronizedPlayback || synchronizedPlayback.isPlaying);
       transcodeButton.hidden = true;
       setMessage('');
-    }).catch(showPlaybackError);
+    }).catch(function (error) {
+      if (generation === playbackGeneration && source === audio) showPlaybackError(error);
+    });
   }
 
   function updateTrackDisplay(track) {

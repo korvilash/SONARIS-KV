@@ -50,7 +50,7 @@
     if (ctx && ctx.state !== 'running') ctx.resume().catch(function () {});
   }
   function prepare(audio, track, swap, eligible) {
-    if (incoming && incoming.id === track.id && main.audio.ended && incoming.audio.currentTime > 0 &&
+    if (incoming && incoming.id === track.id && main.audio.ended && incoming.started &&
         !incoming.audio.paused && !incoming.audio.error && eligible) {
       var previous = main;
       main = incoming;
@@ -103,9 +103,16 @@
       other.onerror = abort;
       interval = setInterval(function () {
         if (incoming !== deck) return;
-        if (audio.ended) return cancel();
+        // El reloj puede llegar al final antes del evento ended. El reproductor
+        // todavía necesita esta fuente para adoptar la pista sin recargarla.
+        if (audio.ended) {
+          clearInterval(interval);
+          deck.gain.gain.value = 1;
+          return;
+        }
         var left = audio.duration - audio.currentTime;
-        if (audio.paused || audio.seeking || audio.readyState < 3 || left > seconds + 4) return cancel();
+        if (audio.paused || audio.seeking || left > seconds + 4) return cancel();
+        if (audio.readyState < 3 && !deck.started) return;
         if (left > seconds) return;
         if (!deck.started) {
           if (left < .25) return cancel();

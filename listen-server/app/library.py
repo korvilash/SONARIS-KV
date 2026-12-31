@@ -18,6 +18,7 @@ VARIOUS = {"variousartists", "variosartistas", "va"}
 
 class Library:
     def __init__(self, rows=()):
+        self.album_names = {}
         self.songs = {}  # (título, álbum) -> [(artista principal, ID, álbum de Navidrome, nombre exacto)]
         self.albums = {}  # álbum de Navidrome -> (nombre, artista del álbum, primeros artistas)
         self.by_id = {}  # ID -> año de publicación y géneros
@@ -34,6 +35,8 @@ class Library:
             except (ValueError, KeyError, TypeError, AttributeError):
                 first = None
             first = main_artist(artist or "", first)
+            if album_id and album:
+                self.album_names[album_id] = album
             self.songs.setdefault((fold(title or ""), album_key(album)), []).append((first, song_id, album_id, fold(album or "")))
             self.albums.setdefault(album_id, (album_key(album), album_artist or "", Counter()))[2][first] += 1
 

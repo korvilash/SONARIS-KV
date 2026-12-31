@@ -38,6 +38,8 @@ test('crossfade skips albums and promotes only the matching playing source', () 
   f.created[0].currentTime = 2.5;
   f.run();
   f.a.ended = true;
+  f.run(); // El intervalo se adelanta al evento ended.
+  assert.equal(f.created[0].paused, false);
   let next;
   assert.equal(f.mix.prepare(f.a, { id: 2 }, a => { next = a; }, true), 2.5);
   assert.equal(next, f.created[0]);
