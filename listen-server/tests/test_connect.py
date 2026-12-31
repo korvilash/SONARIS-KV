@@ -69,12 +69,12 @@ class ConnectTest(ApiFixture):
         for stamp in ("2025-11-28T23:59:59Z", "2025-11-29T00:00:00Z",
                       "2025-12-19T23:59:59Z", "2025-12-20T00:00:00Z"):
             key = str(uuid4())
-            for total, token in [(29, self.tokens["alice"]), (30, self.tokens["alice"]),
+            for total, token in [(149, self.tokens["alice"]), (150, self.tokens["alice"]),
                                  (150, other), (45, self.tokens["alice"]), (150, other), (180, other)]:
                 body = event(event_id=key, started_at=stamp, scrobbled_at="2026-01-03T00:00:00Z",
                              listened_seconds=total)
                 code, _, _ = self.call("/api/v1/scrobbles/progress", body, token=token)
-                self.assertEqual(code, 422 if total < 30 else 201 if total == 30 else 200)
+                self.assertEqual(code, 422 if total < 150 else 201 if total == 150 and token == self.tokens["alice"] else 200)
         with db.connect(self.path) as conn:
             self.assertEqual(tuple(conn.execute("SELECT count(*),sum(listened_seconds) FROM listens").fetchone()), (4, 720))
             for year in (2025, 2026):

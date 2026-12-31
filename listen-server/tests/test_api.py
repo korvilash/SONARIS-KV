@@ -131,14 +131,14 @@ class ApiTest(ApiFixture):
 
     def test_progress_threshold_totals_and_wrapped(self):
         path = "/api/v1/scrobbles/progress"
-        self.assertEqual(self.call(path, event(listened_seconds=29), "alice")[0], 422)
+        self.assertEqual(self.call(path, event(duration_seconds=60, listened_seconds=29), "alice")[0], 422)
         self.assertEqual(self.stored(), [])
         for seconds in (30, 45, 60, 120, 120, 75):
-            status, body, _ = self.call(path, event(listened_seconds=seconds), "alice")
+            status, body, _ = self.call(path, event(duration_seconds=60, listened_seconds=seconds), "alice")
             self.assertEqual(status, 201 if seconds == 30 else 200, body)
-        self.call(path, event(listened_seconds=45), "bob")
-        self.call(path, event(track_id="different", listened_seconds=200), "alice")
-        self.call(path, event(started_at="2025-03-01T09:00:00Z", listened_seconds=240), "alice")
+        self.call(path, event(duration_seconds=60, listened_seconds=45), "bob")
+        self.call(path, event(duration_seconds=60, track_id="different", listened_seconds=200), "alice")
+        self.call(path, event(duration_seconds=60, started_at="2025-03-01T09:00:00Z", listened_seconds=240), "alice")
         self.assertEqual([r["listened_seconds"] for r in self.stored()], [120])
         self.assertEqual([r["listened_seconds"] for r in self.stored("bob")], [45])
         with db.connect(self.path) as connection:
@@ -159,7 +159,7 @@ class ApiTest(ApiFixture):
         path = "/api/v1/scrobbles/progress"
         self.forward()
         self.call(path, event(listened_seconds=160), "alice")
-        self.call(path, event(listened_seconds=30), "bob")
+        self.call(path, event(listened_seconds=150), "bob")
         self.forward(user="bob")
         for user in ("alice", "bob"):
             self.call(path, event(listened_seconds=310), user)
@@ -169,20 +169,20 @@ class ApiTest(ApiFixture):
     def test_overlap_forwarded_on_either_side_of_transition(self):
         path = "/api/v1/scrobbles/progress"
         self.forward(1740823212)
-        self.call(path, event(listened_seconds=30), "alice")
-        self.call(path, event(listened_seconds=30), "bob")
+        self.call(path, event(listened_seconds=150), "alice")
+        self.call(path, event(listened_seconds=150), "bob")
         self.forward(1740823188, user="bob")
         for user in ("alice", "bob"):
-            self.call(path, event(listened_seconds=93), user)
-            self.assertEqual([r["listened_seconds"] for r in self.stored(user)], [93])
+            self.call(path, event(listened_seconds=193), user)
+            self.assertEqual([r["listened_seconds"] for r in self.stored(user)], [193])
         self.forward(1740823212, user="bob", release_name="Other")
         self.assertEqual(len(self.stored("bob")), 2)
         self.forward(1740823500)
         self.assertEqual(len(self.stored()), 2)
 
-    def test_short_forward_cannot_bypass_thirty_seconds(self):
+    def test_short_forward_and_progress_share_one_listen(self):
         self.forward(additional_info={"duration_ms": 40000})
-        self.assertEqual(self.stored(), [])
+        self.assertEqual([r["listened_seconds"] for r in self.stored()], [20])
         self.call("/api/v1/scrobbles/progress", event(duration_seconds=40, listened_seconds=30), "alice")
         self.assertEqual([r["listened_seconds"] for r in self.stored()], [30])
 
@@ -218,13 +218,13 @@ class ApiTest(ApiFixture):
 
     def test_tracks_over_twenty_minutes_are_not_stored_or_counted(self):
         long = event("00000000-0000-4000-8000-000000000001", title="Mix",
-                     duration_seconds=1201, listened_seconds=240)
+                     duration_seconds=1201, listened_seconds=601)
         status, content = self.call("/api/v1/scrobbles", long, user="alice")[:2]
         self.assertEqual((status, content["ignored"]), (200, True))
         self.assertEqual(self.forward(additional_info={"duration_ms": 1201000})[0], 200)
         self.assertEqual(self.call("/api/v1/me/history", user="alice")[1], [])
         limit = event("00000000-0000-4000-8000-000000000002",
-                      duration_seconds=1200, listened_seconds=240)
+                      duration_seconds=1200, listened_seconds=600)
         self.assertEqual(self.call("/api/v1/scrobbles", limit, user="alice")[0], 201)
         # Una guardada por un servidor anterior sigue en la base, pero no cuenta.
         with db.connect(self.path) as connection:

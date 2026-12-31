@@ -50,9 +50,9 @@ sonaris-listen add-url --username "usuario" --navidrome-server "http://192.168.1
 Los dispositivos ya emparejados con esa dirección pasan a tu cuenta si todavía
 no tenían escuchas; dos historiales con escuchas no se unen.
 
-Sonaris envía la escucha tras 30 segundos de audio y actualiza el total cada
+Sonaris envía la escucha al escuchar la mitad de la canción y actualiza el total cada
 15 segundos de reproducción, al pausar, al terminar y al cambiar de canción.
-Navidrome conserva su umbral de la mitad de la canción o cuatro minutos. Si el servidor no está disponible, queda en la cola del
+Sonaris avisa a Navidrome al alcanzar ese mismo 50 %. Si el servidor no está disponible, queda en la cola del
 dispositivo y se reintenta.
 
 ## Entrar sin código
@@ -95,8 +95,8 @@ ListenBrainz**). Activa también el scrobble en cada app.
 
 - Cuenta desde que se activa; no recupera escuchas anteriores.
 - Lo escuchado en Sonaris KV no se duplica.
-- Navidrome no envía el tiempo escuchado: se anota el mínimo que cuenta
-  (`min(50%, 240 s)`). Si la estimación no llega a 30 segundos, Listen espera el envío directo.
+- Navidrome no envía el tiempo escuchado. Listen estima la mitad de la duración
+  hasta recibir el tiempo real de Sonaris.
 - La variable es global: ese Navidrome deja de poder usar el ListenBrainz oficial.
 - Navidrome debe poder llegar a Sonaris Listen (misma red, VPN o túnel).
 
@@ -311,7 +311,7 @@ Todos los endpoints de usuario requieren `Authorization: Bearer <token>`.
 | `POST /api/v1/login` | Comprueba la sesión en Navidrome (`salt`, `token`) y devuelve un token de Listen. |
 | `GET /api/v1/me` | Identidad Navidrome asociada al token actual. |
 | `POST /api/v1/scrobbles` | Registro de clientes anteriores. |
-| `POST /api/v1/scrobbles/progress` | Total acumulado desde 30 segundos. Solo aumenta el tiempo del mismo evento, perfil, pista e inicio. |
+| `POST /api/v1/scrobbles/progress` | Total acumulado desde el 50 % de la duración. Solo aumenta el tiempo del mismo evento, perfil, pista e inicio. |
 | `GET /1/validate-token`, `POST /1/submit-listens` | Compatibles con ListenBrainz, para Navidrome (`Authorization: Token <token>`). |
 | `GET /api/v1/me/history?period=this_month&limit=50&cursor=...` | Historial paginado. |
 | `GET /api/v1/me/stats?period=all_time` | Totales y serie diaria. |
@@ -400,8 +400,8 @@ Ejemplo mínimo del cuerpo de `POST /api/v1/scrobbles`:
 }
 ```
 
-La ruta antigua valida que la duración y el tiempo escuchado cumplan el umbral
-`min(50% de la duración, 240 segundos)` y exige timestamps con zona horaria.
+La ruta antigua valida que la duración y el tiempo escuchado cumplan el umbral del
+50 % de la duración y exige timestamps con zona horaria.
 `(user_id, event_id)` es único: reintentar un envío devuelve el registro
 existente; otro ciclo de reproducción obtiene otro `event_id`.
 
