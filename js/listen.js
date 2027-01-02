@@ -675,6 +675,9 @@
         cursor: cursor
       });
     },
+    getPassport: function (period) {
+      return query('/api/v1/me/passport', { period: period || 'all_time' });
+    },
     getStats: function (period) {
       return query('/api/v1/me/stats', { period: period || 'all_time' });
     },

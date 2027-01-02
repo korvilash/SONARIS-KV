@@ -52,7 +52,7 @@ def _get(path: str, **parameters) -> dict:
                 raise
 
 
-def lookup(name: str, titles: set, get=_get):
+def lookup(name: str, titles: set, get=_get, countries=None):
     """(año de debut, año del último álbum o 0), o None si no se puede asegurar que es el mismo artista.
 
     `titles`: discos y canciones suyos que conocemos, ya pasados por release_key()."""
@@ -84,6 +84,9 @@ def lookup(name: str, titles: set, get=_get):
             if not groups or offset >= page.get("release-group-count", 0):
                 break
         if matches and first:
+            country = artist.get("country")
+            if countries is not None and isinstance(country, str) and re.fullmatch("[A-Z]{2}", country):
+                countries.append(country)
             return first, latest
     return None
 
@@ -113,7 +116,7 @@ def outdated(connection) -> set:
         (limit,))}
 
 
-def save(path, key: str, name: str, year, state: str, latest=None):
+def save(path, key: str, name: str, year, state: str, latest=None, country=None):
     moment = db.to_db(db.now())
     with db.connect(path) as connection:
         if state != "ok":
@@ -124,8 +127,8 @@ def save(path, key: str, name: str, year, state: str, latest=None):
             if kept.rowcount:
                 return
         connection.execute(
-            "INSERT OR REPLACE INTO artist_debuts (artist_key, name, year, status, checked_at, latest_year) "
-            "VALUES (?, ?, ?, ?, ?, ?)", (key, name, year, state, moment, latest))
+            "INSERT OR REPLACE INTO artist_debuts (artist_key, name, year, status, checked_at, latest_year, country) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)", (key, name, year, state, moment, latest, country))
 
 
 def resolve(path, wanted: dict, get=_get, report=None) -> int:
@@ -133,7 +136,8 @@ def resolve(path, wanted: dict, get=_get, report=None) -> int:
     found, failures = 0, 0
     for key, (name, titles) in wanted.items():
         try:
-            year, latest = lookup(name, titles, get) or (None, None)
+            countries = []
+            year, latest = lookup(name, titles, get, countries) or (None, None)
         except (OSError, ValueError) as error:
             save(path, key, name, None, "error")
             failures += 1
@@ -143,7 +147,7 @@ def resolve(path, wanted: dict, get=_get, report=None) -> int:
             continue
         failures = 0
         found += year is not None
-        save(path, key, name, year, "ok" if year else "unknown", latest)
+        save(path, key, name, year, "ok" if year else "unknown", latest, countries[0] if countries else "")
         if report:
             report(name, year)
     return found

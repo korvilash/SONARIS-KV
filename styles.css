@@ -4729,3 +4729,9 @@ button.sc-open.sc-open {
 #sound-dialog form { float: right; }
 #sound-dialog::backdrop { background: #000a; }
 .request-entry a { color: #9af4c5; text-decoration: underline; }
+
+.music-card img.fan-banner { width: 100%; height: auto; aspect-ratio: 3; object-fit: cover; margin: .75rem 0; }
+.listen-passport:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1rem; margin-block: 1rem; }
+.listen-passport > h3,.listen-passport > p { grid-column: 1/-1; }
+.listen-stamp { padding: 1.2rem; background: linear-gradient(130deg,#1d3740,#212034); color: #fff; border: 2px dashed #85dec0; border-radius: 22px; overflow-wrap: anywhere; }
+.listen-stamp strong { color: #98f3cf; font-size: 1.3em; }

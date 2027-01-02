@@ -222,7 +222,7 @@ def handle(c, group, me, p):
     if op == "card":
         info = json.loads(target["music"])
         return dict(nickname=target["nickname"], avatar=info.get("avatar"), bio=info.get("bio", ""),
-                    banner=info.get("banner", 0))
+                    banner=info.get("banner", 0), photo=info.get("photo"), header=info.get("header"))
     require(private, "Necesitas una amistad confirmada.", 403)
     if op == "profile":
         info = json.loads(target["music"])
@@ -264,6 +264,10 @@ def handle(c, group, me, p):
         require(p.get("avatar") in AVATARS and p.get("banner") in (0, 1, 2, 3))
         pins = p.get("pins", [])
         require(isinstance(pins, list) and len(pins) <= 3)
+        from .community import picture
+        for key, limit in (("photo", 12000), ("header", 32000)):
+            if key in p:
+                profile[key] = picture(p[key], limit)
         profile.update(avatar=p["avatar"], banner=p["banner"], bio=text(p.get("bio")),
                        pins=[text(pin, 30) for pin in pins])
         if "song" in p:
@@ -320,7 +324,7 @@ def handle(c, group, me, p):
             if n != me and not friends(c, group, me, n):
                 continue
             uid = r["account"]
-            card = dict(name=n, nickname=r["nickname"], avatar=json.loads(r["music"]).get("avatar"))
+            card = dict(name=n, nickname=r["nickname"], avatar=json.loads(r["music"]).get("photo") or json.loads(r["music"]).get("avatar"))
             if uid and op == "charts":
                 card.update(metrics(c, uid, period))
             if uid and op == "home" and n != me:

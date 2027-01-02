@@ -395,6 +395,36 @@
         refreshData(settings);
       }));
       add(toolbar);
+      var travel = listenNode('button', 'secondary-button', 'Pasaporte musical');
+      var passport = listenNode('section', 'listen-passport');
+      travel.setAttribute('aria-expanded', 'false');
+      passport.hidden = true;
+      add(travel);
+      add(passport);
+      travel.onclick = function () {
+        passport.hidden = !passport.hidden;
+        travel.setAttribute('aria-expanded', String(!passport.hidden));
+        if (passport.hidden) return;
+        passport.textContent = 'Buscando países de tus artistas…';
+        SonarisListen.getPassport(listenPeriod).then(function (data) {
+          passport.textContent = '';
+          var regions = typeof Intl !== 'undefined' && Intl.DisplayNames && new Intl.DisplayNames(['es'], { type: 'region' });
+          var codes = Object.keys(data.stamps);
+          passport.appendChild(listenNode('h3', '', 'Pasaporte musical · ' + codes.length + (codes.length === 1 ? ' país' : ' países')));
+          if (data.missing) passport.appendChild(listenNode('p', '', 'Artistas sin país confirmado en MusicBrainz · ' + data.missing));
+          codes.forEach(function (code) {
+            var stamp = listenNode('article', 'listen-stamp');
+            stamp.appendChild(listenNode('strong', '', code + ' · ' + (regions ? regions.of(code) : '')));
+            var entries = data.stamps[code];
+            stamp.appendChild(listenNode('p', '', entries.slice(0, 5).map(function (a) {
+              return a.name + ' (' + a.plays + ')';
+            }).join(' · ')));
+            if (entries.length > 5) stamp.appendChild(listenNode('small', '', 'Y ' + (entries.length - 5) + ' artistas más'));
+            passport.appendChild(stamp);
+          });
+        }).catch(function () { passport.textContent = 'No se pudo cargar el pasaporte. Comprueba la versión de Listen.'; });
+      };
+
 
       var extra = highlights(summary, new Date());
       var hero = listenNode('section', 'scrobble-hero');

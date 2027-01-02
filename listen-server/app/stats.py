@@ -258,7 +258,19 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
     total = sum(value[0] for value in months.values())
     seconds = sum(value[1] for value in months.values())
     taste, pending = _taste(connection, user_id, where, parameters, numbers, total, seconds, until, year)
+    artists = ranking(connection, user_id, "artists", start, until, 10, wrapped=True)
+    ticket = None
+    if artists:
+        winner = artists[0]
+        row = connection.execute(
+            f"SELECT title,artist_id,count(*),sum(listened_seconds),max(started_at) FROM listens "
+            f"WHERE {where} AND {MAIN_ARTIST}=? GROUP BY fold_of(title),album_key(album) "
+            "ORDER BY 3 DESC,4 DESC,fold_of(title),album_key(album) LIMIT 1",
+            parameters + [winner["name"]]).fetchone()
+        if row:
+            ticket = dict(winner, song=row[0], artist_id=row[1])
     return {
+        "artist_ticket": ticket,
         **numbers,
         **taste,
         "pending_debuts": pending,
@@ -273,7 +285,7 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
         "listened_seconds": seconds,
         "top_tracks": top_tracks,
         **playlist,
-        "top_artists": ranking(connection, user_id, "artists", start, until, 10, wrapped=True),
+        "top_artists": artists,
         "top_albums": ranking(connection, user_id, "albums", start, until, 20, wrapped=True),
         "monthly": [
             {
@@ -284,3 +296,30 @@ def wrapped(connection, user_id: str, year: int, start: datetime = None, end: da
             for key in month_range(year, sorted(months))
         ],
     }
+
+
+def passport(c, uid, period):
+    where, args = scope(uid, *period_bounds(period))
+    prepare(c, uid)
+    cached = dict(c.execute("SELECT artist_key,country FROM artist_debuts"))
+    known = debuts.known(c)
+    wanted, stamps, missing = {}, {}, 0
+    for name, count in c.execute(f"SELECT {MAIN_ARTIST},count(*) FROM listens WHERE {where} "
+                                 "GROUP BY 1 ORDER BY 2 DESC,1", args):
+        key = fold(name)
+        code = cached.get(key)
+        if code and code not in ("XW", "XE", "ZZ"):
+            stamps.setdefault(code, []).append(dict(name=name, plays=count))
+        else:
+            missing += 1
+            if len(wanted) < 30 and (key not in known or code is None):
+                wanted[key] = (name, set())
+    if wanted and debuts.enabled():
+        for name, album, title in c.execute(f"SELECT {MAIN_ARTIST},album,title FROM listens WHERE {where}", args):
+            entry = wanted.get(fold(name))
+            if entry:
+                entry[1].update((debuts.release_key(album), debuts.release_key(title)))
+        path = c.execute("PRAGMA database_list").fetchone()[2]
+        if path:
+            debuts.resolve_in_background(path, wanted)
+    return dict(stamps=stamps, missing=missing)

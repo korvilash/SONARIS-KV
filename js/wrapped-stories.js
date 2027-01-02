@@ -71,6 +71,7 @@
       slides.push({ type: 'topalbums', items: albums.slice(0, 20) });
     }
     if (artists.length) slides.push({ type: 'artists', items: artists });
+    if (artists.length && data.artist_ticket) slides.push({ type: 'ticket' });
     slides.push({ type: 'farewell' }, { type: 'summary' });
     return slides;
   }
@@ -89,7 +90,7 @@
     var position = 0;
     return slides.map(function (slide) {
       if (slide.song) return slide.song.track_id;
-      if (slide.type === 'crate' || slide.type === 'topalbums' || slide.type === 'artists') return null;
+      if (slide.type === 'crate' || slide.type === 'topalbums' || slide.type === 'artists' || slide.type === 'ticket') return null;
       if ((slide.type === 'summary' || slide.type === 'farewell') && top.length) return top[0];
       if (!spare.length) return '';
       position += 1;
@@ -994,6 +995,77 @@
     }
 
     // Un solo sobre: del 5.º al 1.º, pasando cada carta con el dedo. El primero tiene su ceremonia.
+    function ticketStory(page) {
+      var t = data.artist_ticket;
+      var canvas = add(page, 'canvas', 'wx-admission');
+      canvas.width = 1080;
+      canvas.height = 1640;
+      canvas.style.cssText = 'max-height:100%;max-width:100%;object-fit:contain;border-radius:20px';
+      var ctx = canvas.getContext('2d');
+      var name = options.userName || 'Melómano';
+      var detail = t.listen_count + (t.listen_count === 1 ? ' escucha' : ' escuchas') + '   /   ' +
+        Math.floor(t.listened_seconds / 60) + ' min';
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', [name, data.year, t.name, t.song, detail].join(' · '));
+      ctx.fillStyle = '#211537';
+      ctx.fillRect(0, 0, 1080, 1640);
+      function label(value, y, size, color) {
+        ctx.fillStyle = color || '#fff3dd';
+        ctx.font = 'bold ' + size + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(value, 540, y, 960);
+      }
+      label('SONARIS    /    WRAPPED    ' + data.year, 91, 48, '#ffcb68');
+      label(t.name.slice(0, 1), 542, 310);
+      label(t.name, 838, 100);
+      label(t.song, 925, 59, '#ffcb68');
+      label(detail, 1018, 52);
+      ctx.strokeStyle = '#cbb1f5';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([15, 16]);
+      ctx.beginPath();
+      ctx.moveTo(0, 1080);
+      ctx.lineTo(1080, 1080);
+      ctx.stroke();
+      label('ENTRADA  Nº 01    •    ' + name, 1177, 48);
+      label('★    MI ARTISTA Nº 1    ★', 1405, 58, '#ffcb68');
+      var api = options.playlistApi, code = root.SonarisCode;
+      var photo = urlOf('artists', t, 800).then(function (url) {
+        if (!url) return;
+        return new Promise(function (resolve) {
+          var img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = function () {
+            var h = Math.min(img.height, img.width * 0.6), w = h / 0.6;
+            ctx.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 40, 134, 1000, 600);
+            resolve();
+          };
+          img.onerror = resolve;
+          img.src = url;
+        });
+      }).catch(function () {});
+      var wave = api && api.search && code && code.waves && !data.preview && api.search(t.name).then(function (results) {
+        var matches = (results.artist || []).filter(function (a) { return a.name.toLowerCase() === t.name.toLowerCase(); });
+        var artist = matches.length === 1 ? matches[0] : matches.filter(function (a) { return a.id === t.artist_id; })[0];
+        if (artist) return code.link(api, 'r', artist).then(function (link) { return code.waves.issue(link, 'r'); });
+      }).then(function (id) {
+        if (!id) return;
+        ctx.fillStyle = '#211537';
+        ctx.fillRect(0, 1200, 1080, 440);
+        code.waves.draw(ctx, id, 100, 1230, 880);
+        label('ESCANEA EN SONARIS', 1590, 36, '#ffcb68');
+      }).catch(function () {});
+      share({ ticket: function () {
+        return Promise.race([Promise.all([photo, wave]), new Promise(function (resolve) { setTimeout(resolve, 4500); })]).then(function () {
+          var copy = document.createElement('canvas');
+          copy.width = canvas.width;
+          copy.height = canvas.height;
+          copy.getContext('2d').drawImage(canvas, 0, 0);
+          return copy;
+        });
+      } });
+    }
+
     function artistsStory(page, slide) {
       var total = slide.items.length;
       var position = total - 1;
@@ -1450,6 +1522,7 @@
       Object.keys(spec).forEach(function (key) { story[key] = spec[key]; });
       var name = 'sonaris-wrapped-' + data.year + '-' + slides[index].type + '.png';
       preview(function () {
+        if (story.ticket) return story.ticket();
         if (story.animal) return Promise.resolve(story.animal());
         return root.SonarisWrappedCard.fromViewer(overlay, 'vertical', story, function () {
           return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, null);
@@ -1684,6 +1757,7 @@
           rows: rankedRows('albums', slide.items) });
         playLookup(options.albumSong, slide.items[0]);
       },
+      ticket: ticketStory,
       artists: artistsStory,
       farewell: function (page) {
         if (data.top_artists && data.top_artists.length) {
@@ -1703,7 +1777,7 @@
       summary: summary
     };
 
-    var DURATIONS = { intro: 9, first: 10, minutes: 11, age: 15, genres: 12, status: 14, songs: 9, third: 13,
+    var DURATIONS = { ticket: 15, intro: 9, first: 10, minutes: 11, age: 15, genres: 12, status: 14, songs: 9, third: 13,
       second: 13, winner: 18, farewell: 11 };
 
     function render() {

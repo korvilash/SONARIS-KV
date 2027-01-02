@@ -92,6 +92,7 @@
     function avatar(parent, key, big) {
       var image = node(parent, 'img', '', big ? 'music-big' : '');
       image.alt = '';
+      if (key && typeof key === 'object') return picture(image, key);
       image.src = 'assets/wrapped-animals/' + (animals.indexOf(key) >= 0 ? key : animals[0]) + '.webp';
       return image;
     }
@@ -375,25 +376,150 @@
         });
       });
     }
+    function libraryPicker(parent, albums, select) {
+      var q = field(parent, albums ? 'Nombre del álbum' : 'Canción o artista');
+      var results;
+      button(parent, albums ? 'Buscar portadas' : 'Buscar canciones', function () {
+        if (!q.value.trim()) return q.focus();
+        return api.search(q.value.trim()).then(function (data) {
+          results.textContent = '';
+          (data[albums ? 'album' : 'song'] || []).slice(0, 10).forEach(function (item) {
+            var label = (item.name || item.title) + (item.artist ? ' · ' + item.artist : '');
+            var line = row(results, label);
+            if (albums) env.cover(node(line, 'img'), item.coverArt || item.id, 100);
+            button(line, albums ? 'Usar portada' : 'Elegir', function () {
+              results.textContent = '';
+              return select(albums ? { cover: String(item.coverArt || item.id) } : ref(item));
+            });
+          });
+          if (!results.childNodes.length) results.textContent = 'Sin resultados';
+        });
+      });
+      results = node(parent, 'div');
+    }
+    function daily(payload) {
+      return page('Hoy', 'daily', payload || {}, function (d) {
+        var box = card(d.question, 'music-violet');
+        node(box, 'p', 'Una respuesta al día entre amigos. Puedes cambiarla hasta las 00:00 UTC.');
+        libraryPicker(box, false, function (song) { return daily({ day: d.day, song: song }); });
+        d.answers.forEach(function (a) { songRow(box, a.song, a.mine ? 'Tu respuesta' : a.nickname); });
+      });
+    }
+    function fans() {
+      return page('Mayor fan', 'fans', {}, function (d) {
+        var box = card('¿Quién escucha más a cada artista?');
+        node(box, 'p', 'Todo el historial de Listen de tus amigos y el tuyo. Los empates comparten el puesto.');
+        var q = field(box, 'Filtrar por artista'), list = node(box, 'div'), limit = 30;
+        function draw() {
+          var term = q.value.trim().toLowerCase();
+          var matches = d.leaders.filter(function (a) { return a.artist.toLowerCase().indexOf(term) >= 0; });
+          list.textContent = matches.length ? '' : 'Sin coincidencias';
+          matches.slice(0, limit).forEach(function (a) {
+            row(list, a.artist, a.names.join(' · ') + ' — ' + a.count + (a.count === 1 ? ' escucha' : ' escuchas'));
+          });
+          if (matches.length > limit) button(list, 'Ver más', function () { limit += 30; draw(); });
+        }
+        q.oninput = function () { limit = 30; draw(); };
+        draw();
+      });
+    }
+    function capsules(payload) {
+      return page('Time Capsule', 'capsules', payload || {}, function (d) {
+        var box = card('Una cápsula para tu yo del futuro', 'music-violet');
+        node(box, 'p', 'Privada · Elige hasta 10 canciones. Se abrirá a las 00:00 UTC del día elegido.');
+        var title = field(box, 'Nombre de la cápsula', '', 60);
+        node(box, 'small', 'Fecha de apertura · UTC');
+        var date = field(box, 'Fecha de apertura (AAAA-MM-DD)', '', 10);
+        date.type = 'date';
+        var message = field(box, 'Mensaje para el futuro', '', 500);
+        var songs = [], list = node(box, 'div');
+        function draw() {
+          list.textContent = '';
+          songs.forEach(function (s, i) {
+            button(row(list, s.title), 'Quitar', function () { songs.splice(i, 1); draw(); });
+          });
+        }
+        libraryPicker(box, false, function (s) {
+          if (songs.length >= 10 || songs.some(function (v) { return v.id === s.id; })) throw new Error('Elige hasta 10 canciones diferentes.');
+          songs.push(s);
+          draw();
+        });
+        confirmAction(box, 'Sellar cápsula', 'Solo tú podrás abrirla y tendrás que esperar hasta la fecha elegida.', function () {
+          if (!title.value.trim() || !songs.length || !(date.value > d.today)) throw new Error('Elige nombre, fecha futura y canciones.');
+          return capsules({ title: title.value, songs: songs, opens: date.value, note: message.value });
+        });
+        d.capsules.forEach(function (v) {
+          var entry = card(v.title);
+          node(entry, 'p', (v.songs ? 'Abierta · ' : 'Sellada hasta el ') + v.opens);
+          if (v.note) node(entry, 'p', v.note);
+          (v.songs || []).forEach(function (s) { songRow(entry, s); });
+        });
+      });
+    }
+    function picture(image, value) {
+      if (value.jpeg) image.src = 'data:image/jpeg;base64,' + value.jpeg;
+      else env.cover(image, value.cover, 800);
+      return image;
+    }
+    function chooseImage(parent, wide, select) {
+      libraryPicker(parent, true, select);
+      var input = node(parent, 'input');
+      node(parent, 'small', wide ? 'Imagen propia · recorte panorámico 3:1' : 'Imagen propia · recorte cuadrado');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.setAttribute('aria-label', wide ? 'Subir banner' : 'Subir foto de perfil');
+      input.onchange = function () {
+        var file = input.files[0];
+        if (!file) return;
+        var image = new Image(), url = URL.createObjectURL(file);
+        input.value = '';
+        input.disabled = true;
+        image.onerror = function () { input.disabled = false; URL.revokeObjectURL(url); fail(new Error('Imagen incompatible.')); };
+        image.onload = function () {
+          input.disabled = false;
+          URL.revokeObjectURL(url);
+          var canvas = document.createElement('canvas');
+          canvas.width = wide ? 720 : 180;
+          canvas.height = wide ? 240 : 180;
+          var scale = Math.max(canvas.width / image.width, canvas.height / image.height);
+          var w = image.width * scale, h = image.height * scale;
+          canvas.getContext('2d').drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+          for (var quality = 9; quality > 0; quality--) {
+            var jpeg = canvas.toDataURL('image/jpeg', quality / 10).split(',')[1];
+            if (jpeg.length <= (wide ? 32000 : 12000)) return select({ jpeg: jpeg });
+          }
+          fail(new Error('Prueba con una imagen más sencilla.'));
+        };
+        image.src = url;
+      };
+    }
     function edit(parent, data) {
+      var photo = data.photo, header = data.header;
       var chosen = data.avatar || animals[0];
       var banner = data.banner || 0;
       var pins = (data.pins || []).slice();
       var bio = field(parent, 'Tu biografía', data.bio);
       node(parent, 'h4', 'Avatar');
+      node(parent, 'p', 'Tu foto y tu cabecera serán visibles para los usuarios de este servidor.');
       animals.forEach(function (key) {
         var control = button(parent, '', function () {
           chosen = key;
+          photo = null;
           avatarPreview.src = 'assets/wrapped-animals/' + key + '.webp';
         });
         avatar(control, key);
         control.setAttribute('aria-label', key);
       });
-      var avatarPreview = avatar(parent, chosen, true);
+      var avatarPreview = avatar(parent, photo || chosen, true);
+      chooseImage(parent, false, function (v) { photo = v; picture(avatarPreview, v); });
       node(parent, 'h4', 'Cabecera');
       ['Bosque', 'Violeta', 'Borgoña', 'Océano'].forEach(function (label, i) {
-        button(parent, label, function () { banner = i; parent.className = 'music-card banner-' + i; });
+        button(parent, label, function () { header = null; preview.hidden = true; banner = i; parent.className = 'music-card banner-' + i; });
       });
+      var preview = node(parent, 'img', '', 'fan-banner');
+      preview.hidden = !header;
+      if (header) picture(preview, header);
+      chooseImage(parent, true, function (v) { header = v; preview.hidden = false; picture(preview, v); });
       node(parent, 'h4', 'Fijar hasta tres insignias');
       (data.badges || []).forEach(function (badge) {
         var pin = button(parent, badge, function () {
@@ -414,7 +540,8 @@
       });
       button(parent, 'Quitar canción', function () { selected = null; song.textContent = 'Sin canción destacada'; });
       button(parent, 'Guardar perfil', function () {
-        return call('edit', { bio: bio.value, avatar: chosen, banner: banner, pins: pins, song: selected || null })
+        if (parent.querySelector('input[type=file]:disabled')) throw new Error('Espera a que termine el recorte.');
+        return call('edit', { photo: photo || null, header: header || null, bio: bio.value, avatar: chosen, banner: banner, pins: pins, song: selected || null })
           .then(function () { return profile(me); });
       }, true);
     }
@@ -677,8 +804,9 @@
           hint.hidden = true;
           button(head, isPublic ? 'Volver a buscar amigos' : 'Volver a amigos', function () { directory(!isPublic); });
         }
+        if (d.header) picture(node(head, 'img', '', 'fan-banner'), d.header);
         var identity = node(head, 'div', '', 'pick-identity');
-        avatar(identity, d.avatar, true);
+        avatar(identity, d.photo || d.avatar, true);
         var intro = node(identity, 'div');
         node(intro, 'small', own ? 'MI PERFIL' : 'PERFIL MUSICAL', 'pick-eyebrow');
         var displayName = node(intro, 'h3', nickname);
@@ -1044,6 +1172,8 @@
 
     var tabs = {
       Inicio: home, Amigos: function () { directory(true); }, Bandeja: messages,
+      Hoy: function () { return daily(); }, 'Mayor fan': fans,
+      'Time Capsule': function () { return capsules(); },
       Blend: function () { return blends(); },
       Peticiones: function () { return requests(false); },
       'Clasificación': function () { return charts('this_week', 'minutes'); },

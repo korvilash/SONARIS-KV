@@ -157,6 +157,13 @@ MIGRATIONS = (
             created REAL NOT NULL, unread INTEGER DEFAULT 0, PRIMARY KEY(request_id,account))""",
         "CREATE INDEX requests_by_user ON request_members(account,unread)",
     )),
+    ("0016_community", (
+        """CREATE TABLE daily_answers (community TEXT, day TEXT, username TEXT, song TEXT NOT NULL,
+            PRIMARY KEY(community,day,username))""",
+        """CREATE TABLE capsules (account TEXT NOT NULL, title TEXT NOT NULL, created TEXT NOT NULL,
+            opens TEXT NOT NULL, contents TEXT NOT NULL, UNIQUE(account,title,opens,contents))""",
+        "ALTER TABLE artist_debuts ADD COLUMN country TEXT",
+    )),
 )
 
 

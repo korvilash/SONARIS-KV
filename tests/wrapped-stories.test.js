@@ -348,3 +348,11 @@ test('Las portadas decorativas excluyen los rankings y no repiten identificadore
   const large = Array.from({length:96}, (_,i)=>make('álbum '+i, String(i)));
   assert.equal(new Set(Stories.decorativeCovers(data,large).map(x=>x.coverArt)).size,96);
 });
+
+test('la entrada sigue al artista y requiere datos de la edición', () => {
+  const types = data => Stories.buildSlides(data).map(s => s.type);
+  const updated = types({ ...full, artist_ticket: { name: 'N0' } });
+  assert.equal(updated[updated.indexOf('artists') + 1], 'ticket');
+  assert.deepEqual(updated.filter(t => t !== 'ticket'), types(full));
+  assert.ok(!types({ ...full, top_artists: [], artist_ticket: {} }).includes('ticket'));
+});

@@ -145,3 +145,59 @@ class MusicTest(ApiFixture):
             self.assertEqual(self.music("profile")["picks"]["song"], picks["song"][:size])
         self.send("bob", "remove", target="alice")
         self.music("profile", "bob", target="alice", status=403)
+
+    def test_circle_daily_and_fans(self):
+        for name in self.tokens:
+            self.call("/api/v1/scrobbles", event(), name)
+        day = self.music("daily")["day"]
+        song = dict(kind="song", id="a", title="ABC")
+        self.music("daily", day="2000-01-01", song=song, status=409)
+        self.music("daily", day=day, song=song)
+        self.music("daily", day=day, song=dict(song, title="XYZ"))
+        self.assertFalse(self.music("daily", "bob")["answers"])
+        self.link()
+        self.assertEqual(self.music("daily", "bob")["answers"],
+                         [dict(mine=False, nickname="alice", song=dict(song, title="XYZ"))])
+        self.assertEqual(self.music("fans")["leaders"][0]["names"], ["alice", "bob"])
+        self.music("block", target="bob")
+        self.assertFalse(self.music("daily", "bob")["answers"])
+        self.assertEqual(self.music("fans")["leaders"][0]["names"], ["alice"])
+
+    def test_sealed(self):
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        song = dict(kind="song", id="s", title="Secret")
+        payload = dict(title="Hola", opens="2035-02-01", songs=[song], note="Para mí")
+        with patch("app.db.now", return_value=datetime(2035, 1, 31, tzinfo=timezone.utc)):
+            self.music("capsules", **dict(payload, songs=[song, song]), status=422)
+            self.music("capsules", **payload)
+            sealed = self.music("capsules", **payload)["capsules"]
+            self.assertEqual(len(sealed), 1)
+            self.assertNotIn("songs", sealed[0])
+            self.assertNotIn("note", sealed[0])
+        with patch("app.db.now", return_value=datetime(2035, 2, 1, tzinfo=timezone.utc)):
+            self.assertFalse(self.music("capsules", "bob")["capsules"])
+            self.assertEqual(self.music("capsules")["capsules"][0]["songs"], [song])
+            self.music("capsules", **payload, status=422)
+
+    def test_images(self):
+        edit = dict(bio="", banner=0, avatar="fiel")
+        self.music("edit", **edit, photo={"jpeg": "bad"}, status=422)
+        self.music("edit", **edit, header={"cover": "https://foo"}, status=422)
+        self.music("edit", **edit, header={"cover": "al-1"}, photo={"cover": "al-2"})
+        self.assertEqual(self.music("card", "bob", target="alice")["header"]["cover"], "al-1")
+        self.assertEqual(self.music("profile", target="alice")["photo"]["cover"], "al-2")
+        self.music("edit", **edit, photo=None)
+        self.assertIsNone(self.music("card", "bob", target="alice")["photo"])
+
+    def test_passport_and_admission(self):
+        from app import debuts, db, stats
+        self.call("/api/v1/scrobbles", event(), "alice")
+        debuts.save(self.path, "artist", "Artist", 2009, "ok", 2024, "ES")
+        path = "/api/v1/me/passport"
+        self.assertEqual(self.call(path, user="alice")[1]["stamps"]["ES"][0]["plays"], 1)
+        self.assertFalse(self.call(path, user="bob")[1]["stamps"])
+        with db.connect(self.path) as c:
+            uid = c.execute("SELECT account FROM social_profiles WHERE username='alice'").fetchone()[0]
+            ticket = stats.wrapped(c, uid, 2025)["artist_ticket"]
+            self.assertEqual((ticket["name"], ticket["song"], ticket["listen_count"]), ("Artist", "Track", 1))

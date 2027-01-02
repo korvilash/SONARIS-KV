@@ -286,6 +286,8 @@ def read(connection, user, route, query):
     period = query.get("period", "all_time")
     if period not in schemas.PERIODS:
         raise HttpError(422, "Invalid period")
+    if route == "/api/v1/me/passport":
+        return stats.passport(connection, user_id, period)
     if route == "/api/v1/me/stats":
         return stats.summary(connection, user_id, period)
     if route.startswith("/api/v1/me/top/"):
